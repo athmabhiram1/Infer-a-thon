@@ -135,7 +135,7 @@ def test_router_hint_chunks_over_cap_candidates():
 
 def test_registry_has_decide_and_remediate():
     assert ALLOWED_MODELS["decide"] == "fastino/GLiNER2.5-Decide"
-    assert ALLOWED_MODELS["remediate"] == "zai-org/GLM-5.3-Flash"
+    assert ALLOWED_MODELS["remediate"] == "zai-org/GLM-5.3-Flash:relay"
 
 
 def test_live_client_construction_needs_sdk():

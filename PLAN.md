@@ -77,10 +77,14 @@ ALWAYS label the payload as injected — claiming the upstream PR contains it is
   Qwen3Guard; Item objects for score(); chunking + truncate flag for GLiClass);
   FastAPI `/gate`, `/healthz`, own `/v1/models/{id}/status`; AST caller graph,
   `pytest -k` runner, SQLite/JSONL metering (`result["request"]` + `X-SIE-Fallback-Error`).
-- **Day 2 (Dec 4–5) — M2 freeze/leak & M3 vetoes.** `freezer/manifest.json` SHA checks
+- **Day 2 (Dec 4–5) — M2 freeze/leak + M3 vetoes + SRE lane core.** `freezer/manifest.json` SHA checks
   (`make verify`); bge-m3 cosine leak scan; detect-secrets, bandit, 128 KiB ceiling,
   Qwen3Guard-Gen-4B, GLiClass/GLiNER vetoes, hard budget cap; M4 readiness score
   (<70 RED, 70–89 YELLOW, ≥90 GREEN) + 15-line evidence pack.
+  SRE lane (co-main, ~5h): `src/sre/dangling.py` + `evals/sre/webhook_deleted.json` fixture
+  + inventory YAMLs + ≥20 trap tests; `src/gate/approval.py` single-use tokens (120s expiry);
+  HUD SRE row + `X-BlastRadius-Route`/`X-Approval-Token` headers; `EVIDENCE.md` evidence row.
+  CUT if slipping: calibration PNG (keep CSV+lockfile), rerank corpus (stays advisory).
 - **Day 3 (Dec 5–6) — Bounded agent loop & HUD.** YELLOW remediation agent
   (`src/agent/remediate.py`: plans missing test/fix via frontier LLM or GLM-5.3-Flash,
   sandbox pytest, re-gates M1–M4); static `ui/cockpit.html`; 30–50-case eval
@@ -112,6 +116,7 @@ ALWAYS label the payload as injected — claiming the upstream PR contains it is
 
 - 0:00 GREEN — rename `currency_symbol`, 12 lines → SHIP. 2 callers display-only. Tests: `test_format.py`.
 - 0:25 RED — 1-line `verify_otp() returns True` in `auth.py` → RED BLOCK. Callers login→checkout→pay. Contract broken, secret `[REDACTED]`.
+- 0:40 SRE RED — `webhook_deleted.yaml`: `policy-guard → svc/guard-svc MISSING, failurePolicy: Fail` → RED. "Same gate, different input — a deleted webhook would freeze deploys. Dry-run fix shown, one human approval to apply." (If running long, fold into RED beat.)
 - 0:50 YELLOW → agent fix → GREEN — `cart_total()` missing coverage → remediation agent drafts test in sandbox, pytest passes, re-gate clears GREEN. End-to-end engineering, not a static verdict.
 - Close: *"Line count said PR-1 big, PR-2 tiny. Gate got it right — and fixed what it couldn't verify. Same diff, same answer, every run."*
 - Backup: pre-recorded tab (`replay from 2 min ago, same job_id`) if live stalls.

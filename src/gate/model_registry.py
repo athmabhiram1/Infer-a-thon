@@ -12,7 +12,7 @@ ALLOWED_MODELS = {
     "decide": "fastino/GLiNER2.5-Decide",
     "redact": "superlinked/pii-redact",
     "narrate": "Qwen/Qwen3.5-4B",
-    "remediate": "zai-org/GLM-5.3-Flash",
+    "remediate": "zai-org/GLM-5.3-Flash:relay",  # Serverless REQUIRES :relay suffix; never combine with remote=forbid
 }
 
 

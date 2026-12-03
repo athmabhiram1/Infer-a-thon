@@ -14,6 +14,13 @@
 # eval downscoped 300→30–50, bounded YELLOW remediation agent added (Track 2 fit).
 
 ## WIN VERDICT (falsification run 2026-12-03 — confirmation vs devil's advocate)
+# Amendment 2026-12-03 (ONCALL integration): BOTH lanes are main features sharing one engine —
+# PR gate (primary) + SRE absent-cause lane (co-main, synthetic inputs only, no live cluster).
+# Free-tier verdict (verified): TrueForge MIT self-hostable, no key needed; Daytona $200 one-time
+# free credits (≈$0.16 for entire demo usage), local tempfile sandbox is DEFAULT with Daytona
+# behind the same provider interface. Kill conditions: no live SIE call by D3; judge-chosen input
+# breaks deterministic path in rehearsal; cold 503 on warmed path. Drop order if behind:
+# HUD polish → calibration PNG → M2 recall → SRE fixture count (never below 1 working trap).
 
 **Question:** does v2 actually win/place top-5 Track 2? **Answer: contender, not favorite — IF the 4 fixes below land. Otherwise wrapper.**
 

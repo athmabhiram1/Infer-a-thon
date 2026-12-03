@@ -14,7 +14,9 @@ models:
   decide: "fastino/GLiNER2.5-Decide"  # typed merge-ready? via /v1/decisions, NOT extract
   redact: "superlinked/pii-redact"
   narrate: "Qwen/Qwen3.5-4B"
-  remediate: "zai-org/GLM-5.3-Flash"  # 91.6% tool-call accuracy; frontier LLM also allowed
+  remediate: "zai-org/GLM-5.3-Flash:relay"  # Serverless ONLY with :relay suffix; never combine with remote=forbid; batch/jobs/grammar refused
+  # NOTE (verified 2026-12-03): rerank trunc 512 applies ONLY to local alt bge-reranker-v2-m3;
+  # Qwen-0.6B context is 32768. overflow_policy:truncate_text is gliclass-only (Decide/GLiNER never truncate — chunk client-side instead).
 thresholds:
   min_rerank_score: 0.50
   close_margin: 0.10
@@ -30,5 +32,5 @@ routing:
   shed_cutoff_normal: 0.72
   shed_cutoff_burst: 0.90
 demo:
-  provision_timeout_s: 420
+  provision_timeout_s: 900  # SDK default; first OCR call ~4min — never 420 on demo path
   max_input_kb: 128

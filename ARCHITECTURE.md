@@ -97,5 +97,53 @@ Every verdict ships: `route, margin, model, ms, $, counterfactual $, served_by, 
 
 - SIE seam: `SIEClient` only. Varies: local (`http://localhost:8080`) vs Serverless (`SIE_API_KEY`). Adapter: env `SIE_BASE_URL` + `remote=forbid` client. Tests cross same seam (stand-in client in `selfcheck.py`, offline).
 - Policy seam: `rules.yaml` + `policies/guard.yaml`. Varies: thresholds, models, shed levels. Code never hardcodes them.
-- Storage seam: SQLite (ledger/evals) + LanceDB (exemplars). Private to implementation; tests use tmp copies.
+- Storage seam: SQLite (ledger/evals) + LanceDB (exemplars; NumPy/SQLite cosine fallback until n≥300).
+  Private to implementation; tests use tmp copies.
 - One adapter per seam to start. No extra abstractions.
+
+---
+
+# v3 — Two lanes, one engine (LOCKED 2026-12-03; both are main features, nothing removed)
+
+Lane 1 (PR gate, primary): diff → AST blast-radius → SIE votes → deterministic verdict → evidence pack.
+Lane 2 (SRE absent-cause, co-main): webhook YAML + service inventory → dangling-reference check →
+  RED/YELLOW verdict → dry-run fix → human approval → re-gate. Same verifier, evidence, approval, sandbox.
+Shared engine both lanes use: `policy.evaluate` (fail-closed) → `worm.append` ledger → `evidence.pack`
+→ `remediate` loop (sandbox + pytest + re-gate) → `verify` (manifest + chain + metering + eval).
+
+## Exact file map — where every piece lives (no loose ends)
+
+| File | Owns | Status |
+|---|---|---|
+| `src/gate/router.py` | M1 AST blast-radius + rerank hint (advisory until exemplar n≥300) | BUILT, tested |
+| `src/gate/sie_client.py` | SIEClient factory + `score_rerank` + `guard_check` + chunking + `wait_for_capacity` | BUILT, offline-safe |
+| `src/gate/model_registry.py` | Pinned IDs (assert_allowed) | BUILT |
+| `src/gate/approval.py` | **NEW — single-use approval tokens** `sha256(evidence_id)`, 120s expiry, one execution; deny path logs RED | TO BUILD D2 |
+| `src/gate/freeze_leak.py` | M2: regex secret scan + freeze on hit, else pass (stub today) | MINIMAL FIX D2 |
+| `src/sre/dangling.py` | **NEW — Lane 2 core (~80 lines, pure Python, no k8s dep):** parse webhook YAML → join `clientConfig.service` vs `service_inventory.json` (Service exists + ≥1 ready EndpointSlice address) → caBundle expiry check (>now+30d) → selector exclusions → Fail+dangling=RED, Ignore+dangling=YELLOW, healthy=GREEN | TO BUILD D2 |
+| `src/guard/policy.py` | Deterministic veto chain (NFKC→secrets→injection→SIE vote→budget) | BUILT, tested |
+| `src/ledger/worm.py` | Append-only hash chain (`O_APPEND`, `chmod 444`) | BUILT |
+| `src/ledger/evidence.py` | `pack()` + cosign `sign()` (bundles `.sigstore`, falls back to ed25519 if no network) | PARTIAL (stub) → REAL D2 |
+| `src/freezer/freeze.py` | Manifest build + `verify_manifest` drift check | BUILT, tested |
+| `src/agent/remediate.py` | Bounded loop (evaluate → plan via GLM-5.3-Flash `:relay` or placeholder → sandbox write → pytest 60s → re-gate; deny path stays RED) | EXISTS, wire LLM D3 |
+| `src/api/main.py` | `/gate`, `/healthz`, own `/v1/models/{id}/status`, `/v1/_debug/recent` ring, `/metrics`, X-BlastRadius-Route + X-Approval-Token headers | PARTIAL → headers D2 |
+| `ui/cockpit.html` | 5 proof zones (readiness strip, rerank OFF/ON flip, calibration PNG, WORM ticker, evidence card) | BUILT (static) |
+| `scripts/prewarm.py`, `verify_chain.py`, `build_evidence.py`, `check_evidence.py`, `verify_metering.py`, `calibrate.py` | Prewarm / chain verify / pack / evidence check / metering 20/20 / threshold sweep | EXISTS (calibrate TODO→real D3) |
+| `policies/guard.yaml`, `policies/thresholds.lock.json`, `rules.yaml`, `freezer/manifest.json` | Policy-as-config, calibrated thresholds, pins | EXISTS (thresholds.lock TODO D3) |
+| `evals/golden/` (20 PR traps) + `evals/sre/webhook_deleted.json` + fixture YAMLs | Eval corpora | GOLDEN EXISTS; SRE FIXTURE TODO D2 |
+| `tests/` | 43 green + SRE trap tests (≥20 new) + approval-token tests | EXTEND D2–D3 |
+
+## Lane 2 data contract (fixed — builder copies verbatim)
+
+- Input: `fixtures/webhooks/validating-*.yaml` + `fixtures/inventory/{services.yaml,endpointslices.yaml}` + `fixtures/desired-state.yaml` + `fixtures/audit-tail.jsonl` (synthetic, checked in).
+- Join: key `(namespace,name)`; backend healthy IFF Service exists AND ≥1 EndpointSlice address with `ready==true` (EndpointSlice authoritative, not Service; ignore terminating; `publishNotReadyAddresses:true` counts).
+- Cert: `caBundle` non-empty, PEM-decodable, `notAfter > now+30d`, SAN covers `<svc>.<ns>.svc`; else `cert_bad`.
+- Exclusions: skip if `namespaceSelector` excludes `kube-system` + own namespace; skip TokenReview/SubjectAccessReview virtual resources.
+- Finding: `{webhook, missing_backend: bool, failure_policy, cert_ok, blast_radius_rules[], excluded}` → Fail+dangling=RED (block, suggest dry-run `failurePolicy→Ignore` then `delete` config), Ignore+dangling=YELLOW, healthy=GREEN, parse-error=RED (fail-closed).
+- Demo beat (15s): `webhook_deleted.yaml` → RED `policy-guard → svc/guard-svc MISSING, failurePolicy: Fail` → dry-run fix shown → one human approval → re-gate GREEN.
+
+## Daytona/TrueForge posture (free-tier verified 2026-12-03)
+
+- TrueForge: MIT repo, fully self-hostable (agent registry, sessions, sandbox-as-tool); only multi-user/RBAC/AI-gateway need cloud. Steal patterns (typed contracts, 120s gates, prepare-checkpoint-apply, single destructive tool), not the platform.
+- Daytona: $200 one-time free credits, no card; 30×2min CPU sandboxes ≈ $0.16 total. Local `tempfile` sandbox is DEFAULT (zero setup, offline); Daytona behind the same provider interface, enabled only if keys exist by Dec 5. No live Daytona on the demo critical path.
+- Qodo lesson applied: prepare→checkpoint→apply ordering + SQLite durability already in design; review-comment format for every BLOCK.
