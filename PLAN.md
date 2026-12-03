@@ -56,16 +56,22 @@ unless spare time D4; eval 300+ diffs → **30–50 curated** (clean/secret-leak
 prompt-injection/low-history). Queue work replaced by `queue_wait p50/p95` metric + `Retry-After`.
 
 **Real target (LOCKED): `fastapi/fastapi` pinned SHA in `targets/fastapi/` (submodule, not vendored).**
-~109k Python lines (passes the 50k rule; save `cloc` output to `freezer/manifest.json` + `EVIDENCE.md`),
-MIT, pushed Dec 2026, 16.8k PRs, pytest suite with <60s subsets, pure-Python install.
+Large real-world Python repo (MIT, pushed Dec 2026, 16.8k PRs, pytest suite with <60s subsets, pure-Python install).
+Run `cloc` locally and freeze the exact line count in `freezer/manifest.json` + `EVIDENCE.md` — do NOT cite a figure until measured.
 Why FastAPI over pytest/kind/history: auth surface (`fastapi/security/*`: OAuth2, tokens, API keys)
 gives the RED veto story real teeth; DI + OpenAPI generation give deep call-graphs; tests map 1:1
 (`tests/test_security_*.py` ↔ `fastapi/security/*.py`). Runner-up `encode/httpx` (fast suite, real CVEs
 as ground truth) if FastAPI CI proves slow — fails strict 50k LOC alone, pair only as fallback.
 Rejected: flask/click (too small), textual (500MB clone), pydantic (Rust core), django (custom runner + DB matrix).
-3 showcase PRs: CLEAN `fastapi#16802` (Sentry SDK bump, no `fastapi/` touch → AUTO-PASS);
-RISKY `fastapi#11560` (OAuth2ClientCredentials, tokenUrl + client secrets → VETO);
-AMBIGUOUS `fastapi#16849` (24-pkg dependabot bump hiding a secrets symlink fix → human review).
+3 showcase diffs (verified live 2026-12-03 via GitHub API — re-verify before finals):
+CLEAN `fastapi#16802` (merged; telemetry-test fix + 3-line lock change, ZERO `fastapi/` touch → AUTO-PASS.
+Note: manual test-fix PR by a human, NOT a dependabot bump — say so);
+RISKY `fastapi#11560` (OPEN feature PR, unmerged — disclose this; adds `OAuth2ClientCredentials` to
+`fastapi/security/oauth2.py` (+95, tokenUrl + bearer-token validation) with 3 new security test files → VETO.
+Do NOT claim client-secret exchange — the patch shows bearer validation only);
+AMBIGUOUS `fastapi#16849`-BASED SYNTHETIC (real 24-package dependabot bump: 2-line manifest + 491-line lock churn;
+we INJECT a secrets/symlink payload into a local replay to show what the gate catches → human review.
+ALWAYS label the payload as injected — claiming the upstream PR contains it is instantly falsifiable via the Files tab).
 
 - **Day 1 (Dec 3–4) — SIE wrapper & M1 triage.** Fix client adapter (chat_completions for
   Qwen3Guard; Item objects for score(); chunking + truncate flag for GLiClass);
