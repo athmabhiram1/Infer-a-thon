@@ -13,9 +13,12 @@ def load_thresholds(path: str = "rules.yaml") -> dict:
         return yaml.safe_load(f)
 
 
-def route_query(query: str, intents: list[str]) -> RouteDecision:
-    # TODO(D1-2): SIEClient encode BAAI/bge-m3 top-100 → score reranker top-10→top-3
+def route_query(query: str, intents: list[str], model_embed: str | None = None,
+                model_rerank: str | None = None) -> RouteDecision:
+    # TODO(D1-2): resolve defaults from load_thresholds()["models"] + assert_allowed,
+    # encode top-100 via embed model → score reranker top-10→top-3 (IDs from rules.yaml)
     # → thresholds route_threshold/rerank_margin → allow|quarantine|abstain.
     # No SIE call in stub — keeps `make up` green before SIE wired.
-    _ = (query, intents, assert_allowed, ALLOWED_MODELS)
+    # NOTE: no literal model ID or threshold here — BUILD_RULES §3.
+    _ = (query, intents, model_embed, model_rerank, assert_allowed, ALLOWED_MODELS)
     return RouteDecision(route="abstain", top_intent="", embed_score=0.0, rerank_score=0.0, margin=0.0)
