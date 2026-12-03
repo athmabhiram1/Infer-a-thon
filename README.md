@@ -5,7 +5,7 @@ SIE decides verdict (rerank + classify + extract + guard). LLM only narrates. Fa
 
 - Track: Infer-a-Thon Track 2 (Agentic Engineering: coding/testing/SRE/migrations)
 - Build: Dec 5–11 · Mentor Dec 12 · Top-5 Dec 14–15 · Finals Dec 20
-- Docs: `PLAN.md` (7-day) · `ARCHITECTURE.md` (4 modules) · `BUILD_RULES.md` (anti-hallucination contract — read first)
+- Docs: `PLAN.md` (7-day) · `ARCHITECTURE.md` (4 modules) · `BUILD_RULES.md` (anti-hallucination contract — read first) · **`DECISION.md` (final v2 verdict: what kept/cut — read second)**
 
 ## Quickstart (fresh laptop <5min)
 
