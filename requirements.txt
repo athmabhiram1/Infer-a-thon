@@ -12,4 +12,5 @@ GitPython>=3.1
 lancedb
 scikit-learn>=1.5
 prometheus-client>=0.20
+numpy>=1.26  # exemplar cosine fallback (LanceDB optional)
 # cosign + gitleaks + trufflehog ship as binaries in Dockerfile (not pip)

@@ -1,4 +1,10 @@
 # DECISION (final, supersedes conflicts) — BlastRadius Gate v2
+# Amendment 2026-12-03 (external audit): SIE API mismatches fixed against
+# superlinked.com/docs (score Item shapes, guard via chat_completions user-only,
+# /v1/decisions for typed choices, no such /v1/models/{id}/status on SIE —
+# ours is a wrapper route), Serverless-safe model pins, Dec 7 treated as hard
+# cutoff, starvation-scheduler/trufflehog/LanceDB-mandatory/Ed25519 cut,
+# eval downscoped 300→30–50, bounded YELLOW remediation agent added (Track 2 fit).
 
 ## WIN VERDICT (falsification run 2026-12-03 — confirmation vs devil's advocate)
 

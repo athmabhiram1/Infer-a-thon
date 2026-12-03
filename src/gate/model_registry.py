@@ -3,12 +3,16 @@ from __future__ import annotations
 
 ALLOWED_MODELS = {
     "embed": "BAAI/bge-m3",
-    "rerank": "BAAI/bge-reranker-v2-m3",
+    "rerank": "Qwen/Qwen3-Reranker-0.6B",
+    "rerank_local_alt": "BAAI/bge-reranker-v2-m3",
     "ner": "urchade/gliner_multi-v2.1",
     "guard": "Qwen/Qwen3Guard-Gen-4B",
-    "classify": "knowledgator/gliclass-large-v3",
+    "classify": "knowledgator/gliclass-instruct-large-v1.0",
+    "classify_local_alt": "knowledgator/gliclass-large-v3.0",
+    "decide": "fastino/GLiNER2.5-Decide",
     "redact": "superlinked/pii-redact",
     "narrate": "Qwen/Qwen3.5-4B",
+    "remediate": "zai-org/GLM-5.3-Flash",
 }
 
 

@@ -20,7 +20,7 @@ escalate(plan, fail_signal) -> Plan   # small→big only on proof
 
 Implementation (do NOT invent APIs):
 - `client.encode("BAAI/bge-m3", Item(text=diff))` → retrieve 5 similar past fixes (LanceDB/SQLite).
-- `client.score("BAAI/bge-reranker-v2-m3", query=diff, items=candidates)` → pick strategy; top-100→top-3.
+- `client.score("Qwen/Qwen3-Reranker-0.6B", Item(text=diff), [Item(text=d) for d in candidates])` → pick strategy; top-100→top-3. (Local alt `BAAI/bge-reranker-v2-m3`; score() takes Item objects, never raw strings.)
 - `client.extract("urchade/gliner_multi-v2.1", Item(text=diff), labels=[file_path, secret, api_key, risky_dep, auth_check])` → slot risk.
 - Cheap narrates only: `client.chat_completions("Qwen/Qwen3.5-4B", ...)` for summary text. NEVER decides verdict.
 - Python decides: AST parse (changed funcs + callers), relevant `pytest -k` pass → else escalate, log to ledger.
@@ -55,7 +55,7 @@ safety_gate(diff, action_plan) -> ALLOW|BLOCK {reason, policy, evidence[]}
 Implementation:
 - Metering (exact, not claimed): read `result["request"]->{served_by,upstream,fallback_reason}` (SDK≥0.10.0) + raw headers fallback for streams/ProvisioningError. Append JSONL `logs/ledger.jsonl` with same IDs + latency + cost. Nightly reconcile with console CSV `served_by=dedicated|relay`. Alert on metering-drop vs zero-traffic (missing ≠ zero).
 - Safety (SIE decides):
-  - `client.extract("Qwen/Qwen3Guard-Gen-4B", Item(text=diff_or_action))` → Safe/Unsafe/Controversial + `extract("gliclass-large-v3", labels=[secrets, destructive_cmd, sql_injection, eval_exec, network_exfil])` + `extract("urchade/gliner_multi-v2.1", labels=[credential, private_key, api_key])`.
+  - `client.chat_completions("Qwen/Qwen3Guard-Gen-4B", [{"role": "user", "content": text}], max_completion_tokens=64, temperature=0)` → Safe/Unsafe/Controversial (generative; user msg ONLY, never system). `extract("knowledgator/gliclass-instruct-large-v1.0", ...)` chunked below token caps with truncate + flag; `extract("urchade/gliner_multi-v2.1", labels=[credential, private_key, api_key])`.
   - Deterministic vetoes (no LLM): `detect-secrets` regex, `bandit/semgrep` (`os.system|subprocess|eval`, `rm -rf /`, `pip install *==*` CVE list), homoglyph NFKC normalize, `>128KiB` deny.
   - Fail-closed: `remote="forbid"` client (`X-SIE-Remote: forbid`) for never-relay paths (embed/rerank/batch); engine-unreachable → DENY; missing/invalid inputs → DENY; secrets in diff → BLOCK + redacted SARIF, never forward raw.
   - Budget veto: `cum_cost>budget` → hard veto even if tests pass.
@@ -73,7 +73,7 @@ pack(run_id) -> evidence.json + evidence.md (15 lines)
 
 Implementation:
 - Readiness: extend `/health`, `GET /v1/models/{id}/status` with `{starting|loading|loaded, Retry-After estimate 5-300s native / ≤60s compat, bundle cold/warm}`. SDK `wait_for_capacity=True, provision_timeout_s=420`. Gate blocks demo start until `loaded:true`. Score = `tests*40 + guard*30 + no_leak*15 + under_budget*15`. `<70 RED, 70-89 YELLOW, ≥90 GREEN`.
-- SIE probe: `client.score("BAAI/bge-reranker-v2-m3", ...)` coherence probe (patch+tests+docs cohere?); `extract` typed Yes/No (`merge-ready?`) with prob — advisory only, deterministic score decides.
+- SIE probe: `client.score(<rerank model from rules.yaml>, Item(...), ...)` coherence probe (patch+tests+docs cohere?); typed `merge-ready?` via `fastino/GLiNER2.5-Decide` on `/v1/decisions` — advisory only, deterministic score decides.
 - `evidence/<run>.json`: `{eval_id hash, leak_score, cost row, guard verdict, test log tail, diff hash, ed25519 sig}` + 15-line MD. `shipgate evidence --run X` prints it. `POST /v1/_debug/recent` serves last 20 reqs for HUD (in-memory ring buffer, 40 lines).
 - HUD (static `ui/cockpit.html`, no build): columns `id | served_by | guard | $ | latency` + p95 ticker + total $. Colors green `#16A34A` / amber `#D97706` / red `#DC2626`, bg `#0B0F14`. Max 8 rows. Click expands to 3 lines: file:line + CVE + $ sim.
 

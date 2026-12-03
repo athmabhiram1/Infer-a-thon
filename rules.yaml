@@ -1,13 +1,20 @@
 # rules.yaml — SINGLE SOURCE OF TRUTH. Code loads via yaml.safe_load. Never hardcode.
+# Serverless-safe defaults (verify On Serverless filter at console.superlinked.com):
+# reranker 0.6B + gliclass-instruct + GLM-5.3-Flash are Serverless-pinned.
+# bge-reranker-v2-m3 / gliclass-large-v3.0 are local/Cluster alternatives (see comments).
 models:
   embed: "BAAI/bge-m3"
-  rerank: "BAAI/bge-reranker-v2-m3"
+  rerank: "Qwen/Qwen3-Reranker-0.6B"  # Serverless-safe; local alt below
+  rerank_local_alt: "BAAI/bge-reranker-v2-m3"  # local/Cluster only, NOT Serverless
   extract_ner: "urchade/gliner_multi-v2.1"
-  guard_qwen: "Qwen/Qwen3Guard-Gen-4B"
+  guard_qwen: "Qwen/Qwen3Guard-Gen-4B"  # CALL VIA chat_completions, user msg only (NOT extract)
   guard_granite: "ibm-granite/granite-guardian-3.0-2b"
-  classify: "knowledgator/gliclass-large-v3"
+  classify: "knowledgator/gliclass-instruct-large-v1.0"  # Serverless; chunk diffs, overflow=truncate
+  classify_local_alt: "knowledgator/gliclass-large-v3.0"  # 1024-token limit, local/Cluster only
+  decide: "fastino/GLiNER2.5-Decide"  # typed merge-ready? via /v1/decisions, NOT extract
   redact: "superlinked/pii-redact"
   narrate: "Qwen/Qwen3.5-4B"
+  remediate: "zai-org/GLM-5.3-Flash"  # 91.6% tool-call accuracy; frontier LLM also allowed
 thresholds:
   min_rerank_score: 0.50
   close_margin: 0.10

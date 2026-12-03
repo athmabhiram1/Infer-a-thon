@@ -18,18 +18,34 @@ Primary path MUST use SIE via `sie-sdk`. Direct HuggingFace (`FlagEmbedding`, `C
 
 - Allowed: `pip install sie-sdk`; `from sie_sdk import SIEClient`; `from sie_sdk.types import Item`
 - Allowed client: `SIEClient("http://localhost:8080")` (local) or `SIEClient()` with `SIE_API_KEY` (Serverless). `remote="forbid"` only at client level (`X-SIE-Remote: forbid`). No per-call remote.
-- Allowed methods only: `encode(model, Item|list)`, `score(model, query, items)`, `extract(model, Item, labels)`, `generate(...)`, `chat_completions(...)`, `wait_for_capacity(...)`.
+- Allowed methods (verified 2026-12-03 against superlinked.com/docs/reference/sdk):
+  `client.encode(model, Item|list)`,
+  `client.score(model, query: Item, items: list[Item])` — Item objects, never raw strings,
+  `client.extract(model, Item, labels|output_schema)` — NER/relations/zero-shot classification ONLY,
+  `client.generate(model, prompt, *, max_new_tokens (required), temperature, ...)`,
+  `client.chat_completions(model, [{"role":"user","content":...}], max_completion_tokens, temperature)` —
+  REQUIRED form for `Qwen/Qwen3Guard-Gen-4B` (generative guard; user message ONLY, NO system/assistant messages),
+  `client.wait_for_capacity(...)`.
+- Typed predicate/choice/score questions (e.g. merge-ready? with probability) do NOT go through
+  `extract` — route to `fastino/GLiNER2.5-Decide` via SIE OpenAI Decisions (`/v1/decisions`) / TypeSafe (`/v1/systemone`).
 - FORBIDDEN methods (do not exist): `client.guard()`, `client.decide()`, `client.meter()`, `client.audit()`, SIE ledger/WORM API.
-- Server: `docker run -p 8080:8080 -v sie-hf-cache:/app/.cache/huggingface ghcr.io/superlinked/sie-server:latest-cpu-default` (CPU) or `:latest-cuda12-default` with `--gpus all`. Models load on FIRST request. `503 PROVISIONING` + `Retry-After` normal — SDK `wait_for_capacity=True, provision_timeout_s=420` retries. NEVER `wait_for_capacity=False` on demo path.
+- `remote="forbid"` (`X-SIE-Remote: forbid`) applies ONLY to generation/extraction clients —
+  embed/rerank/batch never relay, so never set forbid there (causes failures).
+- `/v1/models/{id}/status` is NOT an SIE route (SIE has `/healthz /livez /readyz /v1/models /v1/models/:model`, WS `/ws/status`).
+  Our `GET /v1/models/{id}/status` lives in OUR FastAPI wrapper (`src/api/main.py`), backed by `/ws/status` locally or a startup probe on Serverless.
+- Server: `docker run -p 8080:8080 -v sie-hf-cache:/app/.cache/huggingface ghcr.io/superlinked/sie-server:latest-cpu-default` (CPU) or `:latest-cuda12-default` with `--gpus all`. The default CPU bundle EXCLUDES 4B+ generation/guard models and GLiNER2/privacy adapters (different bundles) and 7 pinned models exceed ~10.7B params — keep local CPU strictly for small encoders; call SIE Serverless (`https://api.superlinked.com`, $20 credits) for 4B+ generation/guard. Models load on FIRST request (cold 3-7 min). `503 PROVISIONING` + `Retry-After` normal — SDK `wait_for_capacity=True, provision_timeout_s=420` retries. NEVER `wait_for_capacity=False` on demo path.
 - Direct HF allowed ONLY in `tests/` stand-ins and `selfcheck.py` (offline, no SIE). Prod `src/` must import `sie_sdk` only for inference. Lane 1 direct-HF snippets are test-only reference, not prod path. Code review rejects any `from FlagEmbedding|sentence_transformers|gliner` import in `src/`.
 
 ## 3. Pinned model IDs + thresholds (single source of truth)
 
-`rules.yaml` / `configs/lane1_thresholds.yaml` owns these. Code loads via `yaml.safe_load`, never hardcodes:
-- `BAAI/bge-m3` (embed, 1024-dim, max 8192), `BAAI/bge-reranker-v2-m3` (rerank, trunc 512)
+`rules.yaml` owns these. Code loads via `yaml.safe_load`, never hardcodes:
+- `BAAI/bge-m3` (embed, 1024-dim, max 8192); rerank default `Qwen/Qwen3-Reranker-0.6B` (Serverless-safe),
+  local alt `BAAI/bge-reranker-v2-m3` (rerank, trunc 512, NOT on Serverless)
 - `urchade/gliner_multi-v2.1` (extract, `urchade/` prefix mandatory, threshold 0.5)
-- `superlinked/pii-redact` (mask, span count logged), `Qwen/Qwen3Guard-Gen-4B` (guard, generative parse `Safety:`, malformed=BLOCK)
-- `Qwen/Qwen3.5-4B` (narration only, never verdict)
+- `superlinked/pii-redact` (mask, span count logged); `Qwen/Qwen3Guard-Gen-4B` via chat_completions ONLY
+- `knowledgator/gliclass-instruct-large-v1.0` (Serverless classify; chunk diffs below token caps,
+  `overflow_policy: truncate_text` + flag); local alt `gliclass-large-v3.0` (1024-token limit)
+- `Qwen/Qwen3.5-4B` (narration only, never verdict); remediation `zai-org/GLM-5.3-Flash` or frontier LLM
 - Thresholds: `route_threshold 0.55, rerank_margin 0.15, gliner 0.5, guard per-policy (injection 0.72 / PII 0.55)`. Changing threshold = product change, version + eval re-run.
 
 Bans: `bge-large-en-v1.5`, `ms-marco-*` as prod, `openai/privacy-filter`, `Qwen/Qwen3-4B` as guard, `gliner_small-v2.1`. Dim 1024 (not 768/384). Reranker trunc 512 (not 8192). QwenGuard is `CausalLM.generate` + parse, not `pipeline("text-classification")`.

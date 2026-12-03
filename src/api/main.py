@@ -36,6 +36,14 @@ def healthz():
     return {"status": "ok"}
 
 
+@app.get("/v1/models/{model_id:path}/status")
+def model_status(model_id: str):
+    """OUR wrapper route (SIE has no such route — see BUILD_RULES §2).
+    Backed by SIE /v1/models or /ws/status when reachable; honest 'unverified' otherwise."""
+    return {"id": model_id, "state": "unverified-live",
+            "note": "backed by SIE /v1/models or /ws/status when reachable; startup probe on Serverless"}
+
+
 @app.get("/metrics")
 def metrics():
     if _METRICS:

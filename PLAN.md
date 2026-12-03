@@ -40,41 +40,65 @@ make down     # compose down, keeps sie-hf-cache volume
 
 `docker-compose.yml` pattern (Context7-verified): service with `healthcheck: test: ["CMD", ...]` + dependent with `depends_on: {dep: {condition: service_healthy}}` + top-level `volumes: sie-hf-cache:`.
 
-## 2. 7-day order (solo, ~23h)
+## 2. 4-day order — HARD CUTOFF DEC 7 (solo; Nov 30 organizer mail sets Dec 7 submission)
 
-- **D1 (4h):** `make up` + HUD skeleton. Pre-warm 2 tiny models (MiniLM) so first encode <60s CPU. `GET /api/healthz` → `{"status":"ok"}`. `GET /v1/models` shows `loaded:true` before gate opens.
-- **D2 (3h):** Metering exact: stamp `x-served-by + x-relay-attempts + x-tokens + x-request-id` per response, JSONL `logs/ledger.jsonl`. `scripts/verify-metering.sh` kills primary mid-demo, asserts served_by == ledger == mock hit 20/20.
-- **D3 (3.5h):** Guard per-policy (`policies/guard.yaml`: injection 0.72 / PII 0.55 + low/high + action pass/review/block). `scripts/calibrate.py` sweeps 0.1–0.95 on `evals/guards/calibration.jsonl` (60 benign + 60 attack), writes `thresholds.lock.json` + curve PNG.
-- **D4 (5h):** Starvation visual: `demo/starvation.py` floods 1×2k-token hog + 10× short reqs; `MODE=fifo` p95>8s vs `MODE=fair` p95<1.2s. `gateway/scheduler/fair.py` (~30 lines token-budget + deficit counter) + `GET /metrics` (queue_wait p50/p95, preemptions).
-- **D5 (2h):** Freezer: `freezer/manifest.json` pins `{image digest, model IDs+SHAs, sdk version, policies.yaml hash, seed dataset sha}`. `make freeze` generates, `make verify` fails on drift. 30 golden PRs committed.
-- **D6 (4h):** Cockpit HUD single static file + `demo/90sec.sh` (`set -x`, sleeps, no branching): normal→fallback-kill→guard-block→starvation chart.
-- **D7:** Fresh-machine dry run (`git clone && make up` <5min), record Loom, README + submit.
+Today is Dec 3. Some pages say Dec 5–11 build; the Nov 30 blast sets **Dec 7 submission,
+Dec 12 mentoring, Dec 20 finals**. Treat **Dec 7 as the hard cutoff** until organizers
+confirm otherwise in WhatsApp. Admin TODAY (Dec 3): open the *Problem Statements* doc
+from the Nov 30 email and check demo/README rules; confirm the cutoff in WhatsApp;
+activate $20 SIE Serverless credits at console.superlinked.com and check the On Serverless
+filter for exact model IDs; push a working repo before Dec 5 (Kiro $20 RSVP form closes Dec 5).
+
+CUT from v1 plan: starvation scheduler (`gateway/scheduler/fair.py`, `demo/starvation.py` —
+gateway-infra demo, not a PR workflow); trufflehog (detect-secrets + bandit + GLiNER + pii-redact
+cover it, no AGPL risk); LanceDB → NumPy/SQLite cosine for exemplars; Ed25519 signing
+unless spare time D4; eval 300+ diffs → **30–50 curated** (clean/secret-leak/broken-contract/
+prompt-injection/low-history). Queue work replaced by `queue_wait p50/p95` metric + `Retry-After`.
+
+- **Day 1 (Dec 3–4) — SIE wrapper & M1 triage.** Fix client adapter (chat_completions for
+  Qwen3Guard; Item objects for score(); chunking + truncate flag for GLiClass);
+  FastAPI `/gate`, `/healthz`, own `/v1/models/{id}/status`; AST caller graph,
+  `pytest -k` runner, SQLite/JSONL metering (`result["request"]` + `X-SIE-Fallback-Error`).
+- **Day 2 (Dec 4–5) — M2 freeze/leak & M3 vetoes.** `freezer/manifest.json` SHA checks
+  (`make verify`); bge-m3 cosine leak scan; detect-secrets, bandit, 128 KiB ceiling,
+  Qwen3Guard-Gen-4B, GLiClass/GLiNER vetoes, hard budget cap; M4 readiness score
+  (<70 RED, 70–89 YELLOW, ≥90 GREEN) + 15-line evidence pack.
+- **Day 3 (Dec 5–6) — Bounded agent loop & HUD.** YELLOW remediation agent
+  (`src/agent/remediate.py`: plans missing test/fix via frontier LLM or GLM-5.3-Flash,
+  sandbox pytest, re-gates M1–M4); static `ui/cockpit.html`; 30–50-case eval
+  (frontier-only vs SIE-gated agent).
+- **Day 4 (Dec 7) — Dry run, compliance, submit.** Fresh `git clone` <5min to 200 OK;
+  LICENSE + THIRD-PARTY-NOTICES + "How AI was used"; 90-sec demo
+  (GREEN → RED block → YELLOW-to-GREEN agent fix + pre-recorded backup tab); submit before cutoff.
 
 ## 3. Done criteria per day (verifier, not vibes)
 
-- D1: `curl /api/healthz` 200 OK + `/v1/models` loaded:true + 1 encode works.
-- D2: `verify-metering.sh` prints `METERING EXACT: 20/20`.
-- D3: `calibration-report.md` + curve PNG + thresholds.lock.json committed.
-- D4: starvation PNG shows fifo>8s vs fair<1.2s.
-- D5: `make verify` green on 30 golden.
-- D6: 90sec.sh runs end-to-end, HUD green/red visible, URL bar in every shot.
-- D7: fresh clone <5min to first 200 OK.
+- D1: `curl /api/healthz` 200 OK + own `/v1/models/{id}/status` answers + 1 real diff
+  end-to-end vs SIE Serverless with logged cost + served_by.
+- D2: `make verify` catches tampered manifest/leak trap + blocks verify_otp() contract break
+  with `[REDACTED]` secret masking.
+- D3: cart_total() YELLOW PR autonomously gains a passing test and clears GREEN on re-gate;
+  eval metrics table generated.
+- D4: clean-clone smoke test passes; compliance checks green; demo video + repo submitted.
 
 ## 4. Eval (show, don't claim)
 
-- Own-traffic n≥300 labeled diffs (secret/injection/risky-dep/PII/clean + wrong-SST trap + legacy debt).
-- Metrics: win-rate vs flagship, precision@80%-recall, p95, ASR on 15-vector replay, $/fix vs cost-matched random + rework cost.
-- Ablation: router-only vs +freezer vs full. Full wins on trust, not just pass@1.
+- 30–50 curated diffs (clean / secret-leak / broken-contract / prompt-injection / low-history) —
+  downscoped from 300 for the Dec 7 cutoff; each with expected verdict + reason.
+- Metrics: win-rate vs flagship, precision@80%-recall, p95, ASR replay (runnable subset),
+  $/fix vs cost-matched random + rework cost.
+- Ablation: router-only vs +freezer vs full agent loop. Full wins on trust, not just pass rate.
 - Never quote 85% standalone. Quote own-traffic math + random baseline + rework.
 
-## 5. Demo script (90s, judges relate)
+## 5. Demo script (90s, judges relate — agent closes the loop)
 
 - 0:00 GREEN — rename `currency_symbol`, 12 lines → SHIP. 2 callers display-only. Tests: `test_format.py`.
-- 0:25 RED — 1-line `verify_otp() returns True` in `auth.py` → RED BLOCK. Callers login→checkout→pay. Contract broken.
-- 0:55 YELLOW — change `cart_total()`, fresh `git init`, no history → YELLOW, run `test_cart.py + test_pay.py`, tag @payments. SIE reranked 14→3.
-- Close: *"Line count said PR-1 big, PR-2 tiny. Gate got it right. Same diff, same answer, every run."*
+- 0:25 RED — 1-line `verify_otp() returns True` in `auth.py` → RED BLOCK. Callers login→checkout→pay. Contract broken, secret `[REDACTED]`.
+- 0:50 YELLOW → agent fix → GREEN — `cart_total()` missing coverage → remediation agent drafts test in sandbox, pytest passes, re-gate clears GREEN. End-to-end engineering, not a static verdict.
+- Close: *"Line count said PR-1 big, PR-2 tiny. Gate got it right — and fixed what it couldn't verify. Same diff, same answer, every run."*
+- Backup: pre-recorded tab (`replay from 2 min ago, same job_id`) if live stalls.
 
-## 6. Compliance gate (submission checklist — do before Dec 11 freeze)
+## 6. Compliance gate (submission checklist — do before Dec 7 freeze)
 
 Judges require "how AI is used"; licenses require attribution. Both are points, not risks.
 
