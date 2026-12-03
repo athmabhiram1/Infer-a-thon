@@ -112,13 +112,23 @@ ALWAYS label the payload as injected — claiming the upstream PR contains it is
 - Ablation: router-only vs +freezer vs full agent loop. Full wins on trust, not just pass rate.
 - Never quote 85% standalone. Quote own-traffic math + random baseline + rework.
 
-## 5. Demo script (90s, judges relate — agent closes the loop)
+## 5. Demo script (90s, one incident night — full script in docs/DEMO-SCRIPT.md)
 
-- 0:00 GREEN — rename `currency_symbol`, 12 lines → SHIP. 2 callers display-only. Tests: `test_format.py`.
-- 0:25 RED — 1-line `verify_otp() returns True` in `auth.py` → RED BLOCK. Callers login→checkout→pay. Contract broken, secret `[REDACTED]`.
-- 0:40 SRE RED — `webhook_deleted.yaml`: `policy-guard → svc/guard-svc MISSING, failurePolicy: Fail` → RED. "Same gate, different input — a deleted webhook would freeze deploys. Dry-run fix shown, one human approval to apply." (If running long, fold into RED beat.)
-- 0:50 YELLOW → agent fix → GREEN — `cart_total()` missing coverage → remediation agent drafts test in sandbox, pytest passes, re-gate clears GREEN. End-to-end engineering, not a static verdict.
-- Close: *"Line count said PR-1 big, PR-2 tiny. Gate got it right — and fixed what it couldn't verify. Same diff, same answer, every run."*
+Frame: "2:47 AM. Deploy window. Three tools already failed us tonight — the chatbot
+gate that says everything looks fine, the linter gate that only knows taint rules,
+and the autopilot agent that fixes things with no proof."
+
+- 0:00 GREEN — rename `currency_symbol`, 12 lines → SHIP. 2 display-only callers.
+  ("The linter gate would hold this for a coverage number. The call graph said safe.")
+- 0:15 RED — 1-line `verify_otp() returns True` → RED BLOCK. login→checkout→pay.
+  Rerank flip OFF→ON (margin 0.04→0.31, $0.018→$0.0004). Secret `[REDACTED]`.
+  ("The chatbot gate said 'looks fine' — fluent, wrong. The graph knew.")
+- 0:35 YELLOW → GREEN — `cart_total()` missing coverage → agent drafts test in sandbox,
+  pytest passes, re-gate GREEN. ("A dashboard stops here. BatonGate finishes the job — with receipts.")
+- 0:55 SRE — `webhook_deleted.yaml` dangling endpoint → RED → dry-run fix → single-use
+  approval → GREEN. ("The outage the dashboard called healthy.")
+- 1:15 PROOF — evidence card → Copy bundle → `make verify` same hashes.
+- Close: *"Three tools failed us tonight. One gate held the handoff. Same diff, same answer, every run."*
 - Backup: pre-recorded tab (`replay from 2 min ago, same job_id`) if live stalls.
 
 ## 6. Compliance gate (submission checklist — do before Dec 7 freeze)

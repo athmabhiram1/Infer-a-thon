@@ -63,7 +63,7 @@ Bans: `bge-large-en-v1.5`, `ms-marco-*` as prod, `openai/privacy-filter`, `Qwen/
 
 - Lane 1: `configs/lane1_thresholds.yaml`, `src/gate/router.py`, `src/gate/freeze_leak.py`, `src/gate/schemas.py`, `src/gate/model_registry.py`, `tests/test_router.py`, `tests/test_freeze_leak.py`
 - Lane 2 (M3/M4): `src/guard/policy.py`, `src/ledger/worm.py`, `src/ledger/evidence.py`, `src/api/main.py`, `ui/cockpit.html`, `Makefile`, `scripts/prewarm.py|demo.py|verify_chain.py|build_evidence.py`
-- Lane 3: `demo/90sec.sh`, `demo/starvation.py`, `EVIDENCE.md` (80 lines max), `docs/RUBRIC-MAP.md`, `evals/golden/`, `freezer/manifest.json`
+- Lane 3: `demo/90sec.sh`, `EVIDENCE.md` (80 lines max), `docs/DEMO-SCRIPT.md`, `docs/RUBRIC-MAP.md`, `evals/golden/`, `freezer/manifest.json`
 - Shared read-only: `rules.yaml`, `ARCHITECTURE.md`, `PLAN.md`. No lane edits another lane's files.
 
 ## 6. Done gates (verifier, not vibes)
@@ -71,5 +71,5 @@ Bans: `bge-large-en-v1.5`, `ms-marco-*` as prod, `openai/privacy-filter`, `Qwen/
 - `make up` → first 200 OK <5min fresh clone. `loaded:true` before gate opens.
 - `make verify` → freezer digest match + 20-trap replay green + `METERING EXACT: 20/20`.
 - `make evidence` → timestamped bundle matching on-screen HUD.
-- Demo: 1 GREEN + 1 RED + 1 YELLOW cold-start, URL bar visible, `[REDACTED]` never raw, fallback replay ready.
-- Eval: n≥300 own-traffic, win-rate vs flagship + cost-matched random + rework; precision@80%-recall; p95; ASR replay; $/fix. Never quote 85% standalone.
+- Demo: 1 GREEN + 1 RED + 1 YELLOW→GREEN agent fix + 1 SRE dry-run re-gate, URL bar visible, `[REDACTED]` never raw, fallback replay ready.
+- Eval: 30–50 curated diffs (20-trap floor), win-rate vs flagship + cost-matched random + rework; precision@80%-recall; p95; ASR replay; $/fix. Never quote 85% standalone. Expand toward n=300 only if shortlisted for Dec 12 mentoring.

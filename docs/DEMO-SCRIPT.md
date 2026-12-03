@@ -4,22 +4,36 @@ Cockpit: `ui/cockpit.html` served by the API (or opened against a stub
 `/v1/_debug/recent` JSON). Keep the URL bar visible the whole time.
 One rule for the room: **the LLM only narrates — it never decides the verdict.**
 
-> **Presenter's first line:** "Every merge is a handoff. BatonGate checks the baton before it passes."
+> **Presenter's first line:** "2:47 AM. Deploy window. Three tools already failed us
+> tonight — the chatbot gate that says everything looks fine, the linter gate that
+> only knows taint rules, and the autopilot agent that fixes things with no proof.
+> BatonGate is the handoff check that actually reads the code."
 
-## Beats (15s each)
+## The three contenders (name the pattern, never the vendor)
+
+| Contender | What it does | How it fails tonight |
+|---|---|---|
+| The chatbot gate | LLM reads the diff, writes "LGTM" | Approves the auth bypass — fluent, wrong |
+| The linter gate | Taint rules + coverage thresholds | Holds the safe rename for a coverage number; waves the 1-line bypass (no rule for `verify_otp`) |
+| The autopilot agent | Frontier model rewrites code, opens PR | Fixes `cart_total` with a test that passes while the hole stays (hidden-failure class); no receipts, surprise bill |
+
+BatonGate's answer to all three: deterministic Python decides, SIE senses
+(rerank/classify/extract/guard), every verdict carries evidence + cost.
+
+## Beats (the night unfolds)
 
 | Time | What's on screen | Presenter says | Slop-killer line |
 |---|---|---|---|
-| 0:00–0:15 READY | Zone A: green **LOADED 92/100** badge, model digests, Retry-After "—". Scan enabled. | "Every merge is a handoff. BatonGate checks the baton before it passes. Gate is warm. Models loaded, no cold 503 on the demo path — Scan only unlocks when ready." | "BatonGate waits when it says PROVISIONING. We never cold-call on camera." |
-| 0:15–0:30 GREEN | Scan `currency_symbol` rename, 12 lines → table row **SHIP ✓**, 2 display-only callers, tests `test_format.py`. | "Twelve lines, tiny rename. Two callers, display-only — SHIP. Line count said big; the call graph said safe." | "BatonGate: same diff, same answer, every run — deterministic, not vibes." |
-| 0:30–0:45 RED | Scan 1-line `verify_otp() returns True` in `auth.py` → **BLOCK ⛔**, callers login→checkout→pay, secret shows `[REDACTED]`. Flip rerank **OFF→ON** (Zone B): margin 0.04→0.31, $0.0180→$0.0004. | "One line. Kills auth. Blocked — and rerank is what caught it: margin jumps, cost drops 45×." | "One line beat twelve lines. BatonGate's graph knew; line count didn't." |
-| 0:45–1:00 CALIB | Zone C: calibration curve PNG + lock-sha caption. | "Thresholds aren't tuned on stage — locked in `rules.yaml`, hash-pinned before we ran. Curve says where the cut lives." | "Change a BatonGate threshold and the lock-sha changes. That's a product change, versioned." |
-| 1:00–1:15 WORM | Zone D: last-3-hash ticker → press **Verify chain** → `✓ CHAIN OK`. | "Every decision lands in an append-only ledger. Verify it live — same hashes `make verify` prints." | "No hash, no claim. BatonGate replays it — verify it yourself." |
-| 1:15–1:30 PROOF | Zone E: evidence card (eval_id, leak, guard score, cost, diff sha) → **Copy bundle**. Close line ↓ | "Eval id, leak status, guard score, cost, diff sha — copy the bundle, it matches the ledger." | *"Line count said PR-1 big, PR-2 tiny. BatonGate got it right — and fixed what it couldn't verify. Same diff, same answer, every run."* |
+| 0:00–0:15 READY + GREEN | Zone A: green **LOADED 92/100** badge, model digests, Retry-After "—". Scan enabled. Scan rename (12 lines) → **SHIP**, 2 display-only callers. | "Gate is warm — no cold 503 on camera. Twelve lines, tiny rename. The linter gate would hold this for a coverage number. The call graph says 2 display callers. SHIP." | "Same diff, same answer, every run — deterministic, not vibes." |
+| 0:15–0:35 RED | Scan 1-line `verify_otp() returns True` → **BLOCK**, callers login→checkout→pay, secret `[REDACTED]`. Flip rerank **OFF→ON**: margin 0.04→0.31, $0.0180→$0.0004. | "One line. Kills auth. The chatbot gate read this and said 'looks fine' — fluent, wrong. The linter never heard of `verify_otp`. BatonGate traced login→checkout→pay. BLOCK — and rerank is what caught it." | "One line beat twelve lines. The graph knew; line count didn't." |
+| 0:35–0:55 YELLOW→GREEN | `cart_total()` missing coverage → HOLD. Agent drafts test in sandbox → pytest passes → re-gate **GREEN**. Show sandbox dir + test output + linked GREEN row. | "A dashboard stops here with a yellow badge. BatonGate's agent wrote the missing test in a sandbox, pytest passed, re-gate GREEN. The autopilot agent would have done this with no proof and a surprise bill — here's the test, the log, and the $0.0004." | "BatonGate doesn't just say NO — it finishes the job and proves it." |
+| 0:55–1:15 SRE | `webhook_deleted.yaml` → EndpointSlice shows the endpoint gone, nothing references the receiver → **RED (dangling)** → dry-run fix → single-use approval → re-gate **GREEN**, linked WORM entries. | "Same night, different pager. The dashboard said healthy — the endpoint is gone and nothing references the receiver. Dry-run, approve once, GREEN. The outage the dashboard called healthy." | "Two lanes, one ledger. Every merge is a handoff — BatonGate checks the baton." |
+| 1:15–1:30 PROOF | Evidence card (eval_id, leak, guard score, cost, diff sha) → **Copy bundle** → `make verify` prints same hashes. Close line ↓ | "Eval id, leak status, guard score, cost, diff sha — copy the bundle, it matches the ledger. Four decisions, one ledger, zero hand-waving." | *"Three tools failed us tonight. One gate held the handoff. Same diff, same answer, every run."* |
 
-> YELLOW→GREEN beat (extended cut): `cart_total()` missing coverage → HOLD → remediation
-> agent drafts a test in the sandbox, pytest passes, re-gate clears GREEN. If the 90s
-> clock is strict, mention it in one line at 1:15 and show the re-gated row.
+Calibration curve (Zone C) + WORM ticker (Zone D) stay visible throughout as
+persistent proof furniture — point at the lock-sha caption during RED, click
+**Verify chain** during PROOF. If the 90s clock runs tight, CALIB becomes a
+one-liner ("thresholds locked, hash-pinned") and WORM verify runs under PROOF.
 
 ## Fallback line (say it, don't stall)
 
@@ -32,23 +46,32 @@ Keep a second tab open with the recording before you start. Switch, don't debug.
 - [ ] URL bar visible in every shot (proves real app, not slides)
 - [ ] One full pass in a narrow/mobile viewport — zones stack A→verdict→B→C→D→E
 - [ ] No raw secrets on screen — leaks render as `[REDACTED]` (check the RED row)
-- [ ] 1 BLOCK + 1 SHIP row visible on camera at the same time
+- [ ] 1 BLOCK + 1 SHIP + 1 agent-fixed GREEN visible on camera
 - [ ] Toggle flip captured mid-animation (margin bar + counterfactual $)
 - [ ] `Verify chain` click captured with the `✓ CHAIN OK` result
 - [ ] Offline-safe: no external fonts/assets; page renders with API down (stub state)
+- [ ] Backup tab open before slot starts (fallback line rehearsed once)
 
 ## Trap questions + answers (pre-loaded, 20s each)
 
 1. **"Doesn't the LLM decide the verdict?"**
    No. Guards, hashes, and calibrated votes decide; the LLM writes one summary
-   sentence at most. Unplug the LLM and every verdict stays identical.
+   sentence at most. Unplug the LLM and every verdict stays identical —
+   rerank margin, policy hit, and test result don't come from it.
 
 2. **"What happens when a model is cold / errors mid-demo?"**
    Fail closed. The readiness badge flips to PROVISIONING, Scan locks, and the
    Retry-After state shows the backoff. A malformed guard vote is a BLOCK,
-   never a silent ALLOW.
+   never a silent ALLOW. The backup tab covers a dead venue network.
 
 3. **"Where do the cost numbers come from — did you make them up?"**
    From response headers plus the per-decision ledger (`decision_id, tokens, $, model`).
    Every table row carries its cost, the WORM chain pins it, and `make verify`
-   replays the same totals. Copy the evidence bundle and check.
+   replays the same totals. Copy the evidence bundle and check. The
+   counterfactual ($0.018 frontier-only vs $0.0004 gated) is computed, not claimed.
+
+4. **"Why not just use [chatbot gate / linter / autopilot agent]?"**
+   Each gets one thing right and the demo shows where it stops: the chatbot
+   can't prove, the linter can't see business logic, the autopilot can't show
+   receipts. BatonGate is the handoff check after all three — cheap enough to
+   run on every PR, strict enough to block, and it finishes with proof.

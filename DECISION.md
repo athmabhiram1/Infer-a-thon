@@ -1,5 +1,5 @@
 # DECISION (final, supersedes conflicts) — BatonGate v2
-# Amendment 2026-12-03 (target repo): PRIMARY `fastapi/fastapi` pinned SHA (109k lines, MIT,
+# Amendment 2026-12-03 (target repo): PRIMARY `fastapi/fastapi` pinned SHA (large production codebase — run `cloc` at build, never cite a count before measuring; MIT,
 # active, 16.8k PRs; auth surface gives the RED veto story teeth; tests map 1:1).
 # Runner-up `encode/httpx` if FastAPI CI proves slow. Rejected: flask/click (too small),
 # textual (500MB clone), pydantic (Rust core), django (custom runner + DB matrix).
