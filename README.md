@@ -1,11 +1,18 @@
 # BlastRadius Gate — SIE-native deterministic PR policy gate + explainer (Track 2)
 
+Workflow: a reviewer (human or agent) opens a pull request; today they eyeball the diff, guess the blast radius, and hope CI catches what they missed. BlastRadius Gate does that triage deterministically instead.
+Input: a PR diff (unified diff + file list) from a real repository, via `POST /gate` or CI hook.
+Action: returns GREEN (ship) / YELLOW (needs test — remediation agent drafts it, runs pytest in a sandbox, and re-gates) / RED (block) with why + tests-to-run + who-to-tag + evidence bundle.
+Proof: every verdict cites changed functions, callers, and test results; `make verify` replays 20 traps + metering check offline; 90-sec demo shows GREEN → RED block → YELLOW-to-GREEN agent fix on real diffs.
+
+Superlinked has permission to republish this project as an example.
+
 `diff-in → GREEN/YELLOW/RED + why + tests-to-run + who-to-tag`, exit-code CI hook.
 SIE decides verdict (rerank + classify + extract + guard). LLM only narrates. Fail-closed.
 
-- Track: Infer-a-Thon Track 2 (Agentic Engineering: coding/testing/SRE/migrations)
-- Build: Dec 5–11 · Mentor Dec 12 · Top-5 Dec 14–15 · Finals Dec 20
-- Docs: `PLAN.md` (7-day) · `ARCHITECTURE.md` (4 modules) · `BUILD_RULES.md` (anti-hallucination contract — read first) · **`DECISION.md` (final v2 verdict: what kept/cut — read second)**
+- Track: Infer-a-Thon Track 2 (Agentic Engineering: reviewing pull requests)
+- Build: Dec 3–7 sprint · Submit by Dec 7 · Mentor Dec 12 · Top-5 Dec 14–15 · Finals Dec 20
+- Docs: `PLAN.md` (4-day) · `ARCHITECTURE.md` (4 modules) · `BUILD_RULES.md` (anti-hallucination contract — read first) · **`DECISION.md` (final v2 verdict: what kept/cut — read second)**
 
 ## How AI was used (required by Geek Room submission)
 
@@ -15,7 +22,7 @@ SIE-senses/Python-decides split; fail-closed veto chain; cost-vs-random ledger;
 all thresholds calibrated on own-traffic, never copied. AI drafted code and ran
 literature sweeps; every architectural claim survived falsification review
 (see `contradictions-map.md`, hypotheses H1–H4) and is enforced by tests
-(`make verify` replays 20 traps + metering 20/20). Team: 1 solo builder, Dec 5–11.
+(`make verify` replays 20 traps + metering 20/20). Team: 1 solo builder, Dec 3–7 sprint.
 
 ## License & attribution
 
