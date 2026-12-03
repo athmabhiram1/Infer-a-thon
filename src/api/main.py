@@ -1,6 +1,15 @@
-"""BlastRadius Gate API — FastAPI gate. SIE decides, LLM narrates. Fail-closed."""
-from fastapi import FastAPI, BackgroundTasks
+"""BlastRadius Gate API — FastAPI. SIE decides, LLM narrates. Fail-closed."""
+from fastapi import FastAPI, BackgroundTasks, Response
 from pydantic import BaseModel, Field
+
+try:
+    from prometheus_client import Counter, Histogram, generate_latest, CONTENT_TYPE_LATEST  # type: ignore
+    _METRICS = True
+    _ROUTES = Counter("blastradius_routes_total", "Gate verdicts", ["verdict"])
+    _LAT = Histogram("blastradius_latency_ms", "Gate latency ms")
+    _COST = Histogram("blastradius_cost_usd", "Cost per verdict")
+except Exception:
+    _METRICS = False
 
 app = FastAPI(title="BlastRadius Gate")
 
@@ -27,15 +36,16 @@ def healthz():
     return {"status": "ok"}
 
 
-@app.get("/routing")
-def routing():
-    # Static-cacheable policy view. Builder fills from rules.yaml.
-    return {"policy": "staged #1044", "cutoff": 0.72, "pools": "guard-isolated"}
-
-
 @app.get("/metrics")
 def metrics():
+    if _METRICS:
+        return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
     return {"queue_wait_p50_ms": 0, "queue_wait_p95_ms": 0, "preemptions_total": 0}
+
+
+@app.get("/routing")
+def routing():
+    return {"policy": "staged #1044", "cutoff": 0.72, "pools": "guard-isolated"}
 
 
 @app.get("/v1/_debug/recent")
@@ -45,21 +55,34 @@ def recent():
 
 @app.post("/gate", response_model=GateVerdict)
 def gate(req: GateRequest, background_tasks: BackgroundTasks):
-    # M1→M4 pipeline lands here. SIE calls via SIEClient, policy in
-    # src/guard/policy.py decides. This stub returns YELLOW until wired —
-    # fill per ARCHITECTURE.md, never invent SIE methods.
-    background_tasks.add_task(_append_ledger_stub, req.diff or "")
+    from src.guard.policy import evaluate
+    import time
+    t0 = time.monotonic()
+    verdict = evaluate(req.diff or "", {"guard_label": "error"})
+    ms = int((time.monotonic() - t0) * 1000)
+    color = {"allow": "GREEN", "redact": "YELLOW"}.get(verdict["action"], "RED")
+    if _METRICS:
+        _ROUTES.labels(color).inc()
+        _LAT.observe(ms)
+        _COST.observe(0.0)
+    background_tasks.add_task(_append_ledger_stub, req.diff or "", color)
     return GateVerdict(
-        verdict="YELLOW",
-        why=["stub: wire M1-M4 per ARCHITECTURE.md"],
+        verdict=color,
+        why=verdict["reasons"] or ["stub: wire M1-M4 per ARCHITECTURE.md"],
         tests_to_run=[],
         owner_to_tag="",
         evidence_id="",
         served_by="stage-1-only",
         cost_usd=0.0,
-        latency_ms=0,
+        latency_ms=ms,
     )
 
 
-def _append_ledger_stub(diff: str) -> None:
-    return None
+def _append_ledger_stub(diff: str, verdict: str) -> None:
+    try:
+        from src.ledger.worm import append
+        import hashlib
+        append("ledger/audit.jsonl", {"verdict": verdict,
+                                      "input_sha256": hashlib.sha256(diff.encode()).hexdigest()})
+    except Exception:
+        return None

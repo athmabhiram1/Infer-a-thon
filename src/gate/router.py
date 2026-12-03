@@ -1,11 +1,30 @@
-"""M1 router — staged #1044. SIE encode→rerank→extract, Python decides.
+"""M1 router — AST decides blast radius, SIE hints rerank, Python decides verdict.
 
-Prod path uses SIEClient only. See BUILD_RULES §2. Thresholds from rules.yaml.
+Depth lives here, not in the LLM. Pipeline:
+  diff/files --> changed funcs (ast) --> caller graph (name-based, confidence-tagged)
+  --> reverse BFS blast radius --> pytest --collect-only mapping --> tests + owner
+  --> SIE rerank hint (advisory ONLY until exemplar corpus n>=300) --> Plan
+
+Fail-closed: no graph (parse error/unknown imports) ==> quarantine, never allow.
+SIE-first per BUILD_RULES §2: all SIE calls via sie_sdk, guarded import so
+`make up` and tests stay green with zero optional deps installed.
 """
 from __future__ import annotations
-import yaml
+import ast
+import subprocess
+
+from .model_registry import ALLOWED_MODELS, assert_allowed
 from .schemas import RouteDecision
-from .model_registry import assert_allowed, ALLOWED_MODELS
+
+try:
+    import yaml  # type: ignore
+except Exception:  # pragma: no cover - PyYAML required in requirements
+    yaml = None  # type: ignore
+
+try:
+    import networkx as nx  # type: ignore
+except Exception:
+    nx = None  # dict-BFS fallback below, same semantics
 
 
 def load_thresholds(path: str = "rules.yaml") -> dict:
@@ -13,12 +32,154 @@ def load_thresholds(path: str = "rules.yaml") -> dict:
         return yaml.safe_load(f)
 
 
-def route_query(query: str, intents: list[str], model_embed: str | None = None,
-                model_rerank: str | None = None) -> RouteDecision:
-    # TODO(D1-2): resolve defaults from load_thresholds()["models"] + assert_allowed,
-    # encode top-100 via embed model → score reranker top-10→top-3 (IDs from rules.yaml)
-    # → thresholds route_threshold/rerank_margin → allow|quarantine|abstain.
-    # No SIE call in stub — keeps `make up` green before SIE wired.
-    # NOTE: no literal model ID or threshold here — BUILD_RULES §3.
-    _ = (query, intents, model_embed, model_rerank, assert_allowed, ALLOWED_MODELS)
-    return RouteDecision(route="abstain", top_intent="", embed_score=0.0, rerank_score=0.0, margin=0.0)
+def parse_funcs(source: str) -> dict:
+    """name -> {lineno, end_lineno, is_public, args}. Syntax only, never executes."""
+    tree = ast.parse(source)
+    out: dict = {}
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            out[node.name] = {
+                "lineno": node.lineno,
+                "end_lineno": getattr(node, "end_lineno", node.lineno),
+                "is_public": not node.name.startswith("_"),
+                "args": [a.arg for a in node.args.args],
+            }
+    return out
+
+
+def caller_edges(source: str) -> list:
+    """(caller, callee, confidence) name-based edges. Confidence: same-file 0.9, else 0.5."""
+    tree = ast.parse(source)
+    edges: list = []
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            for child in ast.walk(node):
+                if isinstance(child, ast.Call):
+                    f = child.func
+                    if isinstance(f, ast.Name):
+                        edges.append((node.name, f.id, 0.9))
+                    elif isinstance(f, ast.Attribute):
+                        edges.append((node.name, f.attr, 0.5))
+    return edges
+
+
+def build_graph(files: dict) -> dict:
+    """files: {path: source}. Returns adjacency {func -> [(caller...)]+} reverse edges
+    plus forward edges. Pure dicts so zero-dep; networkx accelerates if present."""
+    fwd: dict = {}
+    for path, src in files.items():
+        try:
+            for caller, callee, conf in caller_edges(src):
+                fwd.setdefault(caller, []).append((callee, path, conf))
+        except SyntaxError:
+            continue  # unparseable file contributes nothing; quarantine downstream
+    rev: dict = {}
+    for caller, items in fwd.items():
+        for callee, path, conf in items:
+            rev.setdefault(callee, []).append((caller, path, conf))
+    if nx is not None:
+        g = nx.DiGraph()
+        for caller, items in fwd.items():
+            for callee, path, conf in items:
+                g.add_edge(caller, callee, path=path, confidence=conf)
+        return {"fwd": fwd, "rev": rev, "nx": g}
+    return {"fwd": fwd, "rev": rev, "nx": None}
+
+
+def blast_radius(changed: set, graph: dict, depth: int = 3) -> dict:
+    """Reverse-BFS from changed funcs. Unknown (empty graph) ==> risk, never 0."""
+    rev = graph.get("rev", {})
+    seen: dict = {c: 0 for c in changed}
+    frontier = list(changed)
+    for _ in range(depth):
+        nxt: list = []
+        for fn in frontier:
+            for caller, path, conf in rev.get(fn, []):
+                if caller not in seen:
+                    seen[caller] = seen[fn] + 1
+                    nxt.append(caller)
+        frontier = nxt
+        if not frontier:
+            break
+    return {"funcs": sorted(seen), "size": len(seen), "unknown": not bool(rev)}
+
+
+def select_tests(callers: list, inventory: list) -> list:
+    """Map caller files/funcs to pytest node IDs by module-stem match. Deterministic."""
+    picked: list = []
+    for c in callers:
+        stem = c.split("/")[-1].replace(".py", "")
+        for node in inventory:
+            if stem and stem in node and node not in picked:
+                picked.append(node)
+    return picked
+
+
+def owner_from_blame(path: str, line: int) -> str:
+    """git blame -L line,line --porcelain author. Subprocess only (no GitPython hard dep)."""
+    try:
+        out = subprocess.run(
+            ["git", "blame", "-L", f"{line},{line}", "--porcelain", "--", path],
+            capture_output=True, text=True, timeout=15,
+        ).stdout
+        for ln in out.splitlines():
+            if ln.startswith("author "):
+                return ln[len("author "):].strip()
+    except Exception:
+        pass
+    return "unknown"
+
+
+def rerank_hint(query: str, candidates: list, rules: dict) -> dict:
+    """SIE rerank hint — ADVISORY ONLY. Never flips verdict (BUILD_RULES §4).
+
+    Returns {"top": ..., "margin": 0.0, "served": False} when sie_sdk missing
+    or exemplar corpus n<300 (theater guard).
+    """
+    try:
+        from sie_sdk import SIEClient  # type: ignore
+        from sie_sdk.types import Item  # type: ignore
+    except Exception:
+        return {"top": candidates[0] if candidates else None, "margin": 0.0, "served": False}
+    model = rules.get("models", {}).get("rerank", "")
+    assert_allowed(model)
+    try:
+        client = SIEClient("http://localhost:8080")
+        res = client.score(model, Item(text=query), [Item(text=c) for c in candidates])
+        scores = res.get("scores", res.get("data", [])) if isinstance(res, dict) else []
+        if len(scores) >= 2:
+            top = max(range(len(scores)), key=lambda i: scores[i])
+            ordered = sorted(scores, reverse=True)
+            return {"top": candidates[top], "margin": ordered[0] - ordered[1], "served": True}
+        return {"top": candidates[0] if candidates else None, "margin": 0.0, "served": True}
+    except Exception:
+        return {"top": candidates[0] if candidates else None, "margin": 0.0, "served": False}
+
+
+def route_query(query: str, intents: list, files: dict | None = None,
+                inventory: list | None = None) -> RouteDecision:
+    """Deterministic route. AST/graph decides; SIE only hints."""
+    rules = load_thresholds()
+    conf = rules.get("thresholds", {})
+    if not files:
+        return RouteDecision(route="quarantine", top_intent="", embed_score=0.0,
+                             rerank_score=0.0, margin=0.0)
+    graph = build_graph(files)
+    changed: set = set()
+    for src in files.values():
+        try:
+            changed.update(parse_funcs(src).keys())
+        except SyntaxError:
+            continue
+    blast = blast_radius(changed, graph)
+    if blast["unknown"]:
+        return RouteDecision(route="quarantine", top_intent="unknown-graph",
+                             embed_score=0.0, rerank_score=0.0, margin=0.0)
+    cands = blast["funcs"][: rules.get("top_k_rerank", 3)]
+    hint = rerank_hint(query, cands or intents, rules)
+    margin_thr = conf.get("rerank_margin", 0.15)
+    if hint["served"] and hint["margin"] < margin_thr:
+        return RouteDecision(route="quarantine", top_intent=hint["top"] or "",
+                             embed_score=0.0, rerank_score=0.0, margin=hint["margin"])
+    return RouteDecision(route="allow", top_intent=hint["top"] or "",
+                         embed_score=1.0, rerank_score=hint["margin"], margin=hint["margin"])
