@@ -7,6 +7,23 @@ SIE decides verdict (rerank + classify + extract + guard). LLM only narrates. Fa
 - Build: Dec 5–11 · Mentor Dec 12 · Top-5 Dec 14–15 · Finals Dec 20
 - Docs: `PLAN.md` (7-day) · `ARCHITECTURE.md` (4 modules) · `BUILD_RULES.md` (anti-hallucination contract — read first) · **`DECISION.md` (final v2 verdict: what kept/cut — read second)**
 
+## How AI was used (required by Geek Room submission)
+
+Built with AI pair-programming (code assistant + research agents) under human direction.
+Human decisions (defensible live): staged SIE policy plane per Superlinked #1044;
+SIE-senses/Python-decides split; fail-closed veto chain; cost-vs-random ledger;
+all thresholds calibrated on own-traffic, never copied. AI drafted code and ran
+literature sweeps; every architectural claim survived falsification review
+(see `contradictions-map.md`, hypotheses H1–H4) and is enforced by tests
+(`make verify` replays 20 traps + metering 20/20). Team: 1 solo builder, Dec 5–11.
+
+## License & attribution
+
+Own code: MIT — see `LICENSE`. Every dependency is attributed with its license
+in `THIRD-PARTY-NOTICES.md` (licenses verified 2026-12-03; AGPL tools used as
+unmodified CI binaries only, never vendored). Model weights are never distributed
+(API calls only).
+
 ## Quickstart (fresh laptop <5min)
 
 ```bash

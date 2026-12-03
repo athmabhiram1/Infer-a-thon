@@ -1,0 +1,39 @@
+# Third-Party Notices
+
+This project (MIT, see `LICENSE`) depends on the following open-source projects.
+Licenses verified 2026-12-03 via PyPI metadata + upstream repo LICENSE files
+(research log: PLAN.md §6). Re-verify with `pip show <pkg>` at build time —
+if any license below has changed, update this file before submitting.
+
+## Apache-2.0 (include license text + attribution; no other action)
+- `sie-sdk` / SIE server — https://github.com/superlinked/sie — Apache-2.0 (PyPI `sie-sdk v0.10.1`, repo license, `docs/reference/contributing`)
+- `lancedb` — https://github.com/lancedb/lancedb — Apache-2.0 (`LICENSE` at repo root)
+- `detect-secrets` (Yelp) — https://github.com/Yelp/detect-secrets — Apache-2.0
+- `bandit` (PyCQA) — https://github.com/PyCQA/bandit — Apache-2.0
+- `prometheus-client` — https://github.com/prometheus/client_python — Apache-2.0
+- `cosign` (Sigstore) — https://github.com/sigstore/cosign — Apache-2.0 (used as binary, never vendored)
+- Full Apache-2.0 text: https://www.apache.org/licenses/LICENSE-2.0
+
+## BSD-3-Clause (keep copyright notices)
+- `GitPython` — https://github.com/gitpython-developers/GitPython — BSD-3-Clause
+- `networkx` — https://github.com/networkx/networkx — BSD-3-Clause
+- `scikit-learn` — https://github.com/scikit-learn/scikit-learn — BSD-3-Clause
+- `uvicorn` — https://github.com/encode/uvicorn — BSD-3-Clause
+- `httpx` — https://github.com/encode/httpx — BSD-3-Clause
+
+## MIT (keep copyright notices)
+- `FastAPI` — https://github.com/fastapi/fastapi — MIT
+- `PyYAML` — https://github.com/yaml/pyyaml — MIT
+- `pytest` — https://github.com/pytest-dev/pytest — MIT
+- `gitleaks` (binary only, never vendored) — https://github.com/gitleaks/gitleaks — MIT (v8.30.1 feature-frozen)
+
+## AGPL-3.0 — DO NOT VENDOR
+- `trufflehog` — https://github.com/trufflesecurity/trufflehog — AGPL-3.0 since v3.0.
+  CI subprocess use only, unmodified binary. Never copy code into this repo.
+  Never offer scanning as a network service.
+
+## Model weights (never distributed — API calls only, no action beyond noting)
+- Served via SIE (`BAAI/bge-m3`, `BAAI/bge-reranker-v2-m3`, `urchade/gliner_multi-v2.1`,
+  `Qwen/Qwen3Guard-Gen-4B`, `Qwen/Qwen3.5-4B`, `superlinked/pii-redact`).
+  Each model carries its own license — see https://superlinked.com/models per-model page.
+  Re-check any model you self-host. No weights are committed (`sie-hf-cache/` is gitignored).

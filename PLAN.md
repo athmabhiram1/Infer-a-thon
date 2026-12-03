@@ -74,4 +74,45 @@ make down     # compose down, keeps sie-hf-cache volume
 - 0:55 YELLOW — change `cart_total()`, fresh `git init`, no history → YELLOW, run `test_cart.py + test_pay.py`, tag @payments. SIE reranked 14→3.
 - Close: *"Line count said PR-1 big, PR-2 tiny. Gate got it right. Same diff, same answer, every run."*
 
+## 6. Compliance gate (submission checklist — do before Dec 11 freeze)
+
+Judges require "how AI is used"; licenses require attribution. Both are points, not risks.
+
+**License table (verified 2026-12-03 via PyPI + repo LICENSE fetches):**
+
+| Dependency | License | Evidence | Obligation for us |
+|---|---|---|---|
+| Own code (`src/`, `scripts/`, `ui/`) | MIT (our choice, see `LICENSE`) | — | Keep copyright header |
+| `sie-sdk`, SIE server | Apache-2.0 | PyPI `sie-sdk v0.10.1` License field; `superlinked/sie` repo license; `docs/reference/contributing` | Apache-2.0 text + attribution in `THIRD-PARTY-NOTICES.md` |
+| `lancedb` | Apache-2.0 | `github.com/lancedb/lancedb/blob/main/LICENSE` | Same as above |
+| `detect-secrets`, `bandit`, `prometheus-client`, `cosign` | Apache-2.0 | PyPI + repo licenses (re-verify at build: `pip show <pkg>`) | Same as above |
+| `GitPython` | BSD-3-Clause | `gitpython-developers/GitPython` setup.py classifiers (re-verify at build) | Keep copyright notice |
+| `networkx`, `scikit-learn` | BSD-3-Clause | Upstream (re-verify at build) | Keep copyright notice |
+| `FastAPI`, `PyYAML`, `pytest` | MIT | Upstream | Keep copyright notice |
+| `uvicorn`, `httpx` | BSD-3-Clause | Upstream | Keep copyright notice |
+| `gitleaks` binary | MIT (v8.30.1 feature-frozen; `gitleaks-action` needs free `GITLEAKS_LICENSE` key) | Repo + docs | No vendoring; call binary only |
+| `trufflehog` | AGPL-3.0 since v3.0 — **DO NOT vendor, DO NOT offer scanning as a network service.** CI subprocess use only, unmodified. | Repo license | Never copy code into repo; never wrap as hosted API |
+| SIE model weights (bge-m3, reranker, GLiNER, Qwen) | Vary per model | `superlinked.com/models` per-model page | We never distribute weights — API calls only. Re-check any model you self-host |
+
+**Rules (binding, mirror in BUILD_RULES):**
+1. No AGPL code in `src/` or published image layers. CLI-only tools stay outside the repo.
+2. `THIRD-PARTY-NOTICES.md` lists every dependency above with license + URL. Update when `requirements.txt` changes (`make verify` fails if a pinned dep is missing).
+3. Model weights are never committed. `sie-hf-cache/` is gitignored; `freezer/manifest.json` pins digests only.
+4. `README.md` carries "How AI was used" (template below) — Geek Room requires this section.
+
+**"How AI was used" (paste into README, fill brackets):**
+> Built with AI pair-programming (code assistant + research agents) under human direction.
+> Human decisions (defensible live): staged SIE policy plane per Superlinked #1044;
+> SIE-senses/Python-decides split; fail-closed veto chain; cost-vs-random ledger;
+> all thresholds calibrated on own-traffic, never copied. AI drafted code and ran
+> literature sweeps; every architectural claim survived falsification review
+> (see `contradictions-map.md`, hypotheses H1–H4) and is enforced by tests
+> (`make verify` replays 20 traps + metering 20/20). [Team: 1 solo builder, Dec 5–11.]
+
+**Done gate (submission day):**
+- [ ] `LICENSE` (MIT) + `THIRD-PARTY-NOTICES.md` complete, every `requirements.txt` entry present
+- [ ] No AGPL-vendored code: `grep -ri trufflehog src/ --include=*.py` shows only subprocess-call sites, zero copied logic
+- [ ] README "How AI was used" filled, no brackets left
+- [ ] `freezer/manifest.json` has no weight blobs (digests only)
+
 Fallback: pre-recorded tab `replay from 2 min ago, same job_id` if live stalls. No raw secrets on screen (`[REDACTED]`).
