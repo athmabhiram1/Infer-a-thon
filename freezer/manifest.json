@@ -1,1 +1,62 @@
-{"schema": "freezer/v1", "created_at": "TODO", "sie_server_image": "ghcr.io/superlinked/sie-server:latest-cpu-default", "models": [], "policies_sha256": "TODO", "seed_dataset_sha256": "TODO", "code_git_sha": "TODO"}
+{
+  "code_git_sha": "6425ea0490acde886f088b9fd316bec9f6c673a7",
+  "created_at": "2026-12-03T07:05:40.395817+00:00",
+  "image_digest": "sha256:ce1b38b858d31c11b0f364eef49696fad811e80c1acbe98dc4b16807252e5088",
+  "manifest_digest": "1fdbbc85ef0d6e938f3715e6f3f09d9832a9f0452632b660ebd67b72ffc17d52",
+  "models": [
+    {
+      "id": "BAAI/bge-m3",
+      "sha256": "d790e737453c38959ca181c43431c25924a5340160b90e5884404377ef08dd49"
+    },
+    {
+      "id": "BAAI/bge-reranker-v2-m3",
+      "sha256": "9282fcd704c5828f19d9d4e1140b114fb2216ddd3ad5713ad4d14293fb280de7"
+    },
+    {
+      "id": "Qwen/Qwen3-Reranker-0.6B",
+      "sha256": "b848663c50f907ef5df3df2ec08bb6cbd27ebf1d111ff8522ee6d03d10e9cd54"
+    },
+    {
+      "id": "Qwen/Qwen3.5-4B",
+      "sha256": "227fdbeb5bbe769a016a8dcae9fc2f5e849d148a32a294a1407ffc14b7e9088e"
+    },
+    {
+      "id": "Qwen/Qwen3Guard-Gen-4B",
+      "sha256": "0a6c3b215c2b9f5cc51635fc4922dabb14b7bd5a17ceb20318a0b8b63c22b81c"
+    },
+    {
+      "id": "fastino/GLiNER2.5-Decide",
+      "sha256": "3c36f967b5a5a1861820ef62c7b769900049a7aba6c13602447817335cf38772"
+    },
+    {
+      "id": "ibm-granite/granite-guardian-3.0-2b",
+      "sha256": "95329b8fe48f662dc8fcda18a5dcec50713ac45d20621b79436b309dd30514aa"
+    },
+    {
+      "id": "knowledgator/gliclass-instruct-large-v1.0",
+      "sha256": "48cb053cb70e74d6ebe59eb667b96d832537b33c2131809b64effcdf968c54ef"
+    },
+    {
+      "id": "knowledgator/gliclass-large-v3.0",
+      "sha256": "33b49dad042c7176467f76e0e21e0f3106a9ca1dde3c8fce520a1f3e19afaa48"
+    },
+    {
+      "id": "superlinked/pii-redact",
+      "sha256": "1f7874b41e218753f127a2a02d703b6b1bb174821d3c50c04091302ac90a680f"
+    },
+    {
+      "id": "urchade/gliner_multi-v2.1",
+      "sha256": "3038d9120ded850c0287c182ff57af6756733deb1ae40610df5b84dda0d57845"
+    },
+    {
+      "id": "zai-org/GLM-5.3-Flash",
+      "sha256": "bc20d9347385584434d0de8e9136029b1bf5f84e5cb8e57fc3f66b83f7ea481b"
+    }
+  ],
+  "policies_sha256": "9ddf68f66a38ecfbe392e958f1c35f1a65c60f61d4e4aecd8bdb56d2c1f40074",
+  "rules_sha256": "c4faae63b6da7ec4e9db8c2c466c0ec3b25d0293b5693be34995b606da8b5122",
+  "schema": "freezer/v1",
+  "sdk_version": "unknown",
+  "seed_dataset_sha256": "8e2e9388c4ebde1c77f59af5217c8aeb076bcbcdbd3a3b8184c1616e2d85f16b",
+  "sie_server_image": "ghcr.io/superlinked/sie-server:latest-cpu-default"
+}

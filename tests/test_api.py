@@ -1,0 +1,119 @@
+"""Lane B: /gate wiring + metering + debug feed. Helper-level only — no TestClient."""
+import os
+import re
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+sys.path.insert(0, os.path.join(ROOT, "src"))
+
+from src.api.main import (  # noqa: E402
+    ACTION_TO_VERDICT,
+    build_verdict,
+    clear_recent,
+    cost_from_request,
+    get_recent,
+    make_evidence_id,
+    map_verdict,
+    record_recent,
+    served_by_from_request,
+)
+
+
+def test_policy_action_to_verdict_color():
+    assert ACTION_TO_VERDICT == {"allow": "GREEN", "redact": "YELLOW", "block": "RED"}
+    assert map_verdict("allow") == "GREEN"
+    assert map_verdict("redact") == "YELLOW"
+    assert map_verdict("block") == "RED"
+
+
+def test_unknown_action_fails_closed_to_red():
+    assert map_verdict("quarantine") == "RED"
+    assert map_verdict("") == "RED"
+    assert map_verdict("ALLOW") == "RED"
+
+
+def test_ring_buffer_caps_at_20():
+    clear_recent()
+    for i in range(25):
+        record_recent({"id": f"ev_{i:012d}", "verdict": "GREEN", "why": [],
+                       "served_by": None, "cost": 0.0, "latency": i})
+    rows = get_recent()
+    assert len(rows) == 20
+    assert rows[0]["latency"] == 5  # oldest dropped
+    assert rows[-1]["latency"] == 24
+    clear_recent()
+
+
+def test_ring_buffer_row_shape():
+    clear_recent()
+    row = record_recent({"id": "ev_abc", "verdict": "RED", "why": ["secret"],
+                         "served_by": None, "cost": 0.0, "latency": 3})
+    assert set(row) == {"id", "verdict", "why", "served_by", "cost", "latency"}
+    clear_recent()
+
+
+def test_evidence_id_format():
+    eid = make_evidence_id("def foo(): pass", "GREEN")
+    assert re.fullmatch(r"ev_[0-9a-f]{12}", eid), eid
+    assert make_evidence_id("a", "GREEN") != make_evidence_id("b", "GREEN")
+    assert make_evidence_id("a", "GREEN") != make_evidence_id("a", "RED")
+    assert make_evidence_id("a", "GREEN") == make_evidence_id("a", "GREEN")
+
+
+def test_served_by_null_when_sie_absent():
+    assert served_by_from_request(None) is None
+    assert served_by_from_request({}) is None
+    assert served_by_from_request({"request": None}) is None
+    assert served_by_from_request({"request": {}}) is None
+    assert served_by_from_request({"request": {"served_by": "bogus"}}) is None
+
+
+def test_served_by_maps_known_tokens():
+    assert served_by_from_request({"request": {"served_by": "local"}}) == "local"
+    assert served_by_from_request({"request": {"served_by": "dedicated"}}) == "local"
+    assert served_by_from_request({"request": {"served_by": "remote"}}) == "remote"
+    assert served_by_from_request({"request": {"served_by": "relay"}}) == "remote"
+
+
+def test_cost_zero_offline():
+    assert cost_from_request(None) == 0.0
+    assert cost_from_request({}) == 0.0
+    assert cost_from_request({"request": {"served_by": None}}) == 0.0
+    assert cost_from_request({"request": {"credits_debited": 0.018}}) == 0.018
+
+
+def test_build_verdict_fail_closed_offline():
+    clear_recent()
+    res = build_verdict("def foo():\n    return 1\n", remediate_fn=None)
+    assert res["verdict"] == "RED"  # no SIE vote => guard error => BLOCK
+    assert res["served_by"] is None
+    assert res["cost_usd"] == 0.0
+    assert re.fullmatch(r"ev_[0-9a-f]{12}", res["evidence_id"])
+    assert isinstance(res["latency_ms"], int)
+    clear_recent()
+
+
+def test_build_verdict_quarantine_never_green():
+    clear_recent()
+    res = build_verdict("not python at all {{{", sie_results={"guard_label": "safe"},
+                        remediate_fn=None)
+    assert res["verdict"] == "YELLOW"  # guard allows, AST unknown => quarantine
+    clear_recent()
+
+
+def test_build_verdict_yellow_upgraded_by_agent_stub():
+    clear_recent()
+    fake = lambda diff, tests, sandbox, rules: {"verdict": "GREEN", "attempts": 1,
+                                                "test_path": "t.py", "pytest_rc": 0}
+    res = build_verdict("not python at all {{{", sie_results={"guard_label": "safe"},
+                        remediate_fn=fake)
+    assert res["verdict"] == "GREEN"
+    assert any("agent-fix" in w for w in res["why"])
+    clear_recent()
+
+
+def test_no_new_third_party_imports_in_api():
+    src = open(os.path.join(ROOT, "src", "api", "main.py")).read()
+    assert "import sie_sdk" not in src and "from sie_sdk" not in src
+    assert "import httpx" not in src

@@ -131,29 +131,44 @@ def owner_from_blame(path: str, line: int) -> str:
 
 
 def rerank_hint(query: str, candidates: list, rules: dict) -> dict:
-    """SIE rerank hint — ADVISORY ONLY. Never flips verdict (BUILD_RULES §4).
+    """SIE rerank hint via the Lane-A adapter — ADVISORY ONLY, never verdict.
 
-    Returns {"top": ..., "margin": 0.0, "served": False} when sie_sdk missing
-    or exemplar corpus n<300 (theater guard).
+    Returns {"top": ..., "margin": 0.0, "served": False} when sie_sdk is
+    missing/unreachable. Candidates over the token cap are truncated
+    (truncate + flag) before scoring; the returned "top" maps back to the
+    original candidate text.
     """
+    if not candidates:
+        return {"top": None, "margin": 0.0, "served": False}
     try:
-        from sie_sdk import SIEClient  # type: ignore
-        from sie_sdk.types import Item  # type: ignore
+        from .sie_client import chunk_for_gliner, score_rerank
     except Exception:
-        return {"top": candidates[0] if candidates else None, "margin": 0.0, "served": False}
-    model = rules.get("models", {}).get("rerank", "")
-    assert_allowed(model)
+        return {"top": candidates[0], "margin": 0.0, "served": False}
     try:
-        client = SIEClient("http://localhost:8080")
-        res = client.score(model, Item(text=query), [Item(text=c) for c in candidates])
-        scores = res.get("scores", res.get("data", [])) if isinstance(res, dict) else []
-        if len(scores) >= 2:
-            top = max(range(len(scores)), key=lambda i: scores[i])
-            ordered = sorted(scores, reverse=True)
-            return {"top": candidates[top], "margin": ordered[0] - ordered[1], "served": True}
-        return {"top": candidates[0] if candidates else None, "margin": 0.0, "served": True}
+        cap = rules.get("thresholds", {}).get("rerank_chunk_tokens", 512)
+        try:
+            cap = int(cap)
+        except Exception:
+            cap = 512
+        if cap <= 0:
+            cap = 512
+        chunked: list = []
+        for cand in candidates:
+            try:
+                chunked.append(chunk_for_gliner(cand, cap).get("text", cand))
+            except Exception:
+                chunked.append(cand)
+        res = score_rerank(query, chunked, rules=rules)
+        if not res.get("served"):
+            return {"top": candidates[0], "margin": 0.0, "served": False}
+        top_text = res.get("top")
+        try:
+            top = candidates[chunked.index(top_text)] if top_text in chunked else top_text
+        except Exception:
+            top = top_text
+        return {"top": top, "margin": float(res.get("margin", 0.0)), "served": True}
     except Exception:
-        return {"top": candidates[0] if candidates else None, "margin": 0.0, "served": False}
+        return {"top": candidates[0], "margin": 0.0, "served": False}
 
 
 def route_query(query: str, intents: list, files: dict | None = None,

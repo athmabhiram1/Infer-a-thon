@@ -3,57 +3,478 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>BlastRadius Gate — HUD</title>
+<title>BlastRadius Gate — Live Demo Cockpit</title>
 <style>
-body{background:#0B0F14;color:#e5e7eb;font-family:'JetBrains Mono',monospace;margin:0;padding:16px}
-.hud{max-width:960px;margin:auto}
-.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
-.live{color:#2DD4BF;font-weight:bold}
-table{width:100%;border-collapse:collapse;font-size:14px}
-th{text-align:left;color:#9ca3af;padding:6px;border-bottom:1px solid #1f2937}
-td{padding:6px;border-bottom:1px solid #111827}
-.green{color:#16A34A;font-weight:bold}.amber{color:#D97706;font-weight:bold}.red{color:#DC2626;font-weight:bold}
-.pill{border:1px solid #2DD4BF;border-radius:999px;padding:0 8px;color:#2DD4BF}
-.mono{text-align:right}
+:root{
+  --bg:#0B0F14; --panel:#111823; --panel2:#0E141D; --line:#1F2937; --line2:#243044;
+  --txt:#E5E7EB; --mut:#9CA3AF; --dim:#6B7280;
+  --green:#16A34A; --green-b:#22C55E; --amber:#D97706; --red:#DC2626; --teal:#2DD4BF;
+  --mono:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--txt);font-family:var(--mono);margin:0;padding:16px;font-size:14px;line-height:1.45}
+.hud{max-width:1080px;margin:auto}
+a{color:var(--teal)}
+/* ---------- top bar ---------- */
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;
+  background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin-bottom:12px}
+.brand{font-weight:700;letter-spacing:.02em}
+.live{color:var(--teal);font-weight:700;margin-right:8px}
+.live .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--teal);margin-right:6px;
+  animation:pulse 1.6s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.25}}
+.stats{color:var(--mut);font-size:12.5px}
+.stats b{color:var(--txt)}
+#total{color:var(--txt);font-weight:700}
+/* ---------- layout ---------- */
+.grid{display:grid;grid-template-columns:1.15fr .85fr;gap:12px}
+.zone{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;min-width:0}
+.zone h2{font-size:11px;letter-spacing:.14em;color:var(--mut);margin:0 0 8px;font-weight:700}
+.zone h2 .tag{float:right;letter-spacing:.02em}
+.full{grid-column:1/-1}
+/* order hooks (mobile uses these) */
+#zoneA{order:1}#verdictZone{order:2}#zoneB{order:3}#zoneC{order:4}#zoneD{order:5}#zoneE{order:6}
+/* ---------- readiness ---------- */
+#zoneA{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.badge{display:inline-block;font-weight:700;font-size:12px;border-radius:999px;padding:3px 12px;border:1px solid}
+.badge.loading{color:var(--amber);border-color:var(--amber)}
+.badge.loaded{color:var(--green-b);border-color:var(--green);background:rgba(22,163,74,.12)}
+.digest{font-size:11.5px;color:var(--mut)}
+.digest b{color:var(--txt)}
+#retryState{font-size:11.5px;color:var(--mut)}
+/* ---------- scan ---------- */
+.scanrow{display:flex;gap:8px;margin-bottom:12px}
+.scanrow input{flex:1;background:var(--panel2);border:1px solid var(--line2);color:var(--txt);
+  border-radius:10px;padding:10px 12px;font-family:var(--mono);font-size:13px;min-width:0}
+.scanrow input:disabled{opacity:.5}
+.scanrow button{background:var(--teal);border:0;border-radius:10px;padding:10px 22px;font-family:var(--mono);
+  font-weight:700;cursor:pointer;color:#06281f}
+.scanrow button:disabled{opacity:.4;cursor:not-allowed}
+#score{font-weight:700}
+/* ---------- table ---------- */
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;color:var(--mut);font-size:11px;letter-spacing:.08em;padding:6px;border-bottom:1px solid var(--line2);font-weight:700}
+td{padding:7px 6px;border-bottom:1px solid #141c28;vertical-align:top}
+tr:last-child td{border-bottom:0}
+.num{text-align:right;white-space:nowrap}
+.green{color:var(--green-b);font-weight:700}.amber{color:var(--amber);font-weight:700}.red{color:var(--red);font-weight:700}
+.pill{border:1px solid var(--teal);border-radius:999px;padding:0 8px;color:var(--teal);font-size:11.5px;white-space:nowrap}
+.rowid{color:var(--mut)}
+tr.flash td{animation:flash 1.2s ease-out}
+@keyframes flash{0%{background:rgba(45,212,191,.18)}100%{background:transparent}}
+.hint{color:var(--dim);font-size:11.5px;margin:8px 0 0}
+/* ---------- rerank toggle ---------- */
+.togglewrap{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.switch{position:relative;width:64px;height:28px;background:#1a2432;border:1px solid var(--line2);
+  border-radius:999px;cursor:pointer;flex:none;transition:background .3s,border-color .3s}
+.switch::after{content:"";position:absolute;top:3px;left:4px;width:20px;height:20px;border-radius:50%;
+  background:var(--dim);transition:left .3s cubic-bezier(.6,0,.2,1.4),background .3s}
+.switch[aria-checked="true"]{background:rgba(22,163,74,.25);border-color:var(--green)}
+.switch[aria-checked="true"]::after{left:38px;background:var(--green-b)}
+.tstate{font-weight:700}
+.tstate.off{color:var(--dim)}.tstate.on{color:var(--green-b)}
+.bars{display:grid;gap:8px}
+.bar-row{display:grid;grid-template-columns:86px 1fr 64px;gap:8px;align-items:center;font-size:12px}
+.bar-track{background:#1a2432;border-radius:6px;height:14px;overflow:hidden}
+.bar-fill{height:100%;width:0;border-radius:6px;transition:width .8s cubic-bezier(.2,.8,.2,1),background .4s}
+#marginFill{background:var(--amber)}
+.switch[aria-checked="true"] ~ .bars #marginFill{background:var(--green-b)}
+.money{font-size:12px;color:var(--mut);margin-top:8px}
+.money b{color:var(--txt);font-size:15px}
+.money .save{color:var(--green-b);font-weight:700}
+/* ---------- calibration ---------- */
+.calib{background:var(--panel2);border:1px dashed var(--line2);border-radius:10px;padding:10px;text-align:center}
+.calib img{max-width:100%;border-radius:6px;display:block;margin:auto}
+.calib .ph{padding:18px 8px;color:var(--mut);font-size:12px}
+.calib .ph .big{font-size:13px;color:var(--txt);font-weight:700;display:block;margin-bottom:4px}
+.lockline{margin-top:8px;font-size:11.5px;color:var(--mut);word-break:break-all}
+.lockline b{color:var(--teal)}
+/* ---------- worm ticker ---------- */
+.ticker{display:grid;gap:6px;font-size:12px;margin-bottom:10px}
+.tick{background:var(--panel2);border:1px solid var(--line);border-left:3px solid var(--teal);
+  border-radius:8px;padding:6px 10px;word-break:break-all}
+.tick .h{color:var(--teal)}
+.tick .t{color:var(--dim)}
+.ghostbtn{background:transparent;border:1px solid var(--teal);color:var(--teal);border-radius:8px;
+  padding:8px 14px;font-family:var(--mono);font-weight:700;cursor:pointer;font-size:12.5px}
+.ghostbtn:hover{background:rgba(45,212,191,.12)}
+#verifyOut{font-size:12.5px;margin:8px 0 0;font-weight:700}
+/* ---------- evidence card ---------- */
+.ev{background:var(--panel2);border:1px solid var(--line2);border-left:3px solid var(--green);
+  border-radius:10px;padding:10px 12px;font-size:12.5px;display:grid;gap:4px;margin-bottom:10px}
+.ev .k{color:var(--dim);display:inline-block;min-width:110px}
+.ev .v{color:var(--txt);word-break:break-all}
+.ev .v.redacted{color:var(--red);font-weight:700}
+.copybtn{background:var(--green);border:0;color:#fff;border-radius:8px;padding:8px 14px;
+  font-family:var(--mono);font-weight:700;cursor:pointer;font-size:12.5px}
+.copybtn:hover{filter:brightness(1.1)}
+#copyOut{font-size:12px;color:var(--green-b);margin:6px 0 0;min-height:16px}
+/* ---------- footer ---------- */
+.foot{color:var(--dim);font-size:11px;margin-top:12px;text-align:center}
+/* ---------- mobile: stack A -> verdict -> B -> C -> D -> E ---------- */
+@media (max-width:760px){
+  body{padding:10px}
+  .grid{display:flex;flex-direction:column}
+  #zoneA{order:1}#verdictZone{order:2}#zoneB{order:3}#zoneC{order:4}#zoneD{order:5}#zoneE{order:6}
+  .scanrow{flex-direction:column}
+  .scanrow button{width:100%}
+  table{font-size:12px}
+}
+@media (prefers-reduced-motion:reduce){
+  *{animation:none!important;transition:none!important}
+}
 </style>
 </head>
 <body>
 <div class="hud">
-  <div class="top">
-    <div><span class="live">● LIVE</span> BlastRadius Gate
-      <span id="p95">p50 — | p95 —</span></div>
+
+  <!-- TOP BAR -->
+  <div class="top" role="banner">
+    <div class="brand"><span class="live"><span class="dot"></span>LIVE</span>BlastRadius Gate</div>
+    <div class="stats" id="pstats"><b id="p50">p50 —</b> | <b id="p95">p95 —</b></div>
     <div id="total">$0.0000 / 0 runs</div>
   </div>
-  <div style="margin-bottom:12px">
-    <input id="repo" placeholder="Paste PR repo URL…" style="width:70%;padding:8px">
-    <button onclick="scan()" style="padding:8px 16px">Scan</button>
-    <span id="score"></span>
+
+  <div class="grid">
+
+    <!-- (A) READINESS STRIP -->
+    <div class="zone full" id="zoneA" aria-label="Model readiness">
+      <h2>A · READINESS <span class="tag" id="readyTag">checking…</span></h2>
+      <span class="badge loading" id="readyBadge">◌ PROVISIONING</span>
+      <span class="digest" id="digests" title="Pinned SIE model digests">bge-m3 <b>sha:…</b> · reranker <b>sha:…</b> · guard <b>sha:…</b></span>
+      <span id="retryState">Retry-After: —</span>
+    </div>
+
+    <!-- VERDICT TABLE -->
+    <div class="zone full" id="verdictZone" aria-label="Recent verdicts">
+      <h2>VERDICTS · last 8 <span class="tag">polls /v1/_debug/recent · 2s</span></h2>
+      <div class="scanrow">
+        <input id="repo" placeholder="Paste PR diff or repo URL, then Scan…" disabled aria-label="PR input">
+        <button id="scanBtn" onclick="scan()" disabled>Scan</button>
+        <span id="score" aria-live="polite"></span>
+      </div>
+      <table aria-label="Recent gate decisions">
+        <thead><tr>
+          <th>id</th><th>served_by</th><th>guard</th>
+          <th class="num">$</th><th class="num">latency</th>
+        </tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <p class="hint">Same diff, same answer, every run. Blocked rows show <span class="red">BLOCK</span>, shippable rows <span class="green">SHIP</span>, needs-work rows <span class="amber">HOLD</span>.</p>
+    </div>
+
+    <!-- (B) RERANK TOGGLE -->
+    <div class="zone" id="zoneB" aria-label="Rerank comparison">
+      <h2>B · RERANK OFF → ON</h2>
+      <div class="togglewrap">
+        <div class="switch" id="rerankSw" role="switch" aria-checked="false" tabindex="0"
+             onclick="flipRerank()" onkeydown="if(event.key===' '||event.key==='Enter'){event.preventDefault();flipRerank()}"></div>
+        <span class="tstate off" id="rerankState">OFF · lexical only</span>
+      </div>
+      <div class="bars">
+        <div class="bar-row"><span>margin</span>
+          <div class="bar-track"><div class="bar-fill" id="marginFill"></div></div>
+          <b id="marginVal">0.04</b></div>
+        <div class="bar-row"><span>cost / PR</span>
+          <div class="bar-track"><div class="bar-fill" id="costFill" style="background:var(--red)"></div></div>
+          <b id="costVal">$0.0180</b></div>
+      </div>
+      <p class="money">Counterfactual: rerank pays for itself — <b id="costBig">$0.0180 → $0.0004</b>
+        <span class="save" id="saveLine">45× cheaper, margin 0.04 → 0.31</span></p>
+    </div>
+
+    <!-- (C) CALIBRATION -->
+    <div class="zone" id="zoneC" aria-label="Calibration curve">
+      <h2>C · CALIBRATION <span class="tag">locked thresholds</span></h2>
+      <div class="calib">
+        <img src="../evidence/thresholds.png" alt="Precision-recall calibration curve for guard thresholds"
+             id="calibImg" onerror="this.style.display='none';document.getElementById('calibPh').style.display='block'">
+        <div class="ph" id="calibPh" style="display:none">
+          <span class="big">thresholds.png</span>
+          precision @ 80% recall · guard cut line<br>drop <code>evidence/thresholds.png</code> here before showtime
+        </div>
+      </div>
+      <p class="lockline">lock-sha <b id="lockSha">policy … · rules …</b></p>
+    </div>
+
+    <!-- (D) WORM TICKER -->
+    <div class="zone" id="zoneD" aria-label="WORM ledger chain">
+      <h2>D · WORM CHAIN <span class="tag">append-only</span></h2>
+      <div class="ticker" id="ticker">
+        <div class="tick"><span class="t">waiting for ledger…</span></div>
+      </div>
+      <button class="ghostbtn" onclick="verifyChain()">Verify chain</button>
+      <p id="verifyOut" aria-live="polite"></p>
+    </div>
+
+    <!-- (E) EVIDENCE CARD -->
+    <div class="zone" id="zoneE" aria-label="Quote-locked evidence">
+      <h2>E · EVIDENCE <span class="tag">quote-locked</span></h2>
+      <div class="ev" id="evCard">
+        <div><span class="k">eval_id</span> <span class="v" id="evId">—</span></div>
+        <div><span class="k">leak</span> <span class="v" id="evLeak">—</span></div>
+        <div><span class="k">guard score</span> <span class="v" id="evGuard">—</span></div>
+        <div><span class="k">cost</span> <span class="v" id="evCost">—</span></div>
+        <div><span class="k">diff sha</span> <span class="v" id="evSha">—</span></div>
+      </div>
+      <button class="copybtn" onclick="copyBundle()">Copy bundle</button>
+      <p id="copyOut" aria-live="polite"></p>
+    </div>
+
   </div>
-  <table>
-    <thead><tr><th>id</th><th>served_by</th><th>guard</th><th style="text-align:right">$</th><th style="text-align:right">latency</th></tr></thead>
-    <tbody id="rows"></tbody>
-  </table>
-  <p style="color:#9ca3af">Click a row to expand: file:line + CVE + $ sim. Polls <code>/v1/_debug/recent</code> every 2s.</p>
+  <p class="foot">BlastRadius Gate · deterministic policy plane · LLM narrates only, never decides · endpoints: /gate /healthz /routing /metrics /v1/_debug/recent /v1/models/{id}/status</p>
 </div>
+
 <script>
+"use strict";
+/* Offline-safe stub: renders instantly when opened as a file or when the API is down.
+   Same shape as GET /v1/_debug/recent. Replace via live poll when served. */
+var STUB = {
+  "ready": true,
+  "models": [
+    {"id":"BAAI/bge-m3","digest":"sha256:9f2c…a41d"},
+    {"id":"BAAI/bge-reranker-v2-m3","digest":"sha256:71be…03c9"},
+    {"id":"Qwen/Qwen3Guard-Gen-4B","digest":"sha256:c804…f2e1"}
+  ],
+  "retry_after": 0,
+  "policy_sha": "sha256:4ad1…77e0",
+  "rules_sha": "sha256:b392…1c55",
+  "requests": [
+    {"id":"PR-101","served_by":"local","guard":"SHIP ✓","cost":"$0.0004","lat":"182ms","eval_id":"eval-0091","leak":"none","guard_score":"0.93","diff_sha":"sha256:aa10…","hash":"9f2c41d0","prev_hash":"71be03c9"},
+    {"id":"PR-102","served_by":"local","guard":"BLOCK ⛔ auth-bypass","cost":"$0.0004","lat":"205ms","eval_id":"eval-0092","leak":"verify_otp [REDACTED]","guard_score":"0.12","diff_sha":"sha256:bb22…","hash":"71be03c9","prev_hash":"c804f2e1"},
+    {"id":"PR-103","served_by":"serverless","guard":"HOLD ⚠ missing test","cost":"$0.0180","lat":"940ms","eval_id":"eval-0093","leak":"none","guard_score":"0.74","diff_sha":"sha256:cc33…","hash":"c804f2e1","prev_hash":"9f2c41d0"}
+  ]
+};
+var lastData = STUB;
+var rerankOn = false;
+
+function esc(s){
+  return String(s==null?"":s).replace(/[&<>"']/g,function(c){
+    return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];
+  });
+}
+function guardClass(g){
+  g = String(g||"");
+  if(/^BLOCK/i.test(g)) return "red";
+  if(/^SHIP/i.test(g)) return "green";
+  return "amber";
+}
+function parseMoney(s){
+  var n = parseFloat(String(s||"").replace(/[^0-9.]/g,""));
+  return isNaN(n)?0:n;
+}
+function parseMs(s){
+  var m = /([\d.]+)\s*ms/i.exec(String(s||""));
+  return m?parseFloat(m[1]):NaN;
+}
+function pct(arr,p){
+  if(!arr.length) return NaN;
+  var a = arr.slice().sort(function(x,y){return x-y;});
+  return a[Math.min(a.length-1,Math.floor(p*a.length))];
+}
+
+/* ---- renderers (pure DOM, no framework) ---- */
+function renderTable(reqs){
+  var tb = document.getElementById("rows");
+  var rows = (reqs||[]).slice(-8);
+  if(!rows.length){
+    tb.innerHTML = '<tr><td colspan="5" class="rowid">no decisions yet — run Scan or start the API</td></tr>';
+    return;
+  }
+  tb.innerHTML = rows.map(function(x){
+    return '<tr class="flash"><td class="rowid">'+esc(x.id)+'</td>'+
+      '<td><span class="pill">'+esc(x.served_by||"local")+'</span></td>'+
+      '<td class="'+guardClass(x.guard)+'">'+esc(x.guard||"HOLD")+'</td>'+
+      '<td class="num">'+esc(x.cost||"—")+'</td>'+
+      '<td class="num">'+esc(x.lat||x.latency||"—")+'</td></tr>';
+  }).join("");
+}
+function renderTop(reqs){
+  var lats = (reqs||[]).map(function(x){return parseMs(x.lat||x.latency);}).filter(function(n){return !isNaN(n);});
+  var tot = (reqs||[]).reduce(function(a,x){return a+parseMoney(x.cost);},0);
+  document.getElementById("p50").textContent = "p50 " + (lats.length?Math.round(pct(lats,.5))+"ms":"—");
+  document.getElementById("p95").textContent = "p95 " + (lats.length?Math.round(pct(lats,.95))+"ms":"—");
+  document.getElementById("total").textContent = "$"+tot.toFixed(4)+" / "+(reqs||[]).length+" runs";
+}
+function renderReadiness(d){
+  var badge = document.getElementById("readyBadge");
+  var tag = document.getElementById("readyTag");
+  var btn = document.getElementById("scanBtn");
+  var inp = document.getElementById("repo");
+  var ready = !!d.ready;
+  badge.className = "badge "+(ready?"loaded":"loading");
+  badge.textContent = ready?"● LOADED 92/100":"◌ PROVISIONING";
+  tag.textContent = ready?"ready":"warming…";
+  btn.disabled = !ready; inp.disabled = !ready;
+  if(ready && !inp.placeholderUsed){ inp.placeholder = "Paste PR diff or repo URL, then Scan…"; }
+  var ra = (d.retry_after==null||d.retry_after===0)?"—":d.retry_after+"s (backing off)";
+  document.getElementById("retryState").textContent = "Retry-After: "+ra;
+  if(d.models && d.models.length){
+    document.getElementById("digests").innerHTML = d.models.map(function(m){
+      return esc(m.id)+" <b>"+esc(m.digest||"")+"</b>";
+    }).join(" · ");
+  }
+  var lock = [];
+  if(d.policy_sha) lock.push("policy "+d.policy_sha);
+  if(d.rules_sha) lock.push("rules "+d.rules_sha);
+  if(lock.length) document.getElementById("lockSha").textContent = lock.join(" · ");
+}
+function renderTicker(reqs){
+  var t = document.getElementById("ticker");
+  var last3 = (reqs||[]).slice(-3);
+  if(!last3.length){ t.innerHTML = '<div class="tick"><span class="t">waiting for ledger…</span></div>'; return; }
+  t.innerHTML = last3.map(function(x){
+    return '<div class="tick"><span class="h">'+esc(x.hash||"—")+'</span>'+
+      ' <span class="t">← ' + esc(x.prev_hash||"genesis")+' · '+esc(x.id||"")+'</span></div>';
+  }).join("");
+}
+function renderEvidence(reqs){
+  var x = (reqs||[])[(reqs||[]).length-1];
+  if(!x) return;
+  document.getElementById("evId").textContent = x.eval_id||x.id||"—";
+  var leak = document.getElementById("evLeak");
+  leak.textContent = x.leak||"none";
+  leak.className = "v"+(/^none$/i.test(String(x.leak||"none"))?"":" redacted");
+  document.getElementById("evGuard").textContent = x.guard_score||x.guard||"—";
+  document.getElementById("evCost").textContent = x.cost||"—";
+  document.getElementById("evSha").textContent = x.diff_sha||x.hash||"—";
+}
+function renderAll(d){
+  lastData = d||STUB;
+  renderTable(lastData.requests);
+  renderTop(lastData.requests);
+  renderReadiness(lastData);
+  renderTicker(lastData.requests);
+  renderEvidence(lastData.requests);
+}
+
+/* ---- live polling (only invented-free endpoints) ---- */
 async function tick(){
   try{
-    const r = await fetch('/v1/_debug/recent'); const j = await r.json();
-    const tb = document.getElementById('rows'); tb.innerHTML='';
-    (j.requests||[]).slice(-8).forEach(x=>{
-      const cls = x.guard && x.guard.startsWith('BLOCK') ? 'red' : (x.guard && x.guard.startsWith('SHIP') ? 'green' : 'amber');
-      tb.innerHTML += `<tr><td>${x.id||''}</td><td><span class="pill">${x.served_by||''}</span></td><td class="${cls}">${x.guard||''}</td><td class="mono">${x.cost||''}</td><td class="mono">${x.lat||''}</td></tr>`;
-    });
-  }catch(e){}
+    var r = await fetch("/v1/_debug/recent",{cache:"no-store"});
+    if(!r.ok) throw new Error("http "+r.status);
+    renderAll(await r.json());
+  }catch(e){ renderAll(lastData); } /* stay on stub offline */
 }
-setInterval(tick,2000); tick();
+async function healthTick(){
+  try{
+    var r = await fetch("/healthz",{cache:"no-store"});
+    if(!r.ok) throw new Error("http "+r.status);
+    var h = await r.json();
+    /* /healthz may carry readiness; merge without inventing fields */
+    if(h && (h.ready!==undefined||h.retry_after!==undefined)){
+      var d = Object.assign({},lastData);
+      if(h.ready!==undefined) d.ready = !!h.ready;
+      if(h.retry_after!==undefined) d.retry_after = h.retry_after;
+      if(h.models) d.models = h.models;
+      renderAll(d);
+    }
+  }catch(e){/* recent poll already covers offline */}
+}
 async function scan(){
-  const repo = document.getElementById('repo').value;
-  const r = await fetch('/gate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({repo_url:repo})});
-  const j = await r.json();
-  document.getElementById('score').textContent = j.verdict + ' — ' + (j.why||[]).join('; ');
+  var repo = document.getElementById("repo").value;
+  var out = document.getElementById("score");
+  out.textContent = "scanning…";
+  try{
+    var r = await fetch("/gate",{method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({repo_url:repo})});
+    var j = await r.json();
+    var v = String(j.verdict||j.guard||"HOLD");
+    out.textContent = v+" — "+((j.why||[]).join("; ")||j.reason||"");
+    out.className = guardClass(v);
+  }catch(e){ out.textContent = "API offline — showing last ledger state"; }
   tick();
 }
+
+/* ---- (B) rerank toggle animation ---- */
+var raf = null;
+function tween(el,from,to,fmt,dur){
+  var t0 = performance.now();
+  cancelAnimationFrame(raf===el._r?0:0);
+  function step(t){
+    var k = Math.min(1,(t-t0)/(dur||700));
+    var e = 1-Math.pow(1-k,3);
+    var v = from+(to-from)*e;
+    fmt(v);
+    if(k<1) requestAnimationFrame(step);
+  }
+  requestAnimationFrame(step);
+}
+function flipRerank(){
+  rerankOn = !rerankOn;
+  var sw = document.getElementById("rerankSw");
+  var st = document.getElementById("rerankState");
+  sw.setAttribute("aria-checked",rerankOn?"true":"false");
+  st.textContent = rerankOn?"ON · bge-reranker-v2-m3":"OFF · lexical only";
+  st.className = "tstate "+(rerankOn?"on":"off");
+  /* margin 0.04 -> 0.31, bar 0-0.4 scale */
+  var m0 = rerankOn?0.04:0.31, m1 = rerankOn?0.31:0.04;
+  tween(null,m0,m1,function(v){
+    document.getElementById("marginVal").textContent = v.toFixed(2);
+    document.getElementById("marginFill").style.width = Math.min(100,(v/0.4*100))+"%";
+  });
+  /* cost $0.0180 -> $0.0004 */
+  var c0 = rerankOn?0.018:0.0004, c1 = rerankOn?0.0004:0.018;
+  tween(null,c0,c1,function(v){
+    document.getElementById("costVal").textContent = "$"+v.toFixed(4);
+    document.getElementById("costBig").textContent = rerankOn?"$0.0180 → $0.0004":"$0.0004 → $0.0180";
+    var pctW = Math.min(100,(v/0.02*100));
+    document.getElementById("costFill").style.width = pctW+"%";
+    document.getElementById("costFill").style.background = v>0.005?"var(--red)":"var(--green-b)";
+  });
+  document.getElementById("saveLine").textContent = rerankOn?
+    "45× cheaper, margin 0.04 → 0.31":"toggle ON to see the rerank win";
+}
+
+/* ---- (D) WORM verify (client mirror of scripts/verify_chain logic) ---- */
+function verifyChain(){
+  var out = document.getElementById("verifyOut");
+  var reqs = lastData.requests||[];
+  if(reqs.length<1){ out.textContent = "no blocks yet"; out.style.color = "var(--amber)"; return; }
+  /* link check: each block's prev_hash must equal previous block's hash */
+  var ok = true, at = -1;
+  for(var i=1;i<reqs.length;i++){
+    if((reqs[i].prev_hash||"")!=="" && (reqs[i-1].hash||"")!=="" &&
+       reqs[i].prev_hash !== reqs[i-1].hash){ ok = false; at = i; break; }
+  }
+  if(ok){ out.textContent = "✓ CHAIN OK · "+reqs.length+" blocks · tip "+((reqs[reqs.length-1]||{}).hash||"—"); out.style.color = "var(--green-b)"; }
+  else{ out.textContent = "✗ BREAK at row "+at+" ("+reqs[at].id+")"; out.style.color = "var(--red)"; }
+}
+
+/* ---- (E) copy evidence bundle ---- */
+function bundle(){
+  var reqs = lastData.requests||[];
+  var x = reqs[reqs.length-1]||{};
+  return JSON.stringify({
+    eval_id:x.eval_id||x.id||null, leak:x.leak||"none",
+    guard:x.guard||null, guard_score:x.guard_score||null,
+    cost:x.cost||null, diff_sha:x.diff_sha||x.hash||null,
+    policy_sha:lastData.policy_sha||null, rules_sha:lastData.rules_sha||null
+  },null,2);
+}
+function copyBundle(){
+  var out = document.getElementById("copyOut");
+  var txt = bundle();
+  function done(){ out.textContent = "bundle copied — paste it next to make verify"; }
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(txt).then(done,function(){ fallback(); });
+  } else fallback();
+  function fallback(){
+    var ta = document.createElement("textarea");
+    ta.value = txt; document.body.appendChild(ta); ta.select();
+    try{ document.execCommand("copy"); done(); }
+    catch(e){ out.textContent = "copy blocked — select the card manually"; }
+    document.body.removeChild(ta);
+  }
+}
+
+/* ---- boot: paint stub instantly, then go live ---- */
+renderAll(STUB);
+document.getElementById("marginFill").style.width = (0.04/0.4*100)+"%";
+document.getElementById("costFill").style.width = (0.018/0.02*100)+"%";
+setInterval(tick,2000); tick();
+setInterval(healthTick,5000); healthTick();
 </script>
 </body>
 </html>

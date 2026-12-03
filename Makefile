@@ -11,6 +11,8 @@ demo:
 verify:
 	python scripts/verify_chain.py ledger/audit.jsonl
 	python scripts/check_evidence.py evidence/evidence.json
+	python scripts/verify_metering.py logs/ledger.jsonl
+	python eval/eval_lane1.py
 
 evidence:
 	python scripts/build_evidence.py --worm ledger/audit.jsonl --out evidence/evidence.json
