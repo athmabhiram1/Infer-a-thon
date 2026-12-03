@@ -65,9 +65,3 @@ ui/cockpit.html  docs/context7-log.md  docs/RUBRIC-MAP.md  EVIDENCE.md
 ```
 
 Lane ownership (`BUILD_RULES.md` §5): parallel writers must not cross file sets.
-
-## Why this wins (1 line each)
-
-- **Aligned:** Track 2 + SIE meaningful (encode/score/extract/guard, not single embed) + beyond wrapper + functional + original (see below).
-- **Sponsors:** implements Superlinked #1044 staged template, fixes #851 cold-start UX, #390 starvation demo, metering exactness, guard calibration — their open gaps.
-- **Judges:** 90-sec demo (GREEN rename / RED auth-bypass / YELLOW shed), 60-sec EVIDENCE.md, replayable `make verify`.
