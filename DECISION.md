@@ -1,4 +1,11 @@
 # DECISION (final, supersedes conflicts) — BlastRadius Gate v2
+# Amendment 2026-12-03 (target repo): PRIMARY `fastapi/fastapi` pinned SHA (109k lines, MIT,
+# active, 16.8k PRs; auth surface gives the RED veto story teeth; tests map 1:1).
+# Runner-up `encode/httpx` if FastAPI CI proves slow. Rejected: flask/click (too small),
+# textual (500MB clone), pydantic (Rust core), django (custom runner + DB matrix).
+# Oracle's pytest pick dropped: the remediate loop runs the pytest *tool* (works on any repo),
+# while FastAPI's OAuth2/token surface + PR volume win the demo. Showcase PRs: #16802 clean,
+# #11560 risky, #16849 ambiguous. See PLAN.md §2.
 # Amendment 2026-12-03 (external audit): SIE API mismatches fixed against
 # superlinked.com/docs (score Item shapes, guard via chat_completions user-only,
 # /v1/decisions for typed choices, no such /v1/models/{id}/status on SIE —
