@@ -1,5 +1,16 @@
 # DECISION (final, supersedes conflicts) — BlastRadius Gate v2
 
+## WIN VERDICT (falsification run 2026-12-03 — confirmation vs devil's advocate)
+
+**Question:** does v2 actually win/place top-5 Track 2? **Answer: contender, not favorite — IF the 4 fixes below land. Otherwise wrapper.**
+
+- Drivers survive (Moderate 70-85%): meaningful SIE beyond single embed is a *stated requirement* (High ≥85%: Luma + Internshala briefs agree); multi-primitive + ledger + proof differentiates (Darwin precedent, gate-winners elsewhere).
+- Action bias wounds (Provisional): pure dashboards lose to do-something demos; enforcement gates that *enable* merge win (PRism, Gatekeeper, Sandtrap). Frame as merge-enabler, open with GREEN.
+- Stubs kill (Strong): always-freeze/always-YELLOW + unwired SIE = slop under judge-chosen input. One real SIE call with trace/log is non-negotiable.
+- Cold-start kills (Strong): 7-min colds, 503s, venue-WiFi SPOF. Pre-warm + hotspot + 60-sec backup recording mandatory.
+- Crowding wounds (Provisional): same-track analogue AutoFix CI exists (CI fail → patch → green PR). Forgettable unless one-liner moment (rerank OFF→ON flip with margin + counterfactual $).
+- Drop conditions: no live SIE call by D3 → cut to AST-only + disclose; judge-chosen input breaks deterministic path in rehearsal → freeze scope further; cold 503 on warmed path → colocated-only demo.
+
 Verdict from adversarial review: **v1 scaffold is wrapper-risk (oracle + wrapper-test agree).**
 `POST /gate` returns hardcoded YELLOW, router always abstains, zero SIE calls in `src/`.
 Salvageable in 7 days **iff** depth moves into deterministic Python with SIE as sensors, never decider.
