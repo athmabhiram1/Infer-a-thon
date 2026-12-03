@@ -1,0 +1,1 @@
+{"schema": "freezer/v1", "created_at": "TODO", "sie_server_image": "ghcr.io/superlinked/sie-server:latest-cpu-default", "models": [], "policies_sha256": "TODO", "seed_dataset_sha256": "TODO", "code_git_sha": "TODO"}

@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BlastRadius Gate — HUD</title>
+<style>
+body{background:#0B0F14;color:#e5e7eb;font-family:'JetBrains Mono',monospace;margin:0;padding:16px}
+.hud{max-width:960px;margin:auto}
+.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.live{color:#2DD4BF;font-weight:bold}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;color:#9ca3af;padding:6px;border-bottom:1px solid #1f2937}
+td{padding:6px;border-bottom:1px solid #111827}
+.green{color:#16A34A;font-weight:bold}.amber{color:#D97706;font-weight:bold}.red{color:#DC2626;font-weight:bold}
+.pill{border:1px solid #2DD4BF;border-radius:999px;padding:0 8px;color:#2DD4BF}
+.mono{text-align:right}
+</style>
+</head>
+<body>
+<div class="hud">
+  <div class="top">
+    <div><span class="live">● LIVE</span> BlastRadius Gate
+      <span id="p95">p50 — | p95 —</span></div>
+    <div id="total">$0.0000 / 0 runs</div>
+  </div>
+  <div style="margin-bottom:12px">
+    <input id="repo" placeholder="Paste PR repo URL…" style="width:70%;padding:8px">
+    <button onclick="scan()" style="padding:8px 16px">Scan</button>
+    <span id="score"></span>
+  </div>
+  <table>
+    <thead><tr><th>id</th><th>served_by</th><th>guard</th><th style="text-align:right">$</th><th style="text-align:right">latency</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <p style="color:#9ca3af">Click a row to expand: file:line + CVE + $ sim. Polls <code>/v1/_debug/recent</code> every 2s.</p>
+</div>
+<script>
+async function tick(){
+  try{
+    const r = await fetch('/v1/_debug/recent'); const j = await r.json();
+    const tb = document.getElementById('rows'); tb.innerHTML='';
+    (j.requests||[]).slice(-8).forEach(x=>{
+      const cls = x.guard && x.guard.startsWith('BLOCK') ? 'red' : (x.guard && x.guard.startsWith('SHIP') ? 'green' : 'amber');
+      tb.innerHTML += `<tr><td>${x.id||''}</td><td><span class="pill">${x.served_by||''}</span></td><td class="${cls}">${x.guard||''}</td><td class="mono">${x.cost||''}</td><td class="mono">${x.lat||''}</td></tr>`;
+    });
+  }catch(e){}
+}
+setInterval(tick,2000); tick();
+async function scan(){
+  const repo = document.getElementById('repo').value;
+  const r = await fetch('/gate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({repo_url:repo})});
+  const j = await r.json();
+  document.getElementById('score').textContent = j.verdict + ' — ' + (j.why||[]).join('; ');
+  tick();
+}
+</script>
+</body>
+</html>

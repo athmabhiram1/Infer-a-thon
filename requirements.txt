@@ -1,0 +1,6 @@
+sie-sdk>=0.10.0
+fastapi>=0.115
+uvicorn>=0.30
+pyyaml>=6.0
+httpx>=0.27
+pytest>=8.0

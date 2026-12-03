@@ -1,0 +1,27 @@
+# rules.yaml — SINGLE SOURCE OF TRUTH. Code loads via yaml.safe_load. Never hardcode.
+models:
+  embed: "BAAI/bge-m3"
+  rerank: "BAAI/bge-reranker-v2-m3"
+  extract_ner: "urchade/gliner_multi-v2.1"
+  guard_qwen: "Qwen/Qwen3Guard-Gen-4B"
+  guard_granite: "ibm-granite/granite-guardian-3.0-2b"
+  classify: "knowledgator/gliclass-large-v3"
+  redact: "superlinked/pii-redact"
+  narrate: "Qwen/Qwen3.5-4B"
+thresholds:
+  min_rerank_score: 0.50
+  close_margin: 0.10
+  route_threshold: 0.55
+  rerank_margin: 0.15
+  gliner_threshold: 0.50
+  guard_injection_block: 0.72
+  guard_pii_redact: 0.55
+routing:
+  top_k_retrieve: 100
+  top_k_rerank: 10
+  top_k_final: 3
+  shed_cutoff_normal: 0.72
+  shed_cutoff_burst: 0.90
+demo:
+  provision_timeout_s: 420
+  max_input_kb: 128

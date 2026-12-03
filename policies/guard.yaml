@@ -1,0 +1,28 @@
+policies:
+  - name: secret-block
+    route: [generate, extract]
+    remote: forbid
+    provision_timeout_s: 420
+    low: 0.0
+    high: 0.0
+    action_low: pass
+    action_mid: review
+    action_high: block
+  - name: injection-block
+    route: [generate, extract]
+    remote: allow
+    provision_timeout_s: 420
+    low: 0.55
+    high: 0.72
+    action_low: pass
+    action_mid: review
+    action_high: block
+  - name: pii-redact
+    route: [generate, extract, encode]
+    remote: forbid
+    provision_timeout_s: 420
+    low: 0.40
+    high: 0.55
+    action_low: pass
+    action_mid: review
+    action_high: block
