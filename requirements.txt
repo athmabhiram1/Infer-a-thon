@@ -4,3 +4,12 @@ uvicorn>=0.30
 pyyaml>=6.0
 httpx>=0.27
 pytest>=8.0
+# BlastRadius veto + graph + metering (OSS_REUSE.md, all >1000★ verified)
+detect-secrets>=1.5.0
+bandit>=1.9.4
+networkx>=3.4
+GitPython>=3.1
+lancedb
+scikit-learn>=1.5
+prometheus-client>=0.20
+# cosign + gitleaks + trufflehog ship as binaries in Dockerfile (not pip)
