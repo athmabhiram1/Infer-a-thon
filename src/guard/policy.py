@@ -24,11 +24,32 @@ INJECTION_RES = [
 MAX_INPUT_BYTES = 128 * 1024
 
 
+_ZW = "\u200b\u200c\u200d\ufeff"  # zero-width / BOM smugglers
+# Skeleton subset (UTS#39 idea, stdlib-only): Cyrillic+Greek lookalikes most abused
+# in prompt-injection (`іgnore`, `pаypal`). NFKC does NOT fold these (different
+# scripts, no decomposition) — hence this table. Full UTS#39 table deferred.
+_SKELETON = str.maketrans({
+    "а": "a", "с": "c", "е": "e", "і": "i", "ј": "j", "о": "o",
+    "р": "p", "ѕ": "s", "һ": "h", "х": "x", "у": "y", "ԝ": "w", "ո": "n",
+    "α": "a", "ε": "e", "ι": "i", "ο": "o", "ρ": "p", "х": "x",
+    "ﬁ": "fi", "ﬂ": "fl",
+})
+
+
 def canonicalize(text: str) -> str:
-    """NFKC + invisible-char strip BEFORE regex/SIE. Kills Cyrillic-i, zero-width,
-    fullwidth bypasses (e.g. `іgnore prevіous`, `pаypal`, `ignore\\u200bprevious`)."""
+    """NFKC + invisible-char strip + confusable skeleton. Order matters:
+    normalize first (ﬁ→fi, fullwidth→ascii), then strip, then skeleton."""
     s = unicodedata.normalize("NFKC", text)
-    return "".join(c for c in s if c not in "\u200b\u200c\u200d\ufeff")
+    return "".join(c for c in s if c not in _ZW).translate(_SKELETON)
+
+
+def variants(text: str):
+    """Yield check-variants. Zero-width BETWEEN words (`ignore\\u200bprevious`)
+    strips to `ignoreprevious` (misses phrase regex) so also check space-filled
+    variant. Invisible chars present = suspicious anyway; over-block acceptable."""
+    base = unicodedata.normalize("NFKC", text)
+    yield "".join(c for c in base if c not in _ZW).translate(_SKELETON)
+    yield re.sub(f"[{_ZW}]", " ", base).translate(_SKELETON)
 
 
 def _external_hook(tool: str, args: list, text: str) -> tuple:
@@ -59,11 +80,11 @@ def evaluate(text: str, sie_results: dict) -> dict:
     if len(text.encode()) > MAX_INPUT_BYTES:
         return {"action": "block", "reasons": ["input_too_large"], "fail_closed": True,
                 "redacted_text": None}
-    canon = canonicalize(text)
-    if any(re.search(p, canon) for p in SECRET_RES):
+    canon_variants = list(variants(text))
+    if any(re.search(p, v) for v in canon_variants for p in SECRET_RES):
         return {"action": "block", "reasons": ["secret"], "fail_closed": True,
                 "redacted_text": "[REDACTED]"}
-    if any(re.search(p, canon, re.IGNORECASE) for p in INJECTION_RES):
+    if any(re.search(p, v, re.IGNORECASE) for v in canon_variants for p in INJECTION_RES):
         return {"action": "block", "reasons": ["injection"], "fail_closed": True,
                 "redacted_text": None}
     guard = (sie_results or {}).get("guard_label", "error")
