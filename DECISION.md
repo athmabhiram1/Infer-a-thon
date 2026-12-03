@@ -1,4 +1,4 @@
-# DECISION (final, supersedes conflicts) — BlastRadius Gate v2
+# DECISION (final, supersedes conflicts) — BatonGate v2
 # Amendment 2026-12-03 (target repo): PRIMARY `fastapi/fastapi` pinned SHA (109k lines, MIT,
 # active, 16.8k PRs; auth surface gives the RED veto story teeth; tests map 1:1).
 # Runner-up `encode/httpx` if FastAPI CI proves slow. Rejected: flask/click (too small),
@@ -39,7 +39,7 @@ If LLM text ever flips GREEN→RED, Track 2 is lost.
 ## Final architecture (depth in Python, SIE senses)
 
 ```
-diff ──▶ M1 BlastRadius (AST decides) ──▶ M2 Freeze/Leak (hash decides)
+diff ──▶ M1 BatonGate (AST decides) ──▶ M2 Freeze/Leak (hash decides)
               │ SIE rerank+extract = hints only
               ▼
          M3 Ledger+Guard (veto decides) ──▶ M4 Ready/Pack (score decides)
@@ -69,7 +69,7 @@ Seams: SIE (`SIEClient` only, local vs Serverless adapter) · Policy (`rules.yam
 ## 3 features rivals CAN'T copy in a week (moat)
 
 1. **Cost-vs-random ledger + sampling proof** — every decision emits `decision_id, pr_sha, score, tier, policy_hash, schema_version, tokens, $, model, sample_cohort?`; nightly replay prints `capture@10% vs random@10% vs human-only $, AUC, $/caught-bug` + mandatory 10% green→human sample. Sonar/Endor/Arcjet log decisions but never prove economic win over random.
-2. **WORM pack + schema-identity** — frozen `policy.yml` hash-pinned from base branch, unknown→human, `evidence/DECISION_ID.json` (`$schema: blastRadius/v1` + `policy_hash`), Sigstore/git-notes append-only. AI CodeOps has packs but cloud-locked; AGT audit is generic.
+2. **WORM pack + schema-identity** — frozen `policy.yml` hash-pinned from base branch, unknown→human, `evidence/DECISION_ID.json` (`$schema: batonGate/v1` + `policy_hash`), Sigstore/git-notes append-only. AI CodeOps has packs but cloud-locked; AGT audit is generic.
 3. **Cold-start deterministic brief + simulator** — zero-history `git diff merge-base..head` + import-graph brief (`Review first / Safe to skim`, fixed check questions, top-5 arch facts) + `simulate` green/yellow/red counts before merging policy. Sonar needs history/coverage; LLM gates need keys and are non-deterministic.
 
 ## SIE depth adds — ONLY if falsification passes (ranked)

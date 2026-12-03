@@ -43,7 +43,7 @@ Touches: `scripts/calibrate.py`, `policies/guard.yaml` → `thresholds.lock.json
 Drop: PNG worship, keep CSV+lockfile. <120 labeled diffs by D4 → ship defaults + `SLO_MISS` flag.
 
 ## #7 cosign (Sigstore, 6.5k★) — 3.5h — SWAPPED IN: sigstore-python has 342★, fails the >1000 bar
-Keyless OIDC + Rekor → `evidence/DECISION_ID.json` (`$schema: blastRadius/v1` + `policy_hash`) unforgeable. `make verify` offline.
+Keyless OIDC + Rekor → `evidence/DECISION_ID.json` (`$schema: batonGate/v1` + `policy_hash`) unforgeable. `make verify` offline.
 Use the cosign BINARY (never the sub-1k python lib): `cosign sign-blob evidence.json --bundle artifact.sigstore.json` + `cosign verify-blob` in `scripts/verify_chain.py`. GH Actions ambient signing, no key to manage.
 Touches: `src/ledger/evidence.py` (`pack()`+`sign()`), `src/ledger/worm.py`, `src/freezer/freeze.py`, `evidence/`, `scripts/build_evidence.py`.
 Drop: local `ed25519` (stdlib `cryptography`) if OIDC/Rekor needs network on demo floor or >1h to first bundle.
@@ -51,7 +51,7 @@ Drop: local `ed25519` (stdlib `cryptography`) if OIDC/Rekor needs network on dem
 ## #8 prometheus_client (Apache-2.0) — 1.5h
 SLO proof without starvation theater: `queue_wait p50/p95`, `served_by` counter, `guard_blocks_total`, `$/verdict` → `GET /metrics` + HUD ticker.
 Replaces 5h custom fair-scheduler with 30 lines.
-Touches: `src/api/main.py` (`/metrics`, `X-BlastRadius-Route`, ring buffer), `src/ledger/worm.py`, `ui/cockpit.html` (ticker row).
+Touches: `src/api/main.py` (`/metrics`, `X-BatonGate-Route`, ring buffer), `src/ledger/worm.py`, `ui/cockpit.html` (ticker row).
 Drop: custom scheduler forever. Bikeshed >30min → plain JSON `/metrics`.
 
 ## KILL LIST (do not install)

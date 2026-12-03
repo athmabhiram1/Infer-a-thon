@@ -1,4 +1,4 @@
-# BlastRadius Gate — ARCHITECTURE (4 deep modules, SIE decides, LLM narrates)
+# BatonGate — ARCHITECTURE (4 deep modules, SIE decides, LLM narrates)
 
 One slice: PR tool-change gate. `diff-in → GREEN/YELLOW/RED + why + tests-to-run + who-to-tag`.
 Fail-closed: no config = PARK, error = DENY, missing review = DENY. Builder ≠ reviewer in code.
@@ -74,7 +74,7 @@ pack(run_id) -> evidence.json + evidence.md (15 lines)
 Implementation:
 - Readiness: extend `/health`, `GET /v1/models/{id}/status` with `{starting|loading|loaded, Retry-After estimate 5-300s native / ≤60s compat, bundle cold/warm}`. SDK `wait_for_capacity=True, provision_timeout_s=420`. Gate blocks demo start until `loaded:true`. Score = `tests*40 + guard*30 + no_leak*15 + under_budget*15`. `<70 RED, 70-89 YELLOW, ≥90 GREEN`.
 - SIE probe: `client.score(<rerank model from rules.yaml>, Item(...), ...)` coherence probe (patch+tests+docs cohere?); typed `merge-ready?` via `fastino/GLiNER2.5-Decide` on `/v1/decisions` — advisory only, deterministic score decides.
-- `evidence/<run>.json`: `{eval_id hash, leak_score, cost row, guard verdict, test log tail, diff hash, ed25519 sig}` + 15-line MD. `shipgate evidence --run X` prints it. `POST /v1/_debug/recent` serves last 20 reqs for HUD (in-memory ring buffer, 40 lines).
+- `evidence/<run>.json`: `{eval_id hash, leak_score, cost row, guard verdict, test log tail, diff hash, ed25519 sig}` + 15-line MD. `batongate evidence --run X` prints it. `POST /v1/_debug/recent` serves last 20 reqs for HUD (in-memory ring buffer, 40 lines).
 - HUD (static `ui/cockpit.html`, no build): columns `id | served_by | guard | $ | latency` + p95 ticker + total $. Colors green `#16A34A` / amber `#D97706` / red `#DC2626`, bg `#0B0F14`. Max 8 rows. Click expands to 3 lines: file:line + CVE + $ sim.
 
 Files: `src/api/main.py` (FastAPI POST `/gate`, GET `/healthz`, `/routing`, `/metrics`, `/v1/_debug/recent`), `src/api/evidence.py`, `ui/cockpit.html`, `evidence/`.
@@ -88,7 +88,7 @@ POST /gate {repo_url|diff, budget_cents}
  → M2 freeze check (manifest digest? else FAIL) + leak scan (memorized? else BLOCK)
  → M3 ledger (tokens×price) + guard (Safe? else BLOCK) + budget (over? else BLOCK)
  → M4 score + pack → {verdict, why, tests, owner, evidence_id}
- → HUD row + X-BlastRadius-Route header + ledger.jsonl line
+ → HUD row + X-BatonGate-Route header + ledger.jsonl line
 ```
 
 Every verdict ships: `route, margin, model, ms, $, counterfactual $, served_by, guard+threshold, evidence_id`. No naked claims.
@@ -126,7 +126,7 @@ Shared engine both lanes use: `policy.evaluate` (fail-closed) → `worm.append` 
 | `src/ledger/evidence.py` | `pack()` + cosign `sign()` (bundles `.sigstore`, falls back to ed25519 if no network) | PARTIAL (stub) → REAL D2 |
 | `src/freezer/freeze.py` | Manifest build + `verify_manifest` drift check | BUILT, tested |
 | `src/agent/remediate.py` | Bounded loop (evaluate → plan via GLM-5.3-Flash `:relay` or placeholder → sandbox write → pytest 60s → re-gate; deny path stays RED) | EXISTS, wire LLM D3 |
-| `src/api/main.py` | `/gate`, `/healthz`, own `/v1/models/{id}/status`, `/v1/_debug/recent` ring, `/metrics`, X-BlastRadius-Route + X-Approval-Token headers | PARTIAL → headers D2 |
+| `src/api/main.py` | `/gate`, `/healthz`, own `/v1/models/{id}/status`, `/v1/_debug/recent` ring, `/metrics`, X-BatonGate-Route + X-Approval-Token headers | PARTIAL → headers D2 |
 | `ui/cockpit.html` | 5 proof zones (readiness strip, rerank OFF/ON flip, calibration PNG, WORM ticker, evidence card) | BUILT (static) |
 | `scripts/prewarm.py`, `verify_chain.py`, `build_evidence.py`, `check_evidence.py`, `verify_metering.py`, `calibrate.py` | Prewarm / chain verify / pack / evidence check / metering 20/20 / threshold sweep | EXISTS (calibrate TODO→real D3) |
 | `policies/guard.yaml`, `policies/thresholds.lock.json`, `rules.yaml`, `freezer/manifest.json` | Policy-as-config, calibrated thresholds, pins | EXISTS (thresholds.lock TODO D3) |

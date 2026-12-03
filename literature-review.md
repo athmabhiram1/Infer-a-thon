@@ -1,6 +1,6 @@
-# Literature Review (Merged) — BlastRadius Gate vs Alternatives for Infer-a-Thon Track 2 Win
+# Literature Review (Merged) — BatonGate vs Alternatives for Infer-a-Thon Track 2 Win
 
-**Topic:** Can a BlastRadius Gate (pre-merge diff + pre-tool-call deterministic policy gate with blast-radius actions) win Infer-a-Thon Track 2 (engineering work: coding, testing, SRE, migrations) on small open models + Superlinked SIE, vs alternatives (SIE native, SonarQube AI Assurance, Endor/Arcjet/Microsoft AGT, vLLM Semantic Router / RouteLLM, codex-gate/diffgate)?
+**Topic:** Can a BatonGate (pre-merge diff + pre-tool-call deterministic policy gate with blast-radius actions) win Infer-a-Thon Track 2 (engineering work: coding, testing, SRE, migrations) on small open models + Superlinked SIE, vs alternatives (SIE native, SonarQube AI Assurance, Endor/Arcjet/Microsoft AGT, vLLM Semantic Router / RouteLLM, codex-gate/diffgate)?
 
 **Angles merged:**
 - (A) Academic angle — as described in merger brief only: SWE-bench lineage, SWE-Gate 34.3% HFR, reward hacking contested 63%, GuardFall L4, RouteLLM contested, quality-gates circularity. Full academic review text + source-table were NOT transmitted to merger (not on disk at merge time). Nothing from angle A is cited below as a verified source; brief-stated claims are flagged `source pending`.
@@ -42,7 +42,7 @@ Merger did NOT receive the academic review text or its query log. To satisfy the
 ## 2. Thematic synthesis (verified industry evidence + brief-stated academic themes)
 
 ### T1. The gate to build is #1044-shaped (industry-verified template)
-Staged policy-set decisions behind `extract` — Stage-1 small classifier on every item, top-k (k=2–3) + unknown/edited → Stage-2 zero-shot reader, fitted fusion, ordered shedding ending in stage-1-only, gateway-composed (option B) so queue depth is the shedding signal [#3 L5]. BlastRadius delta: add blast-radius actions (block/alert/ask + redaction), per-decision metering, Track-2 engineering eval (patch-risk, not moderation precision). No new SIE primitive needed; `decide` 5th op + one-server-many-models is the enabler [#1–#2 L5].
+Staged policy-set decisions behind `extract` — Stage-1 small classifier on every item, top-k (k=2–3) + unknown/edited → Stage-2 zero-shot reader, fitted fusion, ordered shedding ending in stage-1-only, gateway-composed (option B) so queue depth is the shedding signal [#3 L5]. BatonGate delta: add blast-radius actions (block/alert/ask + redaction), per-decision metering, Track-2 engineering eval (patch-risk, not moderation precision). No new SIE primitive needed; `decide` 5th op + one-server-many-models is the enabler [#1–#2 L5].
 
 Academic convergence (brief-stated, pending): SWE-bench lineage = the eval template to copy; SWE-Gate 34.3% HFR = the gate baseline to beat with precision@fixed-recall + p90-under-shed + unseen-policy + schema-identity acceptance (mirrors #1044 acceptance [#3]).
 

@@ -1,4 +1,4 @@
-# BlastRadius Gate — BUILD RULES (anti-hallucination contract, builder agent MUST obey)
+# BatonGate — BUILD RULES (anti-hallucination contract, builder agent MUST obey)
 
 This file overrides any guesswork. If PLAN.md / ARCHITECTURE.md / lane specs disagree, this file wins in this order: BUILD_RULES > ARCHITECTURE > PLAN > lane specs.
 

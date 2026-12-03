@@ -1,6 +1,8 @@
-# BlastRadius Gate — SIE-native deterministic PR policy gate + explainer (Track 2)
+# BatonGate — SIE-native deterministic PR policy gate + explainer (Track 2)
 
-Workflow: a reviewer opens a pull request on fastapi/fastapi (large real-world repo, SHA pinned in `targets/fastapi/`); today they eyeball the diff, guess the blast radius, and hope CI catches what they missed. BlastRadius Gate does that triage deterministically instead.
+*Every merge is a handoff. BatonGate checks the baton before it passes.*
+
+Workflow: a reviewer opens a pull request on fastapi/fastapi (large real-world repo, SHA pinned in `targets/fastapi/`); today they eyeball the diff, guess the blast radius, and hope CI catches what they missed. BatonGate does that triage deterministically instead.
 Input: a PR diff (unified diff + file list) from a real repository, via `POST /gate` or CI hook.
 Action: returns GREEN (ship) / YELLOW (needs test — remediation agent drafts it, runs pytest in a sandbox, and re-gates) / RED (block) with why + tests-to-run + who-to-tag + evidence bundle.
 Proof: every verdict cites changed functions, callers, and test results; `make verify` replays 20 traps + metering check offline; 90-sec demo shows GREEN → RED block → YELLOW-to-GREEN agent fix on real diffs.

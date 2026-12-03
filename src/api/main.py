@@ -1,4 +1,4 @@
-"""BlastRadius Gate API — FastAPI. SIE senses, deterministic Python decides. Fail-closed."""
+"""BatonGate API — FastAPI. SIE senses, deterministic Python decides. Fail-closed."""
 from collections import deque
 from fastapi import BackgroundTasks, FastAPI, Response
 from pydantic import BaseModel, Field
@@ -6,13 +6,13 @@ from pydantic import BaseModel, Field
 try:
     from prometheus_client import Counter, Histogram, generate_latest, CONTENT_TYPE_LATEST  # type: ignore
     _METRICS = True
-    _ROUTES = Counter("blastradius_routes_total", "Gate verdicts", ["verdict"])
-    _LAT = Histogram("blastradius_latency_ms", "Gate latency ms")
-    _COST = Histogram("blastradius_cost_usd", "Cost per verdict")
+    _ROUTES = Counter("batongate_routes_total", "Gate verdicts", ["verdict"])
+    _LAT = Histogram("batongate_latency_ms", "Gate latency ms")
+    _COST = Histogram("batongate_cost_usd", "Cost per verdict")
 except Exception:
     _METRICS = False
 
-app = FastAPI(title="BlastRadius Gate")
+app = FastAPI(title="BatonGate")
 
 
 class GateRequest(BaseModel):

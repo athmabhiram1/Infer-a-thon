@@ -1,4 +1,5 @@
-# EVIDENCE (80-line cap — verified only, no invented sources)
+# BatonGate — receipts, not promises
+> 80-line cap — verified only, no invented sources
 Live: <fill after deploy> | Video (90s): <link> | Commit: <sha>
 
 ## Claim → Receipt (don't trust, verify)

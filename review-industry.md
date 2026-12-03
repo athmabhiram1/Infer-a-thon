@@ -1,4 +1,4 @@
-# Industry / Practical Review — BlastRadius Gate vs Alternatives for Infer-a-Thon Track 2 Win
+# Industry / Practical Review — BatonGate vs Alternatives for Infer-a-Thon Track 2 Win
 
 **Scope:** INDUSTRY ONLY. No academic theory. Covers: Superlinked SIE (encode/score/extract/guard+decide, #1044 staged router, #851 cold-start, #390 starvation, metering, guardrails), cookbook recipes, opendrs/Meta DRS, SonarQube AI Assurance, Endor / Arcjet / Microsoft AGT, AI CodeOps patterns, vLLM Semantic Router, RouteLLM, codex-gate/diffgate, Geek Room judging + winners (vulcan/Sunflower/Terkini/LumaSuri, Pears WhereFam).
 
@@ -11,7 +11,7 @@
 
 ---
 
-## 1. Superlinked SIE primitives — what BlastRadius Gate actually reuses
+## 1. Superlinked SIE primitives — what BatonGate actually reuses
 
 SIE exposes 4 documented primitives + 1 code-level 5th operation [L5]:
 
@@ -24,11 +24,11 @@ SIE exposes 4 documented primitives + 1 code-level 5th operation [L5]:
 Key architectural claim relevant to Track 2 [L5]:
 > One SIE server serves every model the agent calls (embedding, reranker, guard, extractor, LLM) behind one API; vLLM serves one model per server (`--gpu-memory-utilization` split by hand, sleep-mode opt-in).
 
-**Implication for BlastRadius Gate:** Gate can call small classifier + guard + reranker + LLM from one endpoint without N sidecars. But it inherits SIE lifecycle semantics (LRU eviction, pool separation, cold load 503) — see §7.
+**Implication for BatonGate:** Gate can call small classifier + guard + reranker + LLM from one endpoint without N sidecars. But it inherits SIE lifecycle semantics (LRU eviction, pool separation, cold load 503) — see §7.
 
 150+ models out of the box, CI-checked quality/latency targets, same Docker laptop→K8s [L5: superlinked.com/docs]. Model catalog lists per-task price + benchmark (e.g. Qwen3-Reranker-4B 0.697 AskUbuntu nDCG@10, 55ms/query, $0.0425/1M tokens; Qwen3-Embedding-4B 0.602 mean nDCG@10, $0.06/1M; Qwen3Guard-Gen-4B ToxicChat, $0.05 in/$0.75 out per 1M; bge-m3 $0.0377/1M) [L5: superlinked.com/models].
 
-## 2. #1044 — staged policy-set decisions behind `extract` (the closest prior art to BlastRadius Gate)
+## 2. #1044 — staged policy-set decisions behind `extract` (the closest prior art to BatonGate)
 
 Fetch of `superlinked/sie#1044` returns proposal: *"staged policy-set decisions behind extract (cheap first stage on every item, zero-shot reader on the few it routes)"* [L5].
 
@@ -46,7 +46,7 @@ Measured constraints cited in proposal [L5, public image v0.11.3-cuda13-sglang-c
 - Policy-first vs message-first matters: Qwen3-Reranker yes/no cached-prefix 23.6→8.0ms on H100; KnowLine message-first cannot share prefix (`--disable-radix-cache`).
 - Tiny-row limits: sidecar 12-item batch cap, token budget 16k — 10-token items use <1%; hybrid Gated DeltaNet reserves recurrent slots (Qwen3.5-9B: 46 max_running with radix cache, 232 without); `--mamba-ssm-dtype bfloat16` doubles limit but shifts probabilities up to 0.053 on L4.
 
-**Verdict:** #1044 IS the industry template BlastRadius Gate should copy/extend. Delta for Track 2: add blast-radius action (block/alert/ask + redaction), metering per decision, and Track-2 engineering eval (SWE-bench-style patch risk, not just moderation precision).
+**Verdict:** #1044 IS the industry template BatonGate should copy/extend. Delta for Track 2: add blast-radius action (block/alert/ask + redaction), metering per decision, and Track-2 engineering eval (SWE-bench-style patch risk, not just moderation precision).
 
 ## 3. Cold start (#851) and starvation (#390) — the two SIE failure modes Gate must design around
 
@@ -58,13 +58,13 @@ Observed 2026-10-25 UTC against `api.superlinked.com` (v0.10.1):
 - Model page headline (13.1ms/msg for GLiNER2.5-Decide) is colocated GPU benchmark, NOT Cloud request latency. `/v1/models` showed `state:available, loaded:false` — catalogued ≠ ready.
 - Provisioning documented + expected (`/docs/cloud/sie-relay#retry-while-capacity-starts`); #293/#688/#698 already improved messages. #851 asks: shorten wait-before-refusal, distinguish loaded/starting, clarify Retry-After semantics.
 
-**Gate consequence:** first-use in demo/hackathon judging = Not Available unless model pre-warmed. BlastRadius Gate MUST pre-warm + show readiness state; do not put cold path on critical demo path.
+**Gate consequence:** first-use in demo/hackathon judging = Not Available unless model pre-warmed. BatonGate MUST pre-warm + show readiness state; do not put cold path on critical demo path.
 
 ### 3.2 #390 — GLiClass large label-group starvation under mixed load [L5: superlinked/sie#390]
 
 Large separate-label-group requests can wait **minutes in queue** under mixed load. Follow-ups: #806 opt-in bounded batch progress (merged, disabled in shipped profiles), #656 pack over-budget turns FIFO (updated, 401 CPU controls pass, mixed-load L4 qual pending), #825 `SIE_DISABLE_TF32=1` startup flag. TF32 sensitivity shown: TF32-on max class-prob diff 0.0146 across shapes vs 0.000003 off — batch-shape + precision interaction, not just scheduler. Original 80-comparison conjunction still FAILED; #390 stays open pending qualification.
 
-**Gate consequence:** fairness/starvation is real for decision models with many labels. BlastRadius Gate must bound batch, isolate guard pool from bulk encode/score traffic, and shed (stage-1-only + flag) rather than queue past deadline — exactly #1044 shedding levels.
+**Gate consequence:** fairness/starvation is real for decision models with many labels. BatonGate must bound batch, isolate guard pool from bulk encode/score traffic, and shed (stage-1-only + flag) rather than queue past deadline — exactly #1044 shedding levels.
 
 ## 4. Metering + guardrails (SIE Serverless)
 
@@ -80,7 +80,7 @@ Guardrails catalog [L5: superlinked.com/models]:
 
 `cookbook/MODELS.md` [L5]: every recipe's `rules.yaml` model id, SIE call, license, image, recipes. Agentic subset also calls Claude via Anthropic API (own key, not SIE).
 
-Directly reusable for BlastRadius Gate / Track 2 (engineering work):
+Directly reusable for BatonGate / Track 2 (engineering work):
 - `route_coding_tasks_to_open_models_first` (GLM-5.3-Flash / Qwen3.8-27B + GLiNER2.5-Decide) — model routing for coding.
 - `fix_laptop_compliance_with_guarded_agent` — guarded agent pattern.
 - `screen_assistant_prompts` (Qwen3Guard-Gen-4B), `triage_reported_phishing`, `route_customer_emails`, `redact_logs_before_sharing` / `redact_documents_with_log` (pii-redact), `match_alerts_to_runbooks`, `flag_unusual_logs_and_investigate`, `diagnose_high_bill_complaints`, `find_detection_gaps` (relex), `check_citations_against_sources`.
@@ -94,7 +94,7 @@ Swap results (31 Oct–4 Nov 2026, SIE Serverless) [L5] — falsification gold:
 - OCR-3-4B→GLM-OCR: table layout breaks parser, loses every field on invoice/PO; invents receipt from blurred photo. → OCR swap is parser-coupled.
 - SAM3→grounding-dino/owlv2: misses every missing bolt — thresholds set on SAM3 scores do not transfer.
 
-**Lesson:** small-model swaps are NOT neutral; thresholds, parsers, score scales must be re-tuned. BlastRadius Gate must ship per-model thresholds + eval, not just model id.
+**Lesson:** small-model swaps are NOT neutral; thresholds, parsers, score scales must be re-tuned. BatonGate must ship per-model thresholds + eval, not just model id.
 
 ## 6. opendrs / Meta DRS — negative result (do NOT cite as alternative)
 
@@ -115,7 +115,7 @@ Why AI gate differs: NYU 2021 (~40% of 1,689 Copilot completions vulnerable on s
 **Where it fails (contradiction-seeking):**
 - False-positive cost: Sonar's own blog "False positives are our enemies" + community reports (React duplicates/coverage FP, StackOverflow FP semantics) erode trust [L4/L3]. Over-block → 80% coverage bar fails many AI PRs week 1; teams must copy gate + lower bar then raise [L4].
 - Semantic blind spot: clean, tested SST-on-wrong-base passes every condition; business-logic wrongness needs human [L4]. New-code-only → legacy AI debt on main passes [L5].
-- BlastRadius Gate edge: pre-merge diff-level block with policy reasons (secret, injection, risky dep, PII) + auto-redact/suggest, complements Sonar's rule gate rather than replacing SAST.
+- BatonGate edge: pre-merge diff-level block with policy reasons (secret, injection, risky dep, PII) + auto-redact/suggest, complements Sonar's rule gate rather than replacing SAST.
 
 ## 8. Endor / Arcjet / Microsoft AGT — runtime governance
 
@@ -137,7 +137,7 @@ V1 import-only Governed status (no-op without policy), V2 fail-open on policy-en
 
 AWS canonical [L5: aws.amazon.com/blogs/devops gated review pipeline for AI coding agents]: post-merge CodePipeline re-runs backstop gates, admits generated tests, T3 human approval before deploy, Athena/QuickSight delivery metrics. Azure DevOps pattern [L5 gist + L3 medium/reddit]: diff PR branch vs target → prompt + diff → Codex CLI (`--sandbox read-only`, low reasoning) → attachment/summary. Practitioner warning [L3 dev.to]: "AI review should never be a merge gate; colleague not bouncer."
 
-BlastRadius Gate positioning: deterministic blast-radius checks ARE the merge gate (like Sonar QG), LLM reviewer is advisor (like Gitar/Codex). Do not let LLM opinion alone block merge — gate on verifiable policy hits.
+BatonGate positioning: deterministic blast-radius checks ARE the merge gate (like Sonar QG), LLM reviewer is advisor (like Gitar/Codex). Do not let LLM opinion alone block merge — gate on verifiable policy hits.
 
 ## 10. vLLM Semantic Router (vSR)
 
@@ -164,7 +164,7 @@ RouteLLM framework [L5: github lm-sys/routellm + paper 2406.18665]: MF / SW-rank
 - "Don't let Claude grade its own homework: Codex PR review" [L3 towardsai]: Codex reviews diff vs stated intent, severity-ranked, LLM opinions into merge gate.
 - Azure DevOps Codex-diff pipeline [L5 gist MrSimonC]: exact YAML for diff→Codex exec pattern above.
 
-Gap BlastRadius fills: Codex/diffgate = LLM-opinion gate (variable, gameable); BlastRadius = deterministic policy gate with reasons + evidence. Best stack: BlastRadius blocks, Codex explains.
+Gap BatonGate fills: Codex/diffgate = LLM-opinion gate (variable, gameable); BatonGate = deterministic policy gate with reasons + evidence. Best stack: BatonGate blocks, Codex explains.
 
 ## 13. Geek Room judging + winners — what Track 2 judges reward
 
@@ -177,9 +177,9 @@ Gap BlastRadius fills: Codex/diffgate = LLM-opinion gate (variable, gameable); B
 
 ---
 
-## 14. BlastRadius Gate vs alternatives — summary matrix
+## 14. BatonGate vs alternatives — summary matrix
 
-| Dimension | BlastRadius Gate (proposed) | SIE native (encode/score/extract/decide + #1044) | SonarQube AI Assurance | Endor / Arcjet / AGT | vLLM Router / RouteLLM | codex-gate/diffgate |
+| Dimension | BatonGate (proposed) | SIE native (encode/score/extract/decide + #1044) | SonarQube AI Assurance | Endor / Arcjet / AGT | vLLM Router / RouteLLM | codex-gate/diffgate |
 |---|---|---|---|---|---|---|
 | Decision point | Pre-merge diff + pre-tool-call | Per-item extract/decide | PR new-code gate | Pre-exec hook/guard | Per-query model pick | PR diff LLM review |
 | Determinism | Deterministic policy + calibrated scores | Deterministic adapter + fusion | Deterministic rules | Deterministic (Endor/Arcjet/AGT-kernel) | Probabilistic classifier | Non-deterministic LLM |

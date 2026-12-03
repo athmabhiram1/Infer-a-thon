@@ -1,4 +1,4 @@
-# BlastRadius Gate — BUILD PLAN (hallucination-proof, solo 7-day, Track 2)
+# BatonGate — BUILD PLAN (hallucination-proof, solo 7-day, Track 2)
 
 Final project: SIE-native deterministic PR policy gate + explainer.
 Scope: ONE slice — `diff-in → GREEN/YELLOW/RED + why + tests-to-run + who-to-tag`, exit-code CI hook.
@@ -83,7 +83,7 @@ ALWAYS label the payload as injected — claiming the upstream PR contains it is
   (<70 RED, 70–89 YELLOW, ≥90 GREEN) + 15-line evidence pack.
   SRE lane (co-main, ~5h): `src/sre/dangling.py` + `evals/sre/webhook_deleted.json` fixture
   + inventory YAMLs + ≥20 trap tests; `src/gate/approval.py` single-use tokens (120s expiry);
-  HUD SRE row + `X-BlastRadius-Route`/`X-Approval-Token` headers; `EVIDENCE.md` evidence row.
+  HUD SRE row + `X-BatonGate-Route`/`X-Approval-Token` headers; `EVIDENCE.md` evidence row.
   CUT if slipping: calibration PNG (keep CSV+lockfile), rerank corpus (stays advisory).
 - **Day 3 (Dec 5–6) — Bounded agent loop & HUD.** YELLOW remediation agent
   (`src/agent/remediate.py`: plans missing test/fix via frontier LLM or GLM-5.3-Flash,

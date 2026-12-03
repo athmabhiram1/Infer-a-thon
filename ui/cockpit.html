@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>BlastRadius Gate — Live Demo Cockpit</title>
+<title>BatonGate — Live Demo Cockpit</title>
 <style>
 :root{
   --bg:#0B0F14; --panel:#111823; --panel2:#0E141D; --line:#1F2937; --line2:#243044;
@@ -19,6 +19,7 @@ a{color:var(--teal)}
 .top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;
   background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin-bottom:12px}
 .brand{font-weight:700;letter-spacing:.02em}
+.brand .tagline{font-weight:400;color:var(--mut);font-size:12px;letter-spacing:0;margin-left:8px;white-space:nowrap}
 .live{color:var(--teal);font-weight:700;margin-right:8px}
 .live .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--teal);margin-right:6px;
   animation:pulse 1.6s ease-in-out infinite}
@@ -118,6 +119,7 @@ tr.flash td{animation:flash 1.2s ease-out}
   #zoneA{order:1}#verdictZone{order:2}#zoneB{order:3}#zoneC{order:4}#zoneD{order:5}#zoneE{order:6}
   .scanrow{flex-direction:column}
   .scanrow button{width:100%}
+  .brand .tagline{font-size:11px;margin-left:6px}
   table{font-size:12px}
 }
 @media (prefers-reduced-motion:reduce){
@@ -130,7 +132,7 @@ tr.flash td{animation:flash 1.2s ease-out}
 
   <!-- TOP BAR -->
   <div class="top" role="banner">
-    <div class="brand"><span class="live"><span class="dot"></span>LIVE</span>BlastRadius Gate</div>
+    <div class="brand"><span class="live"><span class="dot"></span>LIVE</span>BatonGate<span class="tagline" title="Every merge is a handoff. BatonGate checks the baton before it passes.">checks the baton before it passes</span></div>
     <div class="stats" id="pstats"><b id="p50">p50 —</b> | <b id="p95">p95 —</b></div>
     <div id="total">$0.0000 / 0 runs</div>
   </div>
@@ -222,7 +224,7 @@ tr.flash td{animation:flash 1.2s ease-out}
     </div>
 
   </div>
-  <p class="foot">BlastRadius Gate · deterministic policy plane · LLM narrates only, never decides · endpoints: /gate /healthz /routing /metrics /v1/_debug/recent /v1/models/{id}/status</p>
+  <p class="foot">BatonGate · deterministic policy plane · LLM narrates only, never decides · endpoints: /gate /healthz /routing /metrics /v1/_debug/recent /v1/models/{id}/status</p>
 </div>
 
 <script>

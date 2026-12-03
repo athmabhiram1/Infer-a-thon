@@ -1,4 +1,4 @@
-# Source Table — Industry (BlastRadius Gate Track 2)
+# Source Table — Industry (BatonGate Track 2)
 
 Evidence: L5=primary official, L4=independent measurement/red-team/benchmark, L3=secondary/community. Stance: Supports / Contradicts (falsifies vendor claim) / Context.
 
@@ -29,7 +29,7 @@ Evidence: L5=primary official, L4=independent measurement/red-team/benchmark, L3
 | 23 | Codex Review Gate v2 / Adversarial Review: cost-gate lanes, Optimizer+Skeptic, ≤2 fix iters, PR comments; quality-gate topic blocks TODOs/secrets/red CI | GitHub Marketplace + topics | https://github.com/marketplace/actions/codex-review-gate ; https://github.com/topics/quality-gate | L3 | Context | LLM-opinion gate, not deterministic |
 | 24 | Codex grades own homework pattern; diff vs intent severity-ranked into merge gate | towardsai + gist pipeline | https://pub.towardsai.net/dont-let-claude-grade-its-own-homework-fef2b0c1bd9f | L3 | Context | Pair: Gate blocks, Codex explains |
 | 25 | Bifrost track 🥇vulcan 🥈Sunflower 🥉felix felicis, live YouTube final; judging e.g. 20% present 30% tech + viability | Geek Room LinkedIn + Luma Hack 1.0 | https://www.linkedin.com/posts/geekroom-community_globalaihackathon-geekroom-bifrost-activity-7532736890186436608-u1iO ; https://luma.com/ges4hpol | L3 | Context (win criteria) | Terkini/LumaSuri unverified — do not cite as past winners |
-| 26 | Pears Global Hackathon 100+ projects winner WhereFam (p2p no-servers private sharing, Pear Runtime) | X Pears_p2p + Luma 9mqll98a | https://x.com/Pears_p2p/status/1904105703872010526 ; https://luma.com/9mqll98a | L3 | Context (judges reward privacy/serverless) | Supports BlastRadius privacy story |
+| 26 | Pears Global Hackathon 100+ projects winner WhereFam (p2p no-servers private sharing, Pear Runtime) | X Pears_p2p + Luma 9mqll98a | https://x.com/Pears_p2p/status/1904105703872010526 ; https://luma.com/9mqll98a | L3 | Context (judges reward privacy/serverless) | Supports BatonGate privacy story |
 | 27 | Infer-a-Thon: Track1 India business agents, Track2 coding/testing/SRE/migrations; 5 Dec problems, 5-11 build, 12 mentor/eval, 14-15 top5, 20 finals; small open models + SIE + cookbook | Geek Room Infer-a-Thon page | https://geekroom-mu.vercel.app/event/infer-a-thon ; https://luma.com/f7ef30j2 | L3/L5 | Supports (Track 2 fit) | Confirm judging weights on Luma |
 
 **Coverage check:** encode/score/extract/guard ✓ (#1-2,6), #1044 ✓ (#3), #851 ✓ (#4), #390 ✓ (#5), metering ✓ (#6), guardrails ✓ (#6-7), cookbook ✓ (#7), opendrs/Meta DRS ✓ (#8 negative), SonarQube ✓ (#9-11), Endor/Arcjet/AGT ✓ (#12-15), AI CodeOps ✓ (#16-17), vLLM router ✓ (#18), RouteLLM ✓ (#19-22), codex-gate/diffgate ✓ (#23-24), Geek Room criteria+winners ✓ (#25-27). Queries: 18 distinct (≥8, ≥2 contradiction-seeking: #4-5,10-11,15,20-22). Levels L3-L5 all present.
