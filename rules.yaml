@@ -1,22 +1,20 @@
 # rules.yaml — SINGLE SOURCE OF TRUTH. Code loads via yaml.safe_load. Never hardcode.
-# Serverless-safe defaults (verify On Serverless filter at console.superlinked.com):
-# reranker 0.6B + gliclass-instruct + GLM-5.3-Flash are Serverless-pinned.
-# bge-reranker-v2-m3 / gliclass-large-v3.0 are local/Cluster alternatives (see comments).
+# Serverless-VERIFIED 2026-12-04 via live GET /v1/models (42 models, evals/sie_models_live.json).
+# ABSENT from Serverless — do NOT use: BAAI/bge-reranker-v2-m3, knowledgator/gliclass-large-v3*,
+# urchade/gliner_multi-v2.1, superlinked/pii-redact, zai-org/GLM-5.3-Flash.
 models:
-  embed: "BAAI/bge-m3"
-  rerank: "Qwen/Qwen3-Reranker-0.6B"  # Serverless-safe; local alt below
-  rerank_local_alt: "BAAI/bge-reranker-v2-m3"  # local/Cluster only, NOT Serverless
-  extract_ner: "urchade/gliner_multi-v2.1"
+  embed: "BAAI/bge-m3"  # + :multivector / :sparse variants available for hybrid retrieval
+  rerank: "Qwen/Qwen3-Reranker-4B"  # Serverless-verified; cheap alt below
+  rerank_cheap_alt: "Qwen/Qwen3-Reranker-0.6B"  # Serverless-verified, $0.017/1M
+  extract_ner: "fastino/gliner2-large-v1"  # Serverless-verified (replaces urchade/gliner_multi-v2.1)
+  pii_ner: "fastino/gliner2-large-v1"  # PII mode: same model, labels=[person,email,phone number,address,passport number,credit card number,social security number,api key,password,ip address,date of birth]
   guard_qwen: "Qwen/Qwen3Guard-Gen-4B"  # CALL VIA chat_completions, user msg only (NOT extract)
-  guard_granite: "ibm-granite/granite-guardian-3.0-2b"
-  classify: "knowledgator/gliclass-instruct-large-v1.0"  # Serverless; chunk diffs, overflow=truncate
-  classify_local_alt: "knowledgator/gliclass-large-v3.0"  # 1024-token limit, local/Cluster only
-  decide: "fastino/GLiNER2.5-Decide"  # typed merge-ready? via /v1/decisions, NOT extract
-  redact: "superlinked/pii-redact"
-  narrate: "Qwen/Qwen3.5-4B"
-  remediate: "zai-org/GLM-5.3-Flash:relay"  # Serverless ONLY with :relay suffix; never combine with remote=forbid; batch/jobs/grammar refused
-  # NOTE (verified 2026-12-03): rerank trunc 512 applies ONLY to local alt bge-reranker-v2-m3;
-  # Qwen-0.6B context is 32768. overflow_policy:truncate_text is gliclass-only (Decide/GLiNER never truncate — chunk client-side instead).
+  guard_granite: "ibm-granite/granite-guardian-3.0-2b"  # Serverless-verified (low F1 0.247 — fallback only)
+  classify: "knowledgator/gliclass-instruct-large-v1.0"  # Serverless-verified; chunk diffs, overflow=truncate
+  decide: "fastino/GLiNER2.5-Decide"  # Serverless-verified; typed merge-ready? via /v1/decisions, NOT extract
+  narrate: "Qwen/Qwen3.5-4B"  # Serverless-verified (narration only, never verdict)
+  remediate: "Qwen/Qwen3.8-27B-FP8"  # Serverless-verified (replaces absent GLM-5.3-Flash)
+  # NOTE: overflow_policy:truncate_text is gliclass-only (Decide/GLiNER never truncate — chunk client-side instead).
 thresholds:
   min_rerank_score: 0.50
   close_margin: 0.10

@@ -2,7 +2,7 @@
 
 This project (MIT, see `LICENSE`) depends on the following open-source projects.
 Licenses verified 2026-12-03 via PyPI metadata + upstream repo LICENSE files
-(research log: PLAN.md §6). Re-verify with `pip show <pkg>` at build time —
+(research log: PLAN.md §7). Re-verify with `pip show <pkg>` at build time —
 if any license below has changed, update this file before submitting.
 
 ## Apache-2.0 (include license text + attribution; no other action)
@@ -33,7 +33,12 @@ if any license below has changed, update this file before submitting.
   Never offer scanning as a network service.
 
 ## Model weights (never distributed — API calls only, no action beyond noting)
-- Served via SIE (`BAAI/bge-m3`, `BAAI/bge-reranker-v2-m3`, `urchade/gliner_multi-v2.1`,
-  `Qwen/Qwen3Guard-Gen-4B`, `Qwen/Qwen3.5-4B`, `superlinked/pii-redact`).
+- Served via SIE (`BAAI/bge-m3`, `Qwen/Qwen3-Reranker-4B` (+0.6B cheap alt),
+  `fastino/gliner2-large-v1` (incl. PII labels), `Qwen/Qwen3Guard-Gen-4B`,
+  `Qwen/Qwen3.5-4B`, `Qwen/Qwen3.8-27B-FP8`, `knowledgator/gliclass-instruct-large-v1.0`,
+  `fastino/GLiNER2.5-Decide`). Verified present on Serverless 2026-12-04
+  (`evals/sie_models_live.json`). NOT on Serverless (do not reference):
+  `BAAI/bge-reranker-v2-m3`, `gliclass-large-v3*`, `urchade/gliner_multi-v2.1`,
+  `superlinked/pii-redact`, `zai-org/GLM-5.3-Flash`.
   Each model carries its own license — see https://superlinked.com/models per-model page.
   Re-check any model you self-host. No weights are committed (`sie-hf-cache/` is gitignored).

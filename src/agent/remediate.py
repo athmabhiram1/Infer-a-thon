@@ -1,7 +1,7 @@
 """Bounded remediation agent — closes the YELLOW loop (Track 2 agentic fit).
 
 When the gate flags YELLOW (unverified change, e.g. cart_total() missing coverage),
-the agent: plans a regression test/fix via chat_completions (GLM-5.3-Flash or
+the agent: plans a regression test/fix via chat_completions (Qwen/Qwen3.8-27B-FP8 or
 frontier LLM) -> writes it inside sandbox_dir ONLY -> runs pytest with timeout ->
 re-submits through gate (policy.evaluate) until GREEN or M3 veto (budget/safety).
 

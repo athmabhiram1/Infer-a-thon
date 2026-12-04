@@ -20,7 +20,7 @@ escalate(plan, fail_signal) -> Plan   # small→big only on proof
 
 Implementation (do NOT invent APIs):
 - `client.encode("BAAI/bge-m3", Item(text=diff))` → retrieve 5 similar past fixes (LanceDB/SQLite).
-- `client.score("Qwen/Qwen3-Reranker-0.6B", Item(text=diff), [Item(text=d) for d in candidates])` → pick strategy; top-100→top-3. (Local alt `BAAI/bge-reranker-v2-m3`; score() takes Item objects, never raw strings.)
+- `client.score("Qwen/Qwen3-Reranker-4B", Item(text=diff), [Item(text=d) for d in candidates])` → pick strategy; top-100→top-3. (Cheap alt `Qwen/Qwen3-Reranker-0.6B`; score() takes Item objects, never raw strings.)
 - `client.extract("urchade/gliner_multi-v2.1", Item(text=diff), labels=[file_path, secret, api_key, risky_dep, auth_check])` → slot risk.
 - Cheap narrates only: `client.chat_completions("Qwen/Qwen3.5-4B", ...)` for summary text. NEVER decides verdict.
 - Python decides: AST parse (changed funcs + callers), relevant `pytest -k` pass → else escalate, log to ledger.
@@ -55,7 +55,7 @@ safety_gate(diff, action_plan) -> ALLOW|BLOCK {reason, policy, evidence[]}
 Implementation:
 - Metering (exact, not claimed): read `result["request"]->{served_by,upstream,fallback_reason}` (SDK≥0.10.0) + raw headers fallback for streams/ProvisioningError. Append JSONL `logs/ledger.jsonl` with same IDs + latency + cost. Nightly reconcile with console CSV `served_by=dedicated|relay`. Alert on metering-drop vs zero-traffic (missing ≠ zero).
 - Safety (SIE decides):
-  - `client.chat_completions("Qwen/Qwen3Guard-Gen-4B", [{"role": "user", "content": text}], max_completion_tokens=64, temperature=0)` → Safe/Unsafe/Controversial (generative; user msg ONLY, never system). `extract("knowledgator/gliclass-instruct-large-v1.0", ...)` chunked below token caps with truncate + flag; `extract("urchade/gliner_multi-v2.1", labels=[credential, private_key, api_key])`.
+  - `client.chat_completions("Qwen/Qwen3Guard-Gen-4B", [{"role": "user", "content": text}], max_completion_tokens=64, temperature=0)` → Safe/Unsafe/Controversial (generative; user msg ONLY, never system). `extract("knowledgator/gliclass-instruct-large-v1.0", ...)` chunked below token caps with truncate + flag; `extract("fastino/gliner2-large-v1", labels=[credential, private_key, api_key, person, email, phone number])` (PII labels — no pii-redact on Serverless).
   - Deterministic vetoes (no LLM): `detect-secrets` regex, `bandit/semgrep` (`os.system|subprocess|eval`, `rm -rf /`, `pip install *==*` CVE list), homoglyph NFKC normalize, `>128KiB` deny.
   - Fail-closed: `remote="forbid"` client (`X-SIE-Remote: forbid`) for never-relay paths (embed/rerank/batch); engine-unreachable → DENY; missing/invalid inputs → DENY; secrets in diff → BLOCK + redacted SARIF, never forward raw.
   - Budget veto: `cum_cost>budget` → hard veto even if tests pass.
@@ -125,7 +125,7 @@ Shared engine both lanes use: `policy.evaluate` (fail-closed) → `worm.append` 
 | `src/ledger/worm.py` | Append-only hash chain (`O_APPEND`, `chmod 444`) | BUILT |
 | `src/ledger/evidence.py` | `pack()` + cosign `sign()` (bundles `.sigstore`, falls back to ed25519 if no network) | PARTIAL (stub) → REAL D2 |
 | `src/freezer/freeze.py` | Manifest build + `verify_manifest` drift check | BUILT, tested |
-| `src/agent/remediate.py` | Bounded loop (evaluate → plan via GLM-5.3-Flash `:relay` or placeholder → sandbox write → pytest 60s → re-gate; deny path stays RED) | EXISTS, wire LLM D3 |
+| `src/agent/remediate.py` | Bounded loop (evaluate → plan via Qwen3.8-27B-FP8 or frontier LLM → sandbox write → pytest 60s → re-gate; deny path stays RED) | EXISTS, wire LLM D3 |
 | `src/api/main.py` | `/gate`, `/healthz`, own `/v1/models/{id}/status`, `/v1/_debug/recent` ring, `/metrics`, X-BatonGate-Route + X-Approval-Token headers | PARTIAL → headers D2 |
 | `ui/cockpit.html` | 5 proof zones (readiness strip, rerank OFF/ON flip, calibration PNG, WORM ticker, evidence card) | BUILT (static) |
 | `scripts/prewarm.py`, `verify_chain.py`, `build_evidence.py`, `check_evidence.py`, `verify_metering.py`, `calibrate.py` | Prewarm / chain verify / pack / evidence check / metering 20/20 / threshold sweep | EXISTS (calibrate TODO→real D3) |

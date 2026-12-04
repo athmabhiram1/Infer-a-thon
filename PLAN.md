@@ -16,12 +16,12 @@ Stack: Python + FastAPI + Docker + SQLite + `sie-sdk`. No k8s. No web UI beyond 
    - Methods: `client.encode(model, Item(text=...))`, `client.score(model, query, items)`, `client.extract(model, Item(...))`, `client.generate(...)`, `client.chat_completions(...)`
    - `remote="forbid"` sends `X-SIE-Remote: forbid` (never served remotely). No per-call remote option — client-level only.
    - Server: `docker run -p 8080:8080 -v sie-hf-cache:/app/.cache/huggingface ghcr.io/superlinked/sie-server:latest-cpu-default` (CPU) or `:latest-cuda12-default` with `--gpus all` (GPU). Models load on FIRST request. Cold 503 `PROVISIONING` + `Retry-After` is normal — pre-warm, never cold-call on demo.
-3. **Pinned SIE model IDs (do NOT substitute without re-tune):**
-   - `BAAI/bge-m3` (embed), `BAAI/bge-reranker-v2-m3` (rerank top-100→top-10→top-3)
-   - `urchade/gliner_multi-v2.1` (extract secrets/blast-radius), `gliclass-large-v3` (risk classify)
-   - `superlinked/pii-redact` (mask before LLM), `Qwen/Qwen3Guard-Gen-4B` (guard vote)
-   - `Qwen/Qwen3.5-4B` (cheap narration only — never decides verdict)
-   - Thresholds live in `rules.yaml`, NEVER hardcoded. Changing threshold = product change, version it.
+3. **Pinned SIE model IDs — VERIFIED LIVE 2026-12-04 via GET /v1/models (42 models, `evals/sie_models_live.json`). `rules.yaml` is truth; this list mirrors it:**
+   - `BAAI/bge-m3` (embed; `:multivector`/`:sparse` variants available for hybrid retrieval), rerank default `Qwen/Qwen3-Reranker-4B` (Serverless-verified), cheap alt `Qwen/Qwen3-Reranker-0.6B`
+   - `fastino/gliner2-large-v1` (extract NER + PII labels; replaces absent urchade/gliner_multi-v2.1), `knowledgator/gliclass-instruct-large-v1.0` (classify; chunk client-side)
+   - `fastino/GLiNER2.5-Decide` (typed decisions via `/v1/decisions`, never `extract`); NO `superlinked/pii-redact` on Serverless (PII via gliner2 labels)
+   - `Qwen/Qwen3Guard-Gen-4B` via chat_completions user-msg-only (guard vote), `Qwen/Qwen3.5-4B` (narration only), remediation `Qwen/Qwen3.8-27B-FP8` (replaces absent GLM-5.3-Flash)
+   - Thresholds live in `rules.yaml`, NEVER hardcoded. Changing threshold = product change, version it. Re-verify IDs if Serverless catalog changes (`scripts/check_model_ids.py`).
 4. **Forbidden inventions (will fail review):**
    - No `client.route()`, `client.decide()`, `client.guard()` methods — they don't exist. Use encode/score/extract/generate only.
    - No SIE model IDs outside list above without `rules.yaml` change + eval re-run.
@@ -50,7 +50,7 @@ activate $20 SIE Serverless credits at console.superlinked.com and check the On 
 filter for exact model IDs; push a working repo before Dec 5 (Kiro $20 RSVP form closes Dec 5).
 
 CUT from v1 plan: starvation scheduler (`gateway/scheduler/fair.py`, `demo/starvation.py` —
-gateway-infra demo, not a PR workflow); trufflehog (detect-secrets + bandit + GLiNER + pii-redact
+gateway-infra demo, not a PR workflow); trufflehog (detect-secrets + bandit + gliner2 PII labels
 cover it, no AGPL risk); LanceDB → NumPy/SQLite cosine for exemplars; Ed25519 signing
 unless spare time D4; eval 300+ diffs → **30–50 curated** (clean/secret-leak/broken-contract/
 prompt-injection/low-history). Queue work replaced by `queue_wait p50/p95` metric + `Retry-After`.
@@ -86,7 +86,7 @@ ALWAYS label the payload as injected — claiming the upstream PR contains it is
   HUD SRE row + `X-BatonGate-Route`/`X-Approval-Token` headers; `EVIDENCE.md` evidence row.
   CUT if slipping: calibration PNG (keep CSV+lockfile), rerank corpus (stays advisory).
 - **Day 3 (Dec 5–6) — Bounded agent loop & HUD.** YELLOW remediation agent
-  (`src/agent/remediate.py`: plans missing test/fix via frontier LLM or GLM-5.3-Flash,
+  (`src/agent/remediate.py`: plans missing test/fix via Qwen/Qwen3.8-27B-FP8 or frontier LLM,
   sandbox pytest, re-gates M1–M4); static `ui/cockpit.html`; 30–50-case eval
   (frontier-only vs SIE-gated agent).
 - **Day 4 (Dec 7) — Dry run, compliance, submit.** Fresh `git clone` <5min to 200 OK;
@@ -131,7 +131,62 @@ and the autopilot agent that fixes things with no proof."
 - Close: *"Three tools failed us tonight. One gate held the handoff. Same diff, same answer, every run."*
 - Backup: pre-recorded tab (`replay from 2 min ago, same job_id`) if live stalls.
 
-## 6. Compliance gate (submission checklist — do before Dec 7 freeze)
+## 6. Moat features (SECONDARY scope — build ONLY if the main gate is green)
+
+These three differentiate BatonGate from Sonar/Endor/Arcjet/AI-CodeOps/routers, but each
+is cuttable without harming the core verdict path. Rule: main gate (M1–M4 + demo + eval)
+must be green first. If Day 3 ends and the core isn't green, ALL of §6 drops silently.
+
+### M1. Cost-vs-random ledger + sampling proof (2–3h, only after eval exists)
+
+- **What:** every decision already logs `cost_usd + served_by + model` (M3). Extend: tag each
+  logged decision with `sample_cohort` (10% of GREEN auto-approvals get human re-review),
+  then a nightly `scripts/replay_vs_random.py` reprints: `capture@10% vs random@10% vs
+  human-only $`, AUC, `$/caught-bug`. Report realized cost, never headline percentages.
+- **Why rivals can't copy fast:** Sonar/Endor/Arcjet log decisions but never prove economic win
+  over random; RouteLLM-style cost claims collapse against matched-cost random baselines.
+  Research: RouteLLM's own MT-Bench numbers use a GPT-4 judge that labeled the training data
+  (circular — chriswirz.com review of RouteLLM); "Static Before Smart" (Nithin Kartik) shows
+  only +0.756pp edge over a random baseline at the same strong-model fraction on GSM8K.
+  Our ledger exists precisely to avoid that trap: beat random on YOUR traffic or admit it.
+- **Trigger:** `eval/report_lane1.json` exists with ≥30 diffs. **Drop if:** behind schedule at D3 midnight — keep plain metered ledger, drop the random-replay.
+- **Files:** `scripts/replay_vs_random.py` (NEW), `ledger/audit.jsonl` (add `sample_cohort`), `EVIDENCE.md` (one extra row).
+- **Falsifier to respect:** if realized saving vs random is <5% at parity quality, report it as
+  cost-neutral + safety win (per DECISION.md) — never quote a headline %.
+
+### M2. WORM pack + schema-identity (2–3h, only after evidence pack passes)
+
+- **What:** upgrade `evidence/DECISION_ID.json` with `$schema: batonGate/v1` + `policy_hash`
+  (frozen `policy.yml` from the BASE branch, so a PR can never loosen its own gate) +
+  `unknown→human` rule + Sigstore bundle (cosign; ed25519 local fallback offline).
+  Shape follows SLSA provenance: in-toto Statement envelope (`subject` = diff digest,
+  `predicateType` + `buildDefinition` with resolved digests), see slsa.dev/spec/v1.0/provenance.
+- **Why rivals can't copy fast:** AI CodeOps packs are cloud-locked; AGT audit is generic with no
+  per-PR schema; Sonar/Endor export mutable comments/labels. Ours is self-hosted, replayable,
+  and schema-pinned so auditors/tools can validate without our infra.
+- **Trigger:** `make verify` green on 20-trap replay. **Drop if:** OIDC/Rekor needs network on the
+  demo floor or >1h to first signed bundle → local ed25519 only, note it in EVIDENCE.md.
+- **Files:** `src/ledger/evidence.py` (`pack()`+`sign()`), `freezer/manifest.json` (manifest digest
+  inside signed payload), `evidence/` dir.
+
+### M3. Cold-start deterministic brief + policy simulator (3–4h, only if demo path is live)
+
+- **What:** zero-history brief from `git diff merge-base..head` + import-graph (`blast.dependents`,
+  `public_surface` per opendrs model): `Review first / Safe to skim` hunks, fixed check
+  questions, top-5 architecture facts, `unknown→human` wherever the graph is blind.
+  Plus `scripts/simulate.py --policy-threshold X`: replays golden corpus with a candidate
+  cutoff and prints green/yellow/red counts + human-hours BEFORE merging a policy change.
+  Precedent: melian-agent's triage-then-static-checks split (isolated base/head worktrees,
+  introduced-results-only); Vigil's "static checks need no key or network — degraded, never useless."
+- **Why rivals can't copy fast:** Sonar needs history/coverage/tags and can't gate PRs on Community;
+  LLM gates need keys and are non-deterministic; Endor/Arcjet need agents/SDKs. Ours runs on a
+  bare diff with zero setup.
+- **Trigger:** main `/gate` demo path live. **Drop if:** behind at D3 — brief becomes a static
+  markdown template, simulator cut entirely.
+- **Files:** `src/gate/brief.py` (NEW, deterministic only), `scripts/simulate.py` (NEW),
+  `docs/DEMO-SCRIPT.md` (cold-start 15s beat uses the brief).
+
+## 7. Compliance gate (submission checklist — do before Dec 7 freeze)
 
 Judges require "how AI is used"; licenses require attribution. Both are points, not risks.
 

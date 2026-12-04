@@ -235,7 +235,7 @@ var STUB = {
   "ready": true,
   "models": [
     {"id":"BAAI/bge-m3","digest":"sha256:9f2c…a41d"},
-    {"id":"BAAI/bge-reranker-v2-m3","digest":"sha256:71be…03c9"},
+    {"id":"Qwen/Qwen3-Reranker-4B","digest":"sha256:71be…03c9"},
     {"id":"Qwen/Qwen3Guard-Gen-4B","digest":"sha256:c804…f2e1"}
   ],
   "retry_after": 0,
@@ -408,7 +408,7 @@ function flipRerank(){
   var sw = document.getElementById("rerankSw");
   var st = document.getElementById("rerankState");
   sw.setAttribute("aria-checked",rerankOn?"true":"false");
-  st.textContent = rerankOn?"ON · bge-reranker-v2-m3":"OFF · lexical only";
+  st.textContent = rerankOn?"ON · Qwen3-Reranker-4B":"OFF · lexical only";
   st.className = "tstate "+(rerankOn?"on":"off");
   /* margin 0.04 -> 0.31, bar 0-0.4 scale */
   var m0 = rerankOn?0.04:0.31, m1 = rerankOn?0.31:0.04;

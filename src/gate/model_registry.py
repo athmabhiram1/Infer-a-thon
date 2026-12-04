@@ -3,16 +3,15 @@ from __future__ import annotations
 
 ALLOWED_MODELS = {
     "embed": "BAAI/bge-m3",
-    "rerank": "Qwen/Qwen3-Reranker-0.6B",
-    "rerank_local_alt": "BAAI/bge-reranker-v2-m3",
-    "ner": "urchade/gliner_multi-v2.1",
+    "rerank": "Qwen/Qwen3-Reranker-4B",
+    "rerank_cheap_alt": "Qwen/Qwen3-Reranker-0.6B",
+    "ner": "fastino/gliner2-large-v1",
+    "pii_ner": "fastino/gliner2-large-v1",  # PII mode: same model, PII label set (no pii-redact on Serverless)
     "guard": "Qwen/Qwen3Guard-Gen-4B",
     "classify": "knowledgator/gliclass-instruct-large-v1.0",
-    "classify_local_alt": "knowledgator/gliclass-large-v3.0",
     "decide": "fastino/GLiNER2.5-Decide",
-    "redact": "superlinked/pii-redact",
     "narrate": "Qwen/Qwen3.5-4B",
-    "remediate": "zai-org/GLM-5.3-Flash:relay",  # Serverless REQUIRES :relay suffix; never combine with remote=forbid
+    "remediate": "Qwen/Qwen3.8-27B-FP8",
 }
 
 

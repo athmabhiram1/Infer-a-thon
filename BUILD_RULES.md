@@ -38,19 +38,18 @@ Primary path MUST use SIE via `sie-sdk`. Direct HuggingFace (`FlagEmbedding`, `C
 
 ## 3. Pinned model IDs + thresholds (single source of truth)
 
-`rules.yaml` owns these. Code loads via `yaml.safe_load`, never hardcodes:
-- `BAAI/bge-m3` (embed, 1024-dim, max 8192); rerank default `Qwen/Qwen3-Reranker-0.6B` (Serverless-safe),
-  local alt `BAAI/bge-reranker-v2-m3` (rerank, trunc 512, NOT on Serverless)
-- `urchade/gliner_multi-v2.1` (extract, `urchade/` prefix mandatory, threshold 0.5)
-- `superlinked/pii-redact` (mask, span count logged); `Qwen/Qwen3Guard-Gen-4B` via chat_completions ONLY
-- `knowledgator/gliclass-instruct-large-v1.0` (Serverless classify; chunk diffs below 1024-token cap,
-  `overflow_policy: "truncate_text"` is GLiNER2.5-Decide-class ONLY — Decide/GLiNER NER never truncate,
-  chunk client-side instead); local alt `gliclass-large-v3.0` (1024-token limit, local/Cluster only)
-- `Qwen/Qwen3.5-4B` (narration only, never verdict); remediation `zai-org/GLM-5.3-Flash:relay`
-  (Serverless REQUIRES `:relay`; never combine with `remote="forbid"`; batch/jobs/grammar refused)
+`rules.yaml` owns these. Code loads via `yaml.safe_load`, never hardcodes (verified live 2026-12-04 via GET /v1/models; re-verify if Serverless catalog changes):
+- `BAAI/bge-m3` (embed, 1024-dim, max 8192; `:multivector`/`:sparse` variants available for hybrid retrieval)
+- rerank default `Qwen/Qwen3-Reranker-4B` (Serverless-verified); cheap alt `Qwen/Qwen3-Reranker-0.6B` (Serverless-verified, $0.017/1M)
+- `fastino/gliner2-large-v1` (extract NER, incl. PII label set; threshold 0.5; Serverless-verified)
+- `knowledgator/gliclass-instruct-large-v1.0` (Serverless classify; ALWAYS chunk diffs client-side first — never rely on server-side truncation behavior you haven't tested live)
+- `fastino/GLiNER2.5-Decide` (typed decisions via `/v1/decisions`, never `extract`)
+- `superlinked/pii-redact` is NOT on Serverless: PII work goes through `gliner2-large-v1` with PII labels; never claim the dedicated endpoint
+- `Qwen/Qwen3Guard-Gen-4B` via `chat_completions` user-msg-only + parse (never `pipeline("text-classification")`); malformed = BLOCK
+- `Qwen/Qwen3.5-4B` (narration only, never verdict); remediation `Qwen/Qwen3.8-27B-FP8` (Serverless-verified; replaces absent GLM-5.3-Flash)
 - Thresholds: `route_threshold 0.55, rerank_margin 0.15, gliner 0.5, guard per-policy (injection 0.72 / PII 0.55)`. Changing threshold = product change, version + eval re-run.
 
-Bans: `bge-large-en-v1.5`, `ms-marco-*` as prod, `openai/privacy-filter`, `Qwen/Qwen3-4B` as guard, `gliner_small-v2.1`. Dim 1024 (not 768/384). Rerank trunc 512 applies ONLY to local bge-reranker alt (Qwen-0.6B context is 32768). QwenGuard is `chat_completions` user-msg-only + parse, never `pipeline("text-classification")`. sie-mcp `redact_pii` uses `gliner_multi_pii-v1`, NOT `pii-redact` — never compare their scores 1:1.
+Bans: `bge-large-en-v1.5`, `ms-marco-*` as prod, `openai/privacy-filter`, `Qwen/Qwen3-4B` as guard, `gliner_small-v2.1`. Dim 1024 (not 768/384). Chunk diffs client-side before every extract call. QwenGuard is `chat_completions` user-msg-only + parse, never `pipeline("text-classification")`. Never compare guard/rerank scores 1:1 across different models without a same-eval ablation.
 
 ## 4. Fail-closed + evidence (deterministic decides, LLM explains)
 

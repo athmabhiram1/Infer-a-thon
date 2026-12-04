@@ -9,9 +9,11 @@ from guard.policy import canonicalize, evaluate  # noqa: E402
 
 def test_registry_pins():
     assert ALLOWED_MODELS["embed"] == "BAAI/bge-m3"
-    assert ALLOWED_MODELS["rerank"] == "Qwen/Qwen3-Reranker-0.6B"
-    assert ALLOWED_MODELS["rerank_local_alt"] == "BAAI/bge-reranker-v2-m3"
+    assert ALLOWED_MODELS["rerank"] == "Qwen/Qwen3-Reranker-4B"
+    assert ALLOWED_MODELS["rerank_cheap_alt"] == "Qwen/Qwen3-Reranker-0.6B"
+    assert ALLOWED_MODELS["ner"] == "fastino/gliner2-large-v1"
     assert ALLOWED_MODELS["classify"] == "knowledgator/gliclass-instruct-large-v1.0"
+    assert ALLOWED_MODELS["remediate"] == "Qwen/Qwen3.8-27B-FP8"
 
 
 def test_guard_blocks_secret():

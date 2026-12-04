@@ -9,8 +9,8 @@
       "sha256": "d790e737453c38959ca181c43431c25924a5340160b90e5884404377ef08dd49"
     },
     {
-      "id": "BAAI/bge-reranker-v2-m3",
-      "sha256": "9282fcd704c5828f19d9d4e1140b114fb2216ddd3ad5713ad4d14293fb280de7"
+      "id": "Qwen/Qwen3-Reranker-4B",
+      "sha256": "REGENERATE-via-make-freeze"
     },
     {
       "id": "Qwen/Qwen3-Reranker-0.6B",
@@ -37,20 +37,12 @@
       "sha256": "48cb053cb70e74d6ebe59eb667b96d832537b33c2131809b64effcdf968c54ef"
     },
     {
-      "id": "knowledgator/gliclass-large-v3.0",
-      "sha256": "33b49dad042c7176467f76e0e21e0f3106a9ca1dde3c8fce520a1f3e19afaa48"
+      "id": "fastino/gliner2-large-v1",
+      "sha256": "REGENERATE-via-make-freeze"
     },
     {
-      "id": "superlinked/pii-redact",
-      "sha256": "1f7874b41e218753f127a2a02d703b6b1bb174821d3c50c04091302ac90a680f"
-    },
-    {
-      "id": "urchade/gliner_multi-v2.1",
-      "sha256": "3038d9120ded850c0287c182ff57af6756733deb1ae40610df5b84dda0d57845"
-    },
-    {
-      "id": "zai-org/GLM-5.3-Flash",
-      "sha256": "bc20d9347385584434d0de8e9136029b1bf5f84e5cb8e57fc3f66b83f7ea481b"
+      "id": "Qwen/Qwen3.8-27B-FP8",
+      "sha256": "REGENERATE-via-make-freeze"
     }
   ],
   "policies_sha256": "9ddf68f66a38ecfbe392e958f1c35f1a65c60f61d4e4aecd8bdb56d2c1f40074",
