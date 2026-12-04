@@ -1,5 +1,6 @@
 """BatonGate API — FastAPI. SIE senses, deterministic Python decides. Fail-closed."""
 from collections import deque
+from collections.abc import Mapping
 from decimal import Decimal, InvalidOperation
 import math
 import time
@@ -9,6 +10,7 @@ from pydantic import BaseModel, Field, model_validator
 from src.guard.policy import deterministic_veto
 from src.gate.metering import (
     is_valid_cost,
+    MAX_METERING_CALLS,
     request_metadata,
     sanitize_metering,
     sanitize_metering_call,
@@ -136,6 +138,11 @@ def cost_exceeds_budget(result: dict | None, budget_cents: int) -> bool:
     costs = _known_costs(result)
     if costs is None:
         return False
+    return _costs_exceed_budget(costs, budget_cents)
+
+
+def _costs_exceed_budget(costs: list[float], budget_cents: int) -> bool:
+    """Compare a complete sequence of validated USD costs with the budget."""
     try:
         budget = Decimal(int(budget_cents)) / Decimal(100)
     except (ArithmeticError, TypeError, ValueError):
@@ -149,6 +156,44 @@ def cost_exceeds_budget(result: dict | None, budget_cents: int) -> bool:
     except (InvalidOperation, ValueError):
         return False
     return False
+
+
+def _raw_request_calls(result: object) -> list[object] | None:
+    """Read provider calls before display-size limits discard their cost evidence."""
+    if not isinstance(result, Mapping):
+        return None
+    request = result.get("request")
+    if not isinstance(request, Mapping):
+        return None
+    calls = request.get("calls")
+    if isinstance(calls, list):
+        return list(calls)
+    if calls is not None:
+        return None
+    return [request]
+
+
+def _complete_call_costs(calls: list[object]) -> list[float] | None:
+    """Return USD costs only when every observed call reports a valid amount."""
+    costs: list[float] = []
+    for call in calls:
+        if not isinstance(call, Mapping):
+            return None
+        cost = call.get("cost_usd")
+        if not is_valid_cost(cost):
+            return None
+        costs.append(float(cost))
+    return costs
+
+
+def _sum_costs(costs: list[float]) -> float | None:
+    """Sum finite provider costs without converting unknown cost into zero."""
+    total = 0.0
+    for cost in costs:
+        total += cost
+        if not math.isfinite(total):
+            return None
+    return total
 
 
 def merge_metering(primary: dict | None, additional_calls: list[dict] | None) -> dict | None:
@@ -249,8 +294,7 @@ def _run_guard(diff: str, guard_fn) -> tuple[dict, dict | None]:
         raw = response.get("raw")
         raw_metering = response.get("metering")
         if isinstance(raw_metering, list):
-            calls = [call for call in raw_metering if isinstance(call, dict)]
-            metering = sanitize_metering({"calls": calls})
+            metering = {"calls": list(raw_metering)}
         elif isinstance(raw_metering, dict):
             metering = sanitize_metering(raw_metering)
         else:
@@ -350,12 +394,25 @@ def build_verdict(diff: str, budget_cents: int = 20, sie_results: dict | None = 
         # or a fresh full-gate result; callback claims cannot upgrade YELLOW.
         why = (why + ["remediation pending: verified candidate and full gate re-check unavailable"])[:8]
 
+    raw_primary_calls = _raw_request_calls(sie_request)
+    complete_calls = [*(raw_primary_calls or []), *rerank_metering]
     combined_metering = merge_metering(request_metering(sie_request), rerank_metering)
     metering_request = {"request": combined_metering} if combined_metering is not None else None
     served_by = served_by_from_request(metering_request)
-    cost_usd = cost_from_request(metering_request)
-    if cost_exceeds_budget(metering_request, budget_cents):
-        color, why = "RED", (why + ["budget veto: cum_cost over budget"])[:8]
+    if len(complete_calls) > MAX_METERING_CALLS:
+        complete_costs = _complete_call_costs(complete_calls)
+        cost_usd = _sum_costs(complete_costs) if complete_costs is not None else None
+        if cost_usd is None:
+            color, why = "RED", (why + [
+                "metering error: complete cost accounting unavailable"
+            ])[:8]
+        elif _costs_exceed_budget(complete_costs, budget_cents):
+            color, why = "RED", (why + ["budget veto: cum_cost over budget"])[:8]
+    else:
+        cost_usd = cost_from_request(metering_request)
+        exceeds_budget = cost_exceeds_budget(metering_request, budget_cents)
+        if exceeds_budget:
+            color, why = "RED", (why + ["budget veto: cum_cost over budget"])[:8]
 
     latency_ms = int((time.monotonic() - t0) * 1000)
     evidence_id = make_evidence_id(diff or "", color)
@@ -441,6 +498,7 @@ def gate(req: GateRequest, response: Response):
         _append_ledger({**result, "diff": req.diff or ""})
     except Exception:
         result["verdict"] = "RED"
+        result["evidence_id"] = make_evidence_id(req.diff or "", "RED")
         result["why"] = (result["why"] + ["evidence write failed"])[:8]
         response.status_code = 503
     record_recent({

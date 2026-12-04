@@ -47,15 +47,47 @@ def test_ledger_failure_returns_red_503_before_gate_response(monkeypatch) -> Non
     monkeypatch.setattr(api, "_append_ledger", fail_append)
     monkeypatch.setattr(api, "_METRICS", False)
     monkeypatch.setattr(api, "_maybe_remediate", lambda *_args: None)
+    api.clear_recent()
+
+    diff = "def add(a, b): return a + b"
+    permissive_evidence_id = api.make_evidence_id(diff, "GREEN")
 
     response = TestClient(api.app, raise_server_exceptions=False).post(
-        "/gate", json={"diff": "def add(a, b): return a + b"}
+        "/gate", json={"diff": diff}
     )
 
     assert response.status_code == 503
     assert response.json()["verdict"] == "RED"
+    assert response.json()["evidence_id"] == api.make_evidence_id(diff, "RED")
+    assert response.json()["evidence_id"] != permissive_evidence_id
     assert any("evidence" in reason.lower() and "write" in reason.lower()
                for reason in response.json()["why"])
+    assert all(row["id"] != permissive_evidence_id for row in api.get_recent())
+
+
+def test_oversized_metering_still_applies_complete_budget_veto(monkeypatch) -> None:
+    from src.gate.metering import MAX_METERING_CALLS
+
+    monkeypatch.setattr(api, "sie_guard", lambda _text: {
+        "label": "safe",
+        "metering": [
+            {"served_by": "dedicated", "cost_usd": 0.01}
+            for _ in range(MAX_METERING_CALLS + 1)
+        ],
+    })
+    monkeypatch.setattr(api, "_append_ledger", lambda _entry: None)
+    monkeypatch.setattr(api, "_METRICS", False)
+    monkeypatch.setattr(api, "_maybe_remediate", lambda *_args: None)
+
+    response = TestClient(api.app).post(
+        "/gate", json={"diff": "def add(a, b): return a + b", "budget_cents": 20}
+    )
+
+    assert response.status_code == 200
+    assert response.json()["verdict"] == "RED"
+    assert response.json()["cost_usd"] == pytest.approx(0.21)
+    assert "budget veto: cum_cost over budget" in response.json()["why"]
+    assert response.json()["metering"] is None
 
 
 def test_secret_veto_skips_router_rerank_call(monkeypatch) -> None:
