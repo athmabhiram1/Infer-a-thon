@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 
 from src.freezer import freeze
 
@@ -105,3 +106,44 @@ def test_verify_manifest_rejects_a_source_change_after_the_frozen_source(
     write_manifest(path, freeze.build_manifest())
 
     assert not freeze.verify_manifest(str(path))
+
+
+def test_source_revision_allows_only_the_manifest_commit(tmp_path, monkeypatch) -> None:
+    """Exercise the Git ancestry check against a real temporary repository."""
+    repository = tmp_path / "repository"
+    repository.mkdir()
+    _git(repository, "init")
+    _git(repository, "config", "user.email", "test@example.invalid")
+    _git(repository, "config", "user.name", "BatonGate test")
+
+    source_file = repository / "src" / "gate.py"
+    source_file.parent.mkdir()
+    source_file.write_text("SOURCE_REVISION = 1\n", encoding="utf-8")
+    _git(repository, "add", "src/gate.py")
+    _git(repository, "commit", "-m", "freeze source")
+    source_revision = _git(repository, "rev-parse", "HEAD").stdout.strip()
+
+    manifest_file = repository / "freezer" / "manifest.json"
+    manifest_file.parent.mkdir()
+    manifest_file.write_text("{}\n", encoding="utf-8")
+    _git(repository, "add", "freezer/manifest.json")
+    _git(repository, "commit", "-m", "add frozen manifest")
+
+    monkeypatch.chdir(repository)
+    assert freeze._source_revision_matches(source_revision)
+
+    source_file.write_text("SOURCE_REVISION = 2\n", encoding="utf-8")
+    _git(repository, "add", "src/gate.py")
+    _git(repository, "commit", "-m", "change source")
+
+    assert not freeze._source_revision_matches(source_revision)
+
+
+def _git(repository, *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["git", *args],
+        cwd=repository,
+        capture_output=True,
+        check=True,
+        text=True,
+    )
