@@ -2,7 +2,7 @@
 
 Status: complete
 
-Commit: `3625e41` — `Harden SRE approval tokens`
+Initial implementation commit: `eb97da9` — `Harden SRE approval tokens`
 
 ## Changes
 
@@ -23,3 +23,15 @@ Commit: `3625e41` — `Harden SRE approval tokens`
 ## Concern
 
 Re-gating requires the same input content that was approved, since the approval is bound to that exact input digest. A changed payload is denied and needs a new verified SRE check and approval.
+
+
+## Fix Round 1
+
+Fix commit: `0844755` ? `Require canonical approval input digests`.
+
+- Corrected the initial implementation commit reference to `eb97da9`.
+- Added a regression test for a 64-character digest containing embedded whitespace. RED was confirmed: issuance did not raise `ApprovalError`.
+- Enforced exactly 64 lowercase hexadecimal characters for both issuance and consumption.
+- Confirmed the expiry rule is `[issued_at, expires_at)` with `expires_at = issued_at + 120 seconds`; the existing `now >= expires_at` rejection already implements it, so no expiry code change was needed.
+- `py -3.11 -m pytest tests/test_approval.py tests/test_sre_api.py -q` ? 11 passed.
+- `git diff --check` ? passed.

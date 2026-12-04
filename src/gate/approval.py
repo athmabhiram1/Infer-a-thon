@@ -103,8 +103,8 @@ def _consume_once(
         return "approval token is missing"
     if not isinstance(evidence_id, str) or not evidence_id.strip():
         return "evidence id is missing"
-    if not isinstance(input_sha256, str) or not input_sha256.strip():
-        return "input digest is missing"
+    if not _is_sha256_digest(input_sha256):
+        return "input digest must be a lowercase SHA-256 hex digest"
     if not isinstance(approver_id, str) or not approver_id.strip():
         return "approver identity is missing"
     if not database.exists():
@@ -164,14 +164,16 @@ def _migrate_columns(connection: sqlite3.Connection) -> None:
 def _validate_binding(evidence_id: str, input_sha256: str, approver_id: str) -> None:
     if not isinstance(evidence_id, str) or not evidence_id.strip():
         raise ApprovalError("evidence id must be a non-empty string")
-    if not isinstance(input_sha256, str) or len(input_sha256) != 64:
-        raise ApprovalError("input digest must be a SHA-256 hex digest")
-    try:
-        bytes.fromhex(input_sha256)
-    except ValueError as exc:
-        raise ApprovalError("input digest must be a SHA-256 hex digest") from exc
+    if not _is_sha256_digest(input_sha256):
+        raise ApprovalError("input digest must be a lowercase SHA-256 hex digest")
     if not isinstance(approver_id, str) or not approver_id.strip():
         raise ApprovalError("approver identity must be a non-empty string")
+
+
+def _is_sha256_digest(value: object) -> bool:
+    return isinstance(value, str) and len(value) == 64 and all(
+        character in "0123456789abcdef" for character in value
+    )
 
 
 def _token_digest(token: str) -> str:

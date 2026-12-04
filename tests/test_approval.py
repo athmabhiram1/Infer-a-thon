@@ -6,7 +6,9 @@ import re
 import sqlite3
 from datetime import datetime, timedelta, timezone
 
-from src.gate.approval import consume_approval, issue_approval
+import pytest
+
+from src.gate.approval import ApprovalError, consume_approval, issue_approval
 from src.ledger.worm import verify
 
 
@@ -14,6 +16,13 @@ NOW = datetime(2026, 12, 4, 12, 0, tzinfo=timezone.utc)
 EVIDENCE_ID = "ev_abc123"
 INPUT_SHA256 = "a" * 64
 APPROVER_ID = "human-reviewer"
+
+
+def test_issue_rejects_sha256_digest_with_embedded_whitespace(tmp_path) -> None:
+    malformed_digest = "a" * 30 + "  " + "a" * 32
+
+    with pytest.raises(ApprovalError, match="SHA-256 hex digest"):
+        issue_approval(EVIDENCE_ID, malformed_digest, APPROVER_ID, tmp_path / "approvals.sqlite3", now=NOW)
 
 
 def test_issued_token_is_random_url_safe_and_only_digest_is_stored(tmp_path) -> None:
