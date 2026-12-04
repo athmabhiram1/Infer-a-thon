@@ -1,8 +1,8 @@
 {
-  "code_git_sha": "677edf96a94b2cb85a2bd39bc13979b4350bdb8c",
-  "created_at": "2026-12-04T20:49:01.098503+00:00",
+  "code_git_sha": "3e0587e5f7ab645f9ad321a0fdd8af57613bd420",
+  "created_at": "2026-12-04T20:58:31.253081+00:00",
   "image_digest": "pending-prewarm",
-  "manifest_digest": "b980623df9e0f69cb9a2ab46bef196bd2614d5ac35ac136f677fe54b9b15343a",
+  "manifest_digest": "7ac393de67008ddb75b37d1d2c6ec983375414214c1b947da4f980c2d431a668",
   "models": [
     {
       "id": "BAAI/bge-m3",
