@@ -28,13 +28,13 @@ remote service nor successful guard completion.
 
 | Check | Result |
 |---|---|
-| Freezer integrity / strict completeness | Integrity PASS; strict FAIL because the SIE image digest and model revision SHAs are still pending (SDK `0.11.5` is present) |
+| Freezer integrity / strict completeness | Strict completeness remains pending: image/model pins are `pending-prewarm`; manifest records SDK `0.11.5` |
 | `docker compose config -q` | PASS |
 | `scripts/verify_chain.py ledger/audit.jsonl` | PASS: `CHAIN VALID` |
 | Run evidence / evidence directory | FAIL: `evidence/evidence.json` absent; no bundles found |
 | `scripts/verify_metering.py ledger/audit.jsonl` | FAIL: 14/14 rows structurally valid, 20 required |
 | `eval/eval_lane1.py --no-write` | PASS: 35 synthetic cases; precision 0.600, recall 1.000 |
-| Offline pytest suite | PASS: 246 passed, 1 skipped on the integrated feature branch (2026-12-05) |
+| Offline pytest suite | PASS: 246 passed, 1 skipped under Python 3.11 (2026-12-05); Python 3.12 compileall passes, but pytest/FastAPI are absent there |
 | Compliance assets and source scan | PASS: MIT license, notices, AI-use section present; no AGPL/trufflehog source in `src/` |
 | `make verify` | Not runnable: GNU Make is not installed; recipe commands were run individually |
 | Docker startup | Not run: Docker Desktop engine is unavailable |
@@ -52,7 +52,7 @@ receipt is fail-closed and must not be presented as a successful remote guard.
 | Missing SIE guard input fails closed. | `src/api/main.py::build_verdict`; `tests/test_api.py` | A live demo must show the returned verdict, not pre-script GREEN. |
 | The #11560 offline excerpt is synthetic. The fetched upstream PR diff statically shows the new helper returns the parsed bearer parameter without an empty-token check. | `fixtures/fastapi-11560/oauth2_head_excerpt.py`; [PR #11560 diff](https://github.com/fastapi/fastapi/pull/11560/files) | Say “guard missing from fetched code”; never claim a live 200 or use the synthetic excerpt as upstream code. |
 | #15192/#15220 establish sibling-helper history. | `fixtures/fastapi-11560/README.md` | Keep sibling history distinct from the static #11560 diff finding. |
-| Local SIE image ID and model weight digests remain pending prewarm. | `freezer/manifest.json`; `src/freezer/freeze.py` | Do not present the manifest as a completed live model freeze. |
+| Local SIE image ID and model weight digests remain pending prewarm; manifest records SDK `0.11.5`. | `freezer/manifest.json`; `src/freezer/freeze.py` | Do not present the manifest as a completed live model freeze. |
 | The golden corpus is synthetic test data. | `evals/golden/README.md` | It measures replay behavior only, not an upstream PR benchmark. |
 
 ## Measured values policy

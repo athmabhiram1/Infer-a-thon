@@ -127,7 +127,7 @@ Shared engine both lanes use: `policy.evaluate` (fail-closed) → `worm.append` 
 | `src/api/main.py` | `/gate`, `/healthz`, model status, recent-request ring, metrics, route header; WORM append completes before response and write failure returns RED/503 | BUILT and tested offline; source combines rerank and guard metering; latest live `/gate` failed closed at the guard |
 | `ui/cockpit.html` | 5 proof zones (readiness strip, rerank OFF/ON flip, calibration PNG, WORM ticker, evidence card) | BUILT (static) |
 | `scripts/prewarm.py`, `verify_chain.py`, `build_evidence.py`, `check_evidence.py`, `verify_metering.py`, `calibrate.py`, `gate_ci.py` | Prewarm / chain verify / evidence pack / exact metering check / calibration / CI exit code | BUILT; required live receipt and 20/20 metering sample are not recorded |
-| `policies/guard.yaml`, `policies/thresholds.lock.json`, `rules.yaml`, `freezer/manifest.json` | Policy-as-config, calibrated thresholds, model and image pins | Checked in; complete live digests and prewarm receipt pending strict verification |
+| `policies/guard.yaml`, `policies/thresholds.lock.json`, `rules.yaml`, `freezer/manifest.json` | Policy-as-config, calibrated thresholds, model and image pins | Checked in; SDK `0.11.5` is recorded; image/model digests and prewarm receipt remain pending strict verification |
 | `evals/golden/` (32 curated cases) + `evals/sre/webhook_deleted.json` + fixture YAMLs | Synthetic replay corpus and SRE fixtures | BUILT; replay metrics do not establish upstream PR or production performance |
 | `tests/` | Offline regression suite across routing, safety, approvals, WORM, evidence, freezer, and CI CLI | Post-fix integrated run: 246 passed, 1 skipped |
 

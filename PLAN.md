@@ -39,11 +39,11 @@ candidate scored `0.9994370937347412`; no USD cost was returned. This isolated
 score call does not establish a successful full `/gate` run or a recorded demo
 video.
 
-Still pending: complete image/model digests and prewarm evidence; a successful
-live guard receipt; a run bundle with measured
-warm-up and metering; a 20/20 exact metering sample; fresh-clone
-startup timing; distinct reviewer credentials for the live SRE path; demo video
-and submission/admin confirmation. The local remediation path intentionally
+Still pending: complete image/model revision pins and prewarm evidence. The
+manifest records SDK `0.11.5`. Also pending are a successful live guard receipt,
+a run bundle with measured warm-up and metering, a 20/20 exact metering sample,
+fresh-clone startup timing, distinct reviewer credentials for the live SRE path,
+demo video, and submission/admin confirmation. The local remediation path intentionally
 remains YELLOW for safe requests: no target-tree
 patch contract or independent candidate test/re-gate verifier exists, so the
 planned YELLOW-to-GREEN beat is not available. Optional §6 features remain
