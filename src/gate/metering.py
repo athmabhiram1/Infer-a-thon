@@ -155,7 +155,9 @@ def _copy_json_value(
             return None
         copied_mapping: dict[str, object] = {}
         for key, item in value.items():
-            if not isinstance(key, str) or not _add_bytes(byte_count, len(key.encode("utf-8"))):
+            if not isinstance(key, str) or len(key) > MAX_METADATA_VALUE_BYTES:
+                return None
+            if not _add_bytes(byte_count, len(key.encode("utf-8"))):
                 return None
             copied = _copy_json_value(
                 item,

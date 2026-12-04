@@ -5,6 +5,7 @@ sys.path.insert(0, "src")
 
 from gate.metering import (  # noqa: E402
     MAX_METADATA_DEPTH,
+    MAX_METADATA_ITEMS,
     MAX_METADATA_VALUE_BYTES,
     MAX_METERING_CALLS,
     MAX_METERING_RECEIPT_BYTES,
@@ -61,4 +62,20 @@ def test_sanitize_metering_drops_json_safe_but_semantically_invalid_fields():
         "usage": ["not-a-map"],
     }
 
+    assert sanitize_metering(receipt) == {"served_by": "local"}
+
+
+def test_json_safe_copy_rejects_oversized_mapping_key_before_encoding():
+    oversized_key = "x" * MAX_METADATA_VALUE_BYTES
+    assert json_safe_copy({oversized_key: "value"}) is None
+
+
+def test_json_safe_copy_rejects_nested_item_count_over_limit():
+    usage = {f"field_{index}": index for index in range(MAX_METADATA_ITEMS + 1)}
+    assert json_safe_copy({"usage": usage}) is None
+
+
+def test_sanitize_metering_drops_huge_credits_without_dropping_valid_fields():
+    huge_credits = 10 ** 10000
+    receipt = {"served_by": "local", "credits_debited": huge_credits}
     assert sanitize_metering(receipt) == {"served_by": "local"}

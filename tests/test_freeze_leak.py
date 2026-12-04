@@ -62,6 +62,30 @@ def test_safe_input_passes_after_valid_pii_and_guard_votes():
     assert 'diff_json="Refactor the parser to return typed errors."' in client.guard_text
 
 
+def test_typed_guard_request_metadata_reaches_freeze_metering():
+    class TypedRequest:
+        served_by = "local"
+        credits_debited = 3
+        usage = {"input_tokens": 8}
+
+    class TypedGuardResponse:
+        content = "safe"
+        request = TypedRequest()
+
+    class TypedGuardClient(SafeClient):
+        def chat_completions(self, model, messages, **kwargs):
+            return TypedGuardResponse()
+
+    decision = freeze_or_pass("Refactor the parser.", client=TypedGuardClient(), rules=RULES)
+
+    assert decision.action == "pass"
+    assert decision.metering == [{
+        "served_by": "local",
+        "credits_debited": 3,
+        "usage": {"input_tokens": 8},
+    }]
+
+
 def test_malformed_sie_result_freezes_closed():
     class MalformedClient(SafeClient):
         def extract(self, model, item, *, labels):

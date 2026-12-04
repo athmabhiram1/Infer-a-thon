@@ -7,6 +7,7 @@ from typing import Any
 
 from src.guard.policy import SECRET_RES, variants
 
+from .metering import request_metadata
 from .model_registry import resolve_model
 from .schemas import FreezeDecision
 from .sie_client import Item, guard_check, load_thresholds, make_client
@@ -113,16 +114,7 @@ def _mask_model_pii(
 
 
 def _request_metadata(result: Any) -> dict[str, Any] | None:
-    if not isinstance(result, dict):
-        return None
-    request = result.get("request")
-    if not isinstance(request, dict):
-        return None
-    allowed = (
-        "served_by", "upstream", "fallback_reason", "usage", "credits_debited", "cost_usd"
-    )
-    metadata = {key: request[key] for key in allowed if key in request}
-    return metadata or None
+    return request_metadata(result)
 
 
 def _safe_guard_vote(
