@@ -10,6 +10,11 @@ def write_manifest(path, manifest: dict) -> None:
     path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
+def simulate_clean_worktree(monkeypatch) -> None:
+    """Keep manifest unit tests independent from this checkout's pending edits."""
+    monkeypatch.setattr(freeze, "_git_worktree_paths", lambda: set())
+
+
 def test_manifest_uses_real_image_id_or_explicit_pending_marker(monkeypatch) -> None:
     monkeypatch.setattr(freeze, "_docker_image_digest", lambda: None, raising=False)
 
@@ -19,6 +24,7 @@ def test_manifest_uses_real_image_id_or_explicit_pending_marker(monkeypatch) -> 
 
 
 def test_verify_manifest_checks_current_image_sdk_and_source_inputs(tmp_path, monkeypatch) -> None:
+    simulate_clean_worktree(monkeypatch)
     image_digest = "sha256:" + "a" * 64
     monkeypatch.setattr(freeze, "_docker_image_digest", lambda: image_digest, raising=False)
     monkeypatch.setattr(freeze, "_sdk_version", lambda: "0.10.1")
@@ -46,6 +52,7 @@ def test_verify_manifest_checks_current_image_sdk_and_source_inputs(tmp_path, mo
 def test_verify_manifest_rejects_image_drift_even_with_recomputed_manifest_hash(
     tmp_path, monkeypatch
 ) -> None:
+    simulate_clean_worktree(monkeypatch)
     image_digest = "sha256:" + "a" * 64
     monkeypatch.setattr(freeze, "_docker_image_digest", lambda: image_digest, raising=False)
     path = tmp_path / "manifest.json"
@@ -60,6 +67,7 @@ def test_verify_manifest_rejects_image_drift_even_with_recomputed_manifest_hash(
 
 
 def test_complete_verification_rejects_explicit_pending_pins(tmp_path, monkeypatch) -> None:
+    simulate_clean_worktree(monkeypatch)
     monkeypatch.setattr(freeze, "_docker_image_digest", lambda: None, raising=False)
     path = tmp_path / "manifest.json"
     write_manifest(path, freeze.build_manifest())
@@ -76,6 +84,7 @@ def test_verify_manifest_accepts_a_manifest_only_commit_after_the_frozen_source(
     manifest_revision = "b" * 40
     revisions = iter((source_revision, manifest_revision))
     monkeypatch.setattr(freeze, "_git_sha", lambda: next(revisions))
+    simulate_clean_worktree(monkeypatch)
     monkeypatch.setattr(freeze, "_git_is_ancestor", lambda older, newer: True)
     monkeypatch.setattr(
         freeze,
@@ -96,6 +105,7 @@ def test_verify_manifest_rejects_a_source_change_after_the_frozen_source(
     changed_revision = "c" * 40
     revisions = iter((source_revision, changed_revision))
     monkeypatch.setattr(freeze, "_git_sha", lambda: next(revisions))
+    simulate_clean_worktree(monkeypatch)
     monkeypatch.setattr(freeze, "_git_is_ancestor", lambda older, newer: True)
     monkeypatch.setattr(
         freeze,

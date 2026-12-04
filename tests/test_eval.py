@@ -7,6 +7,7 @@ import sys
 sys.path.insert(0, "src")
 sys.path.insert(0, ".")
 
+from freezer import freeze  # noqa: E402
 from freezer.freeze import build_manifest, digest_manifest, verify_manifest  # noqa: E402
 from scripts.verify_metering import verify as verify_ledger  # noqa: E402
 
@@ -32,12 +33,14 @@ def test_digest_stable_across_identical_inputs():
     assert digest_manifest(m) != digest_manifest({**m, "policies_sha256": "tampered"})
 
 
-def test_manifest_roundtrip_verifies(tmp_path):
+def test_manifest_roundtrip_verifies(tmp_path, monkeypatch):
+    monkeypatch.setattr(freeze, "_git_worktree_paths", lambda: set())
     path = _write_manifest(tmp_path, build_manifest())
     assert verify_manifest(path) is True
 
 
-def test_manifest_drift_detected_on_tamper(tmp_path):
+def test_manifest_drift_detected_on_tamper(tmp_path, monkeypatch):
+    monkeypatch.setattr(freeze, "_git_worktree_paths", lambda: set())
     manifest = build_manifest()
     path = _write_manifest(tmp_path, manifest)
     assert verify_manifest(path) is True
