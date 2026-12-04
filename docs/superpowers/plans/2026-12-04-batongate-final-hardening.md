@@ -37,7 +37,7 @@
 - Modify: `src/api/main.py`
 - Test: `tests/test_remediate.py`
 - Test: `tests/test_api.py`
-- Modify: `docs/DEMO-SCRIPT.md`, `demo/90sec.sh`, and the remediation status row in `ARCHITECTURE.md`
+- Modify: `docs/DEMO-SCRIPT.md` and `demo/90sec.sh`
 
 **Interfaces:**
 - Consumes: `_maybe_remediate(diff, tests_needed, remediate_fn) -> dict | None`.
@@ -57,7 +57,6 @@
 - Modify: `src/sre/api.py`
 - Test: `tests/test_approval.py`
 - Test: `tests/test_sre_api.py`
-- Modify: `ARCHITECTURE.md` approval row
 
 **Interfaces:**
 - Produces: `issue_approval(evidence_id, input_sha256, approver_id, ...) -> str` and matching consume arguments. Generate a random 256-bit URL-safe bearer token, store only its SHA-256 digest, bind it to the evidence/input/reviewer, permit a fresh issuance after an earlier token expires, and preserve atomic single-use consumption and RED denial logging.
@@ -92,7 +91,7 @@
 - Modify: `EVIDENCE.md` and `docs/DEMO-SCRIPT.md` if their current claims no longer match verified behavior
 
 - [ ] Change `make up` to probe the FastAPI service at `http://localhost:8000/healthz`, matching `docker-compose.yml` and `src/api/main.py`.
-- [ ] Update stale architecture status rows to describe what exists and what still blocks the plan.
+- [ ] Update stale architecture status rows for remediation and approvals to describe what exists and what still blocks the plan.
 - [ ] Record unverified live requirements as pending: SIE credentials/model trace, complete freezer digests, actual run receipt/metering, fresh-clone timing, and submission video/admin steps.
 - [ ] Keep optional PLAN §6 work deferred while the main live gate’s triggers are not satisfied.
 - [ ] Run `docker compose config -q` and the repository test suite.
