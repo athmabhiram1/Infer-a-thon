@@ -4,6 +4,9 @@ Keep the URL bar visible. The only claim about a live verdict is the JSON that
 the running API returns. The runner prints that JSON as `API returned (not
 scripted)` and fails instead of inventing a result.
 
+`make demo` is separate: it is an offline local-policy simulation over three
+deterministic fixtures, not a live SIE or `/gate` demonstration.
+
 ## Source legend
 
 - **Verified repository fact:** a statement backed by a checked-in source named
@@ -38,12 +41,14 @@ recorded and preserved in `EVIDENCE.md`.
 
 ## Verified FastAPI fact boundary
 
-The local #11560 attribution file records a captured claim that the PR was open
-and added an OAuth2 client-credentials helper. It also records that whether the
-new helper has an empty-token guard is **unverified**. The offline fixture is
-synthetic and tests only the harness path. `scripts/repro_empty_bearer.py`
-may check a current upstream file when network access is available; use its
-actual output rather than this document for any current-PR claim.
+The current GitHub record lists #11560 as open, and its fetched diff adds an
+`OAuth2ClientCredentials` helper whose `__call__` returns the parsed bearer
+parameter without checking that it is non-empty. The supported wording is
+exactly **“guard missing from fetched code.”** This is a static source finding;
+it does not establish a live HTTP response or status. The checked-in offline
+fixture is synthetic and tests only the harness path. `scripts/repro_empty_bearer.py`
+may check current upstream behavior when network access is available; report its
+actual output separately from the static diff finding.
 
 ## Cost, readiness, and redaction
 
@@ -68,8 +73,8 @@ verdicts unless its evidence bundle proves that statement.
 only an evidence record can substantiate a particular run.
 
 **Did FastAPI return 200 for an empty Bearer token?** We do not claim that.
-The checked-in source limits the verified history to sibling helpers and labels
-the #11560 question unverified.
+The fetched #11560 code has no empty-token check; say “guard missing from fetched
+code.” The offline fixture is synthetic and is not a live response.
 
 **Where did that number come from?** If it is not on the displayed ledger or
 evidence record, it is illustrative and should not be used as a measurement.

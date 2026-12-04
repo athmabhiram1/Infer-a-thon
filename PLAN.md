@@ -4,11 +4,14 @@ Final project: SIE-native deterministic PR policy gate + explainer.
 Scope: ONE slice — `diff-in → GREEN/YELLOW/RED + why + tests-to-run + who-to-tag`, exit-code CI hook.
 Stack: Python + FastAPI + Docker + SQLite + `sie-sdk`. No k8s. No web UI beyond 1 static HUD.
 
-## Delivery status (2026-12-04)
+## Delivery status (2026-12-05)
 
-The integrated offline test suite passes (`188 passed, 1 skipped`). The approval
-token path, synchronous WORM append, evidence verification, and CI verdict hook
-are implemented and covered by offline tests. The `make up` health probe now
+The fresh integrated offline test suite passed (`239 passed, 1 skipped`) on the
+current feature-branch source after the metering privacy, evidence-write, and
+budget-overflow fixes. The approval token path, synchronous WORM append,
+evidence verification, and CI verdict hook are implemented and covered by
+offline tests. Metering receipts keep only approved numeric counters across
+`/gate`, debug/WORM, and the standalone score demo. The `make up` health probe
 targets the API on port 8000. These code checks do not complete the live gate.
 
 The offline labeled replay reports `n=35`, precision `0.600`, recall `1.000`,
@@ -18,17 +21,28 @@ replay metrics; flagship win rate, cost-matched-random savings, production p95,
 and cost/rework comparisons have not been measured.
 
 One real SIE Serverless encode smoke succeeded on 2026-12-04 (`BAAI/bge-m3`,
-1024 dimensions). That smoke reports no request trace, `served_by`, or cost; a
-full `/gate` diff round-trip with observed provider metering remains pending.
+1024 dimensions). That smoke reports no request trace, `served_by`, or cost.
+One repeated live `/gate` request on 2026-12-05 returned `RED` with
+`guard:error` / `guard_error` after 5545 ms (`evidence_id`
+`ev_91c2c72ac3e6`). It is not a successful remote guard. Its three sanitized
+call receipts report credits `1 + 2 + 1 = 4`, `served_by=local` for each,
+no `upstream`, and `cost_usd=null`. Current source propagates rerank metering,
+but this full gate still failed closed at the guard.
 One live reranker `score()` request initially reached SIE but the old adapter
 raised `TypeError` on `ScoreEntry` dictionaries. After the test-first adapter
 fix, a corrected call succeeded with `served_by=local`, request ID
 `01a24211-9cdd-7b42-b212-70698ce5d178`, and `credits_debited=1`. The response
-had no `cost_usd` field; no dollar cost is inferred. A full `/gate` diff
-round-trip with observed provider metering remains pending.
+had no `cost_usd` field; no dollar cost is inferred. The new
+`scripts/sie_live_demo.py` proof also completed one live `score()` request with
+`Qwen/Qwen3-Reranker-0.6B`: request ID
+`01a24241-683a-7aa1-912f-8cf21abc8695`, `served_by=local`, and 1 credit. Its top
+candidate scored `0.9994370937347412`; no USD cost was returned. This isolated
+score call does not establish a successful full `/gate` run or a recorded demo
+video.
 
-Still pending: complete image/model digests and prewarm evidence; a run bundle
-with measured warm-up and metering; a 20/20 exact metering sample; fresh-clone
+Still pending: complete image/model digests and prewarm evidence; a successful
+live guard receipt; a run bundle with measured
+warm-up and metering; a 20/20 exact metering sample; fresh-clone
 startup timing; distinct reviewer credentials for the live SRE path; demo video
 and submission/admin confirmation. The local remediation path intentionally
 remains YELLOW for safe requests: no target-tree
@@ -54,7 +68,7 @@ non-empty. The local exercise remains synthetic, and no live 200 is claimed.
    - Methods: `client.encode(model, Item(text=...))`, `client.score(model, query, items)`, `client.extract(model, Item(...))`, `client.generate(...)`, `client.chat_completions(...)`
    - `remote="forbid"` sends `X-SIE-Remote: forbid` (never served remotely). No per-call remote option — client-level only.
    - Server: `docker run -p 8080:8080 -v sie-hf-cache:/app/.cache/huggingface ghcr.io/superlinked/sie-server:latest-cpu-default` (CPU) or `:latest-cuda12-default` with `--gpus all` (GPU). Models load on FIRST request. Cold 503 `PROVISIONING` + `Retry-After` is normal — pre-warm, never cold-call on demo.
-3. **Pinned SIE model IDs — VERIFIED LIVE 2026-12-04 via GET /v1/models (42 models, `evals/sie_models_live.json`). `rules.yaml` is truth; this list mirrors it:**
+3. **Pinned SIE model IDs — catalog snapshots: 42 models on 2026-12-04 and 55 on 2026-12-05 via GET /v1/models. The latter validates `evals/sie_models_live.json`; all 11 configured IDs resolve. `rules.yaml` is truth; this list mirrors it:**
    - `BAAI/bge-m3` (embed; `:multivector`/`:sparse` variants available for hybrid retrieval), rerank default `Qwen/Qwen3-Reranker-4B` (Serverless-verified), cheap alt `Qwen/Qwen3-Reranker-0.6B`
    - `fastino/gliner2-large-v1` (extract NER + PII labels; replaces absent urchade/gliner_multi-v2.1), `knowledgator/gliclass-instruct-large-v1.0` (classify; chunk client-side)
    - `fastino/GLiNER2.5-Decide` (typed decisions via `/v1/decisions`, never `extract`); NO `superlinked/pii-redact` on Serverless (PII via gliner2 labels)
@@ -70,7 +84,7 @@ non-empty. The local exercise remains synthetic, and no live 200 is claimed.
 
 ```
 make up       # docker compose up (SIE + API + HUD), healthcheck-gated, sie-hf-cache volume
-make demo     # seeds 3-PR fixture + opens HUD + prints curl ready line
+make demo     # offline local-policy simulation over 3 deterministic fixtures; not a live SIE gate
 make verify   # freezer manifest check + 20-trap replay + metering 20/20 assert
 make evidence # builds evidence/ bundle (evidence.md + timeline.png + manifest.json + ledger.jsonl)
 make down     # compose down, keeps sie-hf-cache volume
@@ -89,7 +103,7 @@ filter for exact model IDs; push a working repo before Dec 5 (Kiro $20 RSVP form
 
 CUT from v1 plan: starvation scheduler (`gateway/scheduler/fair.py`, `demo/starvation.py` —
 gateway-infra demo, not a PR workflow); trufflehog (detect-secrets + bandit + gliner2 PII labels
-cover it, no AGPL risk); LanceDB → NumPy/SQLite cosine for exemplars; Ed25519 signing
+cover it, no AGPL risk); NumPy/SQLite cosine storage for exemplars (no LanceDB); Ed25519 signing
 unless spare time D4; eval 300+ diffs → **30–50 curated** (clean/secret-leak/broken-contract/
 prompt-injection/low-history). Queue work replaced by `queue_wait p50/p95` metric + `Retry-After`.
 
@@ -123,10 +137,10 @@ ALWAYS label the payload as injected — claiming the upstream PR contains it is
   + inventory YAMLs + ≥20 trap tests; `src/gate/approval.py` single-use tokens (120s expiry);
   HUD SRE row + `X-BatonGate-Route`/`X-Approval-Token` headers; `EVIDENCE.md` evidence row.
   CUT if slipping: calibration PNG (keep CSV+lockfile), rerank corpus (stays advisory).
-- **Day 3 (Dec 5–6) — Bounded agent loop & HUD.** YELLOW remediation agent
-  (`src/agent/remediate.py`: plans missing test/fix via Qwen/Qwen3.8-27B-FP8 or frontier LLM,
-  sandbox pytest, re-gates M1–M4); static `ui/cockpit.html`; 30–50-case eval
-  (frontier-only vs SIE-gated agent).
+- **Day 3 (Dec 5–6) — Bounded remediation boundary & HUD.** A YELLOW result
+  parks for human review. No remediation patch is applied, tested, or re-gated
+  until a real target tree and independently verifiable candidate contract exist;
+  static `ui/cockpit.html`; 30–50-case eval (frontier-only vs SIE-gated agent).
 - **Day 4 (Dec 7) — Dry run, compliance, submit.** Fresh `git clone` <5min to 200 OK;
   LICENSE + THIRD-PARTY-NOTICES + "How AI was used"; 90-sec demo
   (GREEN → RED block → YELLOW held for human review; include YELLOW-to-GREEN only
@@ -135,13 +149,13 @@ ALWAYS label the payload as injected — claiming the upstream PR contains it is
 
 ## 3. Done criteria per day (verifier, not vibes)
 
-- D1: `curl /api/healthz` 200 OK + own `/v1/models/{id}/status` answers + 1 real diff
+- D1: `curl /healthz` 200 OK + own `/v1/models/{id}/status` answers + 1 real diff
   end-to-end vs SIE Serverless with logged cost + served_by.
 - D2: `make verify` catches tampered manifest/leak trap + replays the synthetic
   empty-Bearer guard exercise with `[REDACTED]` masking. Describe #11560 only as
   a static diff finding; never claim a live empty-Bearer response.
-- D3: cart_total() YELLOW PR autonomously gains a passing test and clears GREEN on re-gate;
-  eval metrics table generated.
+- D3: cart_total() YELLOW PR is parked for human review; no patch is applied and no
+  YELLOW-to-GREEN re-gate is claimed without an independently verified candidate.
 - D4: clean-clone smoke test passes; compliance checks green; demo video + repo submitted.
 
 ## 4. Eval (show, don't claim)
@@ -182,7 +196,7 @@ must be green first. If Day 3 ends and the core isn't green, ALL of §6 drops si
 
 ### M1. Cost-vs-random ledger + sampling proof (2–3h, only after eval exists)
 
-- **What:** every decision already logs `cost_usd + served_by + model` (M3). Extend: tag each
+- **What:** each decision logs observed `cost_usd` and `served_by` when present; model identity is not in the current receipt. Extend: tag each
   logged decision with `sample_cohort` (10% of GREEN auto-approvals get human re-review),
   then a nightly `scripts/replay_vs_random.py` reprints: `capture@10% vs random@10% vs
   human-only $`, AUC, `$/caught-bug`. Report realized cost, never headline percentages.
@@ -239,7 +253,6 @@ Judges require "how AI is used"; licenses require attribution. Both are points, 
 |---|---|---|---|
 | Own code (`src/`, `scripts/`, `ui/`) | MIT (our choice, see `LICENSE`) | — | Keep copyright header |
 | `sie-sdk`, SIE server | Apache-2.0 | PyPI `sie-sdk v0.10.1` License field; `superlinked/sie` repo license; `docs/reference/contributing` | Apache-2.0 text + attribution in `THIRD-PARTY-NOTICES.md` |
-| `lancedb` | Apache-2.0 | `github.com/lancedb/lancedb/blob/main/LICENSE` | Same as above |
 | `detect-secrets`, `bandit`, `prometheus-client`, `cosign` | Apache-2.0 | PyPI + repo licenses (re-verify at build: `pip show <pkg>`) | Same as above |
 | `GitPython` | BSD-3-Clause | `gitpython-developers/GitPython` setup.py classifiers (re-verify at build) | Keep copyright notice |
 | `networkx`, `scikit-learn` | BSD-3-Clause | Upstream (re-verify at build) | Keep copyright notice |

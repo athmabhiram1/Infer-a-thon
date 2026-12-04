@@ -18,15 +18,13 @@ route(diff_text, file_list) -> Plan{stage: cheap|deep|abstain, model, budget_tok
 escalate(plan, fail_signal) -> Plan   # small→big only on proof
 ```
 
-Implementation (do NOT invent APIs):
-- `client.encode("BAAI/bge-m3", Item(text=diff))` → retrieve 5 similar past fixes (LanceDB/SQLite).
-- `client.score("Qwen/Qwen3-Reranker-4B", Item(text=diff), [Item(text=d) for d in candidates])` → pick strategy; top-100→top-3. (Cheap alt `Qwen/Qwen3-Reranker-0.6B`; score() takes Item objects, never raw strings.)
-- `client.extract("urchade/gliner_multi-v2.1", Item(text=diff), labels=[file_path, secret, api_key, risky_dep, auth_check])` → slot risk.
-- Cheap narrates only: `client.chat_completions("Qwen/Qwen3.5-4B", ...)` for summary text. NEVER decides verdict.
-- Python decides: AST parse (changed funcs + callers), relevant `pytest -k` pass → else escalate, log to ledger.
-- `rules.yaml`: `min_rerank_score: 0.50, close_margin: 0.10, min_decide_score: 0.50`. One-line swap.
+Implementation:
+- `src/gate/router.py` parses changed functions, builds a name-based caller graph, computes a bounded reverse-BFS blast radius, maps candidate callers to collected pytest nodes, and returns deterministic route/test/owner hints.
+- When candidates exist, it calls `client.score("Qwen/Qwen3-Reranker-4B", Item(text=diff), [Item(text=d) for d in candidates])` as an advisory rerank; `score()` receives `Item` objects and Python still determines the verdict.
+- Exemplars use NumPy/SQLite cosine storage; LanceDB is not part of this implementation.
+- Guard and PII extraction belong to `src/gate/freeze_leak.py`; narration does not decide a verdict.
 
-Files: `src/router/route.py`, `src/router/escalate.py`, `rules.yaml`, `data/exemplars.jsonl` (kNN index, cos≥0.95 dedup, per-route cap 40).
+Files: `src/gate/router.py`, `src/gate/sie_client.py`, `src/gate/schemas.py`, `rules.yaml`.
 
 ### M2 — EvalFreezer + LeakScan (pin + cheat detection)
 
@@ -57,7 +55,7 @@ Implementation:
 - Safety (SIE decides):
   - `client.chat_completions("Qwen/Qwen3Guard-Gen-4B", [{"role": "user", "content": text}], max_completion_tokens=64, temperature=0)` → Safe/Unsafe/Controversial (generative; user msg ONLY, never system). `extract("knowledgator/gliclass-instruct-large-v1.0", ...)` chunked below token caps with truncate + flag; `extract("fastino/gliner2-large-v1", labels=[credential, private_key, api_key, person, email, phone number])` (PII labels — no pii-redact on Serverless).
   - Deterministic vetoes (no LLM): `detect-secrets` regex, `bandit/semgrep` (`os.system|subprocess|eval`, `rm -rf /`, `pip install *==*` CVE list), homoglyph NFKC normalize, `>128KiB` deny.
-  - Fail-closed: `remote="forbid"` client (`X-SIE-Remote: forbid`) for never-relay paths (embed/rerank/batch); engine-unreachable → DENY; missing/invalid inputs → DENY; secrets in diff → BLOCK + redacted SARIF, never forward raw.
+  - Fail-closed: `remote="forbid"` client (`X-SIE-Remote: forbid`) only for generation/extraction clients; embed/rerank/batch never set it. Engine-unreachable → DENY; missing/invalid inputs → DENY; secrets in diff → BLOCK + redacted SARIF, never forward raw.
   - Budget veto: `cum_cost>budget` → hard veto even if tests pass.
 - Per-policy calibration: `policies/guard.yaml` per `{model, route: generate|extract|encode|score}` with `{remote: allow|forbid, provision_timeout_s, low/high thresholds, action pass/review/block}`. `scripts/calibrate.py` sweeps 0.1–0.95, picks operating point per policy, writes `thresholds.lock.json` + curve PNG. Never one global knob.
 
@@ -72,7 +70,7 @@ pack(run_id) -> evidence.json + evidence.md (15 lines)
 ```
 
 Implementation:
-- Readiness: extend `/health`, `GET /v1/models/{id}/status` with `{starting|loading|loaded, Retry-After estimate 5-300s native / ≤60s compat, bundle cold/warm}`. SDK `wait_for_capacity=True, provision_timeout_s=420`. Gate blocks demo start until `loaded:true`. Score = `tests*40 + guard*30 + no_leak*15 + under_budget*15`. `<70 RED, 70-89 YELLOW, ≥90 GREEN`.
+- Readiness: `GET /healthz` and `GET /v1/models/{id}/status`; only displayed API/evidence values may be presented as measured. SDK `wait_for_capacity=True, provision_timeout_s=420` remains the configured capacity behavior.
 - SIE probe: `client.score(<rerank model from rules.yaml>, Item(...), ...)` coherence probe (patch+tests+docs cohere?); typed `merge-ready?` via `fastino/GLiNER2.5-Decide` on `/v1/decisions` — advisory only, deterministic score decides.
 - `evidence/<run>.json`: `{eval_id hash, leak_score, cost row, guard verdict, test log tail, diff hash, ed25519 sig}` + 15-line MD. `batongate evidence --run X` prints it. `POST /v1/_debug/recent` serves last 20 reqs for HUD (in-memory ring buffer, 40 lines).
 - HUD (static `ui/cockpit.html`, no build): columns `id | served_by | guard | $ | latency` + p95 ticker + total $. Colors green `#16A34A` / amber `#D97706` / red `#DC2626`, bg `#0B0F14`. Max 8 rows. Click expands to 3 lines: file:line + CVE + $ sim.
@@ -95,9 +93,9 @@ Every verdict ships: `route, margin, model, ms, $, counterfactual $, served_by, 
 
 ## Seams (where interface lives, what varies across it)
 
-- SIE seam: `SIEClient` only. Varies: local (`http://localhost:8080`) vs Serverless (`SIE_API_KEY`). Adapter: env `SIE_BASE_URL` + `remote=forbid` client. Tests cross same seam (stand-in client in `selfcheck.py`, offline).
+- SIE seam: `SIEClient` only. Varies: local (`http://localhost:8080`) vs Serverless (`SIE_API_KEY`). Adapter: env `SIE_BASE_URL`; `remote=forbid` only for generation/extraction clients. Tests cross same seam (stand-in client in `selfcheck.py`, offline).
 - Policy seam: `rules.yaml` + `policies/guard.yaml`. Varies: thresholds, models, shed levels. Code never hardcodes them.
-- Storage seam: SQLite (ledger/evals) + LanceDB (exemplars; NumPy/SQLite cosine fallback until n≥300).
+- Storage seam: SQLite (ledger/evals) plus NumPy/SQLite cosine storage for exemplars; no LanceDB.
   Private to implementation; tests use tmp copies.
 - One adapter per seam to start. No extra abstractions.
 
@@ -116,7 +114,7 @@ Shared engine both lanes use: `policy.evaluate` (fail-closed) → `worm.append` 
 | File | Owns | Status |
 |---|---|---|
 | `src/gate/router.py` | M1 AST blast-radius + rerank hint (advisory until exemplar n≥300) | BUILT, tested |
-| `src/gate/sie_client.py` | SIEClient factory + `score_rerank` + `guard_check` + chunking + `wait_for_capacity` | ScoreEntry parsing fixed; one live reranker smoke passed; full `/gate` metering run pending |
+| `src/gate/sie_client.py` | SIEClient factory + `score_rerank` + `guard_check` + chunking + `wait_for_capacity` | ScoreEntry parsing fixed; source now propagates rerank metering; latest full `/gate` returned RED with `guard_error`, so successful live guard proof remains pending |
 | `src/gate/model_registry.py` | Pinned IDs (assert_allowed) | BUILT |
 | `src/gate/approval.py` | Single-use 256-bit random bearer tokens; SHA-256 digest at rest; bound to evidence ID, reviewed input digest, and authenticated approver; atomic consumption; 120s TTL | BUILT, tested; live use needs distinct reviewer credentials |
 | `src/gate/freeze_leak.py` | M2 deterministic secret/PII checks plus SIE-backed guard; unknown or unavailable guard results fail closed | BUILT, offline-tested; live provider result still pending |
@@ -126,12 +124,12 @@ Shared engine both lanes use: `policy.evaluate` (fail-closed) → `worm.append` 
 | `src/ledger/evidence.py` | Evidence pack, digest, parent-chain validation, cosign signing when available; unsigned state is explicit | BUILT and offline round-trip tested; live run bundle and signed receipt pending |
 | `src/freezer/freeze.py` | Manifest build + `verify_manifest` drift check | BUILT, tested |
 | `src/agent/remediate.py` | Deterministic vetoes return RED; otherwise remediation parks at YELLOW until a real target tree, patch contract, non-placeholder test provenance, and independent full re-gate exist | FAIL-CLOSED; autonomous GREEN promotion intentionally unavailable |
-| `src/api/main.py` | `/gate`, `/healthz`, model status, recent-request ring, metrics, route header; WORM append completes before response and write failure returns RED/503 | BUILT and tested offline; live SIE/metering evidence pending |
+| `src/api/main.py` | `/gate`, `/healthz`, model status, recent-request ring, metrics, route header; WORM append completes before response and write failure returns RED/503 | BUILT and tested offline; source combines rerank and guard metering; latest live `/gate` failed closed at the guard |
 | `ui/cockpit.html` | 5 proof zones (readiness strip, rerank OFF/ON flip, calibration PNG, WORM ticker, evidence card) | BUILT (static) |
 | `scripts/prewarm.py`, `verify_chain.py`, `build_evidence.py`, `check_evidence.py`, `verify_metering.py`, `calibrate.py`, `gate_ci.py` | Prewarm / chain verify / evidence pack / exact metering check / calibration / CI exit code | BUILT; required live receipt and 20/20 metering sample are not recorded |
 | `policies/guard.yaml`, `policies/thresholds.lock.json`, `rules.yaml`, `freezer/manifest.json` | Policy-as-config, calibrated thresholds, model and image pins | Checked in; complete live digests and prewarm receipt pending strict verification |
 | `evals/golden/` (32 curated cases) + `evals/sre/webhook_deleted.json` + fixture YAMLs | Synthetic replay corpus and SRE fixtures | BUILT; replay metrics do not establish upstream PR or production performance |
-| `tests/` | Offline regression suite across routing, safety, approvals, WORM, evidence, freezer, and CI CLI | 188 passed, 1 skipped in the 2026-12-04 integrated run |
+| `tests/` | Offline regression suite across routing, safety, approvals, WORM, evidence, freezer, and CI CLI | Fresh integrated feature-branch run: 239 passed, 1 skipped; includes metering privacy, evidence-write, and budget-overflow regressions |
 
 ## Lane 2 data contract (fixed — builder copies verbatim)
 

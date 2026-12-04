@@ -38,7 +38,7 @@ Primary path MUST use SIE via `sie-sdk`. Direct HuggingFace (`FlagEmbedding`, `C
 
 ## 3. Pinned model IDs + thresholds (single source of truth)
 
-`rules.yaml` owns these. Code loads via `yaml.safe_load`, never hardcodes (verified live 2026-12-04 via GET /v1/models; re-verify if Serverless catalog changes):
+`rules.yaml` owns these. Code loads via `yaml.safe_load`, never hardcodes. Catalog snapshots are dated: GET `/v1/models` returned 42 models on 2026-12-04 and 55 on 2026-12-05; re-verify if Serverless catalog changes:
 - `BAAI/bge-m3` (embed, 1024-dim, max 8192; `:multivector`/`:sparse` variants available for hybrid retrieval)
 - rerank default `Qwen/Qwen3-Reranker-4B` (Serverless-verified); cheap alt `Qwen/Qwen3-Reranker-0.6B` (Serverless-verified, $0.017/1M)
 - `fastino/gliner2-large-v1` (extract NER, incl. PII label set; threshold 0.5; Serverless-verified)

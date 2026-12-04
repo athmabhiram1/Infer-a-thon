@@ -40,7 +40,7 @@ unmodified CI binaries only, never vendored). Model weights are never distribute
 cp .env.example .env   # add SIE_API_KEY for Serverless, or leave empty for local
 python3.12 -m pip install -r requirements.txt  # SIE SDK requires Python 3.12
 make up      # SIE + API + HUD, healthcheck-gated
-make demo    # 3 cases: secret BLOCK, injection BLOCK, risky-dep BLOCK/REDACT
+make demo    # offline local-policy simulation: 3 deterministic fixture cases (not a live SIE gate)
 make sie-demo  # live score() call using rules.yaml rerank_cheap_alt; needs SIE_API_KEY
 make evidence  # set RUN_ID and measured WARM_MS first
 make verify  # freezer, evidence, WORM, metering, eval, and full tests
@@ -82,11 +82,11 @@ path; the smoke/demo call proves only that model's isolated SDK path.
 
 | `rules.yaml` role | Model | Task and code path |
 |---|---|---|
-| `rerank` | `Qwen/Qwen3-Reranker-4B` | Active `/gate` advisory rerank via `src/gate/router.py` and `src/gate/sie_client.py`; Python determines the verdict. |
+| `rerank` | `Qwen/Qwen3-Reranker-4B` | `/gate` advisory `score()` path via `src/gate/router.py` and `src/gate/sie_client.py` when AST candidates exist; Python determines the verdict. The latest full gate captured score-call metadata but failed closed at `guard:error`; its `served_by` was `local` and USD cost was unknown. |
 | `extract_ner` | `fastino/gliner2-large-v1` | Configured general extraction role; current `/gate` uses the same model through `pii_ner`. |
-| `pii_ner` | `fastino/gliner2-large-v1` | Active `/gate` PII extraction via `src/gate/freeze_leak.py`. |
-| `guard_qwen` | `Qwen/Qwen3Guard-Gen-4B` | Active `/gate` guard via `src/gate/freeze_leak.py` and `src/gate/sie_client.py`. |
-| `embed` | `BAAI/bge-m3` | Configured for prewarm/smoke; not called by the current `/gate` inference path. |
+| `pii_ner` | `fastino/gliner2-large-v1` | Active `/gate` PII `extract()` via `src/gate/freeze_leak.py`. |
+| `guard_qwen` | `Qwen/Qwen3Guard-Gen-4B` | Active `/gate` guard `chat_completions()` via `src/gate/freeze_leak.py` and `src/gate/sie_client.py`. |
+| `embed` | `BAAI/bge-m3` | `encode()` smoke via `scripts/verify_sie_live.py`; not called by the current `/gate` inference path. |
 | `rerank_cheap_alt` | `Qwen/Qwen3-Reranker-0.6B` | Prewarm plus isolated live `score()` proof via `scripts/sie_live_demo.py`; not the `/gate` reranker. |
 | `guard_granite` | `ibm-granite/granite-guardian-3.0-2b` | Configured fallback; not called by the current `/gate` path. |
 | `classify` | `knowledgator/gliclass-instruct-large-v1.0` | Configured classification role; not called by the current `/gate` path. |
@@ -103,13 +103,13 @@ field. This isolated call does not establish a full live `/gate` receipt.
 ```
 Makefile  docker-compose.yml  rules.yaml  requirements.txt  .env.example
 src/api/main.py          # FastAPI: POST /gate, GET /healthz /routing /metrics /v1/_debug/recent
-src/gate/router.py       # M1 staged router (SIE encode→rerank→extract, Python decides)
+src/gate/router.py       # M1 AST/call-graph/test routing plus advisory SIE rerank; Python decides
 src/gate/freeze_leak.py  # M2 freeze + leak scan (manifest digest, cosine>0.92 BLOCK)
 src/gate/schemas.py  src/gate/model_registry.py
 src/guard/policy.py      # M3 fail-closed policy (allow|redact|block, never LLM grade)
 src/ledger/worm.py  src/ledger/evidence.py
 src/freezer/freeze.py
-scripts/prewarm.py  scripts/demo.py  scripts/verify_chain.py  scripts/build_evidence.py  scripts/calibrate.py
+scripts/prewarm.py  scripts/demo.py  scripts/sie_live_demo.py  scripts/verify_chain.py  scripts/build_evidence.py  scripts/calibrate.py
 policies/guard.yaml  policies/thresholds.lock.json
 evals/golden/  freezer/manifest.json  ledger/audit.jsonl  evidence/
 ui/cockpit.html  docs/context7-log.md  docs/RUBRIC-MAP.md  EVIDENCE.md

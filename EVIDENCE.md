@@ -7,39 +7,43 @@
 
 | Field | Value |
 |---|---|
-| Full `/gate` run | Not recorded in this repository |
+| Full `/gate` run | Repeat POST on 2026-12-05: `RED`, `guard:error` / `guard_error`, 5545 ms, `evidence_id=ev_91c2c72ac3e6`; fail-closed, not a successful remote guard |
+| Gate metering | Three sanitized call receipts: credits `1 + 2 + 1 = 4`; all `served_by=local`; `upstream` absent; `cost_usd=null`. Current source propagates rerank metering, but this full gate failed at the guard |
 | SIE smoke | One encode succeeded on 2026-12-04: `BAAI/bge-m3`, 1024 dimensions |
 | Reranker smoke | One corrected call succeeded: `served_by=local`, request `01a24211-9cdd-7b42-b212-70698ce5d178`, 1 credit; `cost_usd` absent |
+| Live demo score | `Qwen/Qwen3-Reranker-0.6B`; top score `0.9994370937347412`; request `01a24241-683a-7aa1-912f-8cf21abc8695`; `served_by=local`; 1 credit; USD cost not returned |
 | Video | Not recorded in this repository |
 | Commit | Obtain with `git rev-parse HEAD` at presentation time |
 | Evidence bundle | Create and validate with `make evidence` then `make verify` |
 
-The integrated offline suite passed `188` tests with `1` skipped on 2026-12-04.
-This is code-test evidence only; it does not replace a full live `/gate` run,
-complete freezer digests, a measured run receipt, or exact 20/20 metering.
-The encode smoke reports no request trace, `served_by`, or cost and did not run
-the full `/gate` path. The first reranker attempt failed in the local parser;
-the corrected call succeeded and returned the metadata listed above. Its SDK
-response exposed credits, not a USD cost, so the cost remains unknown.
+The fresh full suite passed `239` tests with `1` skipped on the current
+feature-branch source after the metering privacy, evidence-write, and
+budget-overflow fixes. This code-test evidence does not
+replace a successful live guard, complete freezer digests, a run bundle, or
+exact 20/20 metering. Historical pre-fix evidence recorded a 13-row ledger and
+an earlier live failure; it is retained only as history, not current source
+behavior. The latest receipt contains three sanitized calls and proves neither
+remote service nor successful guard completion.
 
-## Offline gate checks (2026-12-04)
+## Offline gate checks (latest update 2026-12-05)
 
 | Check | Result |
 |---|---|
 | Freezer integrity / strict completeness | Integrity PASS; strict FAIL because the SIE image digest and model revision SHAs are still pending (SDK `0.11.5` is present) |
 | `docker compose config -q` | PASS |
-| `scripts/verify_chain.py ledger/audit.jsonl` | PASS: chain valid |
+| `scripts/verify_chain.py ledger/audit.jsonl` | PASS: `CHAIN VALID` |
 | Run evidence / evidence directory | FAIL: `evidence/evidence.json` absent; no bundles found |
-| `scripts/verify_metering.py ledger/audit.jsonl` | FAIL: 12/12 rows structurally complete, 20 required; row provenance is not a verified live-run sample |
+| `scripts/verify_metering.py ledger/audit.jsonl` | FAIL: 14/14 rows structurally valid, 20 required |
 | `eval/eval_lane1.py --no-write` | PASS: 35 synthetic cases; precision 0.600, recall 1.000 |
-| Offline pytest suite | PASS: 188 passed, 1 skipped |
+| Offline pytest suite | PASS: 239 passed, 1 skipped on the integrated feature branch (2026-12-05) |
 | Compliance assets and source scan | PASS: MIT license, notices, AI-use section present; no AGPL/trufflehog source in `src/` |
 | `make verify` | Not runnable: GNU Make is not installed; recipe commands were run individually |
 | Docker startup | Not run: Docker Desktop engine is unavailable |
 
-The ignored local WORM file is append-only and was preserved. Earlier route-test
-runs added rows before test isolation was fixed; its current contents are not a
-verified live-run receipt and must not be used as one.
+The ignored local WORM file is append-only and was preserved. It now has 14
+rows and verifies as `CHAIN VALID`. Earlier route-test rows and the historical
+13-row/live result do not establish current live success. The latest gate
+receipt is fail-closed and must not be presented as a successful remote guard.
 
 ## Claim boundary and receipt
 
@@ -67,5 +71,5 @@ REPLAY_URL='file:///path/to/labeled-recording' demo/90sec.sh
 make verify
 ```
 
-If the runner exits 2, the live API did not provide a valid response. Switch to
-the labeled recording; do not claim equivalence with the unavailable run.
+If the runner exits 2, switch to the labeled recording; do not claim it proves
+equivalence with a successful live run.
