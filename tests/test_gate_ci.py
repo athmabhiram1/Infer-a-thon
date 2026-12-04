@@ -85,6 +85,23 @@ def test_malformed_or_unexpected_response_returns_three():
     run_response({"verdict": "GREEN"}, 3)
 
 
+def test_invalid_utf8_response_returns_three_without_leaking_output() -> None:
+    server, thread, endpoint = serve(b"\xff")
+    try:
+        result = invoke_cli(endpoint)
+        combined_output = result.stdout + result.stderr
+
+        assert result.returncode == 3
+        assert "BatonGate returned a malformed response" in result.stderr
+        assert "Traceback" not in combined_output
+        assert "diff secret-content" not in combined_output
+        assert "secret-content" not in combined_output
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2)
+
+
 def test_http_error_returns_four():
     run_response({"error": "bad request"}, 4, status=503)
 
