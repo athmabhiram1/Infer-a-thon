@@ -11,8 +11,15 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import stat
+import threading
+from contextlib import contextmanager
+from collections.abc import Iterator
+from typing import TextIO
 
 GENESIS = "GENESIS"
+_LOCKS: dict[str, threading.Lock] = {}
+_LOCKS_GUARD = threading.Lock()
 
 
 def _canonical(obj: dict) -> bytes:
@@ -28,14 +35,21 @@ def _entry_hash(entry: dict, prev_hash: str) -> str:
 
 
 def append(path: str, entry: dict) -> dict:
-    """Append one entry, return the chained record. Creates dirs as needed."""
+    """Append one hash-linked record under a process-safe writer lock."""
     parent = os.path.dirname(path)
     if parent:
         os.makedirs(parent, exist_ok=True)
+    with _exclusive_writer_lock(path):
+        return _append_locked(path, entry)
+
+
+def _append_locked(path: str, entry: dict) -> dict:
+    if os.path.exists(path) and not verify(path):
+        raise ValueError(f"cannot append to invalid WORM ledger: {path}")
     prev_hash = GENESIS
     seq = 0
     try:
-        with open(path) as f:
+        with open(path, encoding="utf-8") as f:
             for line in f:
                 line = line.strip()
                 if not line:
@@ -43,7 +57,9 @@ def append(path: str, entry: dict) -> dict:
                 try:
                     rec = json.loads(line)
                 except json.JSONDecodeError:
-                    continue
+                    raise ValueError(f"cannot append to malformed WORM ledger: {path}")
+                if not isinstance(rec, dict) or not isinstance(rec.get("entry_hash"), str):
+                    raise ValueError(f"cannot append to malformed WORM ledger: {path}")
                 seq = int(rec.get("seq", seq)) + 1
                 prev_hash = rec.get("entry_hash", prev_hash)
     except FileNotFoundError:
@@ -54,22 +70,106 @@ def append(path: str, entry: dict) -> dict:
         "entry": entry,
         "entry_hash": _entry_hash(entry, prev_hash),
     }
-    with open(path, "a", encoding="utf-8") as f:
-        f.write(json.dumps(record, sort_keys=True) + "\n")
+    if os.path.exists(path):
+        os.chmod(path, stat.S_IRUSR | stat.S_IWUSR)
+    flags = os.O_APPEND | os.O_CREAT | os.O_WRONLY
+    fd = os.open(path, flags, stat.S_IRUSR | stat.S_IWUSR)
+    try:
+        _write_all(fd, (json.dumps(record, sort_keys=True) + "\n").encode("utf-8"))
+    finally:
+        os.close(fd)
+    os.chmod(path, stat.S_IRUSR | stat.S_IRGRP | stat.S_IROTH)
     return record
+
+
+@contextmanager
+def _exclusive_writer_lock(path: str) -> Iterator[None]:
+    """Serialize writers in-process and across processes on Windows and POSIX."""
+    lock_path = os.path.abspath(path) + ".lock"
+    parent = os.path.dirname(lock_path)
+    if parent:
+        os.makedirs(parent, exist_ok=True)
+    with _LOCKS_GUARD:
+        local_lock = _LOCKS.setdefault(lock_path, threading.Lock())
+
+    with local_lock:
+        descriptor = os.open(
+            lock_path,
+            os.O_CREAT | os.O_RDWR,
+            stat.S_IRUSR | stat.S_IWUSR,
+        )
+        try:
+            _acquire_os_lock(descriptor)
+            try:
+                yield
+            finally:
+                _release_os_lock(descriptor)
+        finally:
+            os.close(descriptor)
+
+
+def _acquire_os_lock(descriptor: int) -> None:
+    if os.name == "nt":
+        import msvcrt
+
+        if os.fstat(descriptor).st_size == 0:
+            os.write(descriptor, b"\0")
+        os.lseek(descriptor, 0, os.SEEK_SET)
+        msvcrt.locking(descriptor, msvcrt.LK_LOCK, 1)
+        return
+    import fcntl
+
+    fcntl.flock(descriptor, fcntl.LOCK_EX)
+
+
+def _release_os_lock(descriptor: int) -> None:
+    if os.name == "nt":
+        import msvcrt
+
+        os.lseek(descriptor, 0, os.SEEK_SET)
+        msvcrt.locking(descriptor, msvcrt.LK_UNLCK, 1)
+        return
+    import fcntl
+
+    fcntl.flock(descriptor, fcntl.LOCK_UN)
+
+
+def _write_all(descriptor: int, content: bytes) -> None:
+    remaining = memoryview(content)
+    while remaining:
+        written = os.write(descriptor, remaining)
+        if written <= 0:
+            raise OSError("WORM append did not write any bytes")
+        remaining = remaining[written:]
+
+
+def head_hash(path: str) -> str | None:
+    """Return the verified chain tip, or ``None`` when no valid chain exists."""
+    if not verify(path):
+        return None
+    last_hash = None
+    with open(path, encoding="utf-8") as ledger:
+        for line in ledger:
+            if line.strip():
+                last_hash = json.loads(line)["entry_hash"]
+    return last_hash
 
 
 def verify(path: str) -> bool:
     """True iff every line links (prev_hash) and hashes (entry_hash) correctly."""
     try:
-        f = open(path, encoding="utf-8")
-    except (FileNotFoundError, OSError):
+        with open(path, encoding="utf-8") as f:
+            return _verify_lines(f)
+    except (OSError, UnicodeError):
         return False
-    with f:
+
+
+def _verify_lines(lines: TextIO) -> bool:
+    try:
         prev_hash = GENESIS
         expected_seq = 0
         seen_any = False
-        for line in f:
+        for line in lines:
             line = line.strip()
             if not line:
                 continue
@@ -92,3 +192,5 @@ def verify(path: str) -> bool:
             prev_hash = rec["entry_hash"]
             expected_seq += 1
         return seen_any
+    except (UnicodeError, OSError):
+        return False

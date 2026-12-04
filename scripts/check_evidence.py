@@ -13,7 +13,7 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from src.ledger.evidence import verify_bundle  # noqa: E402
+from src.ledger.evidence import validate_run_evidence, verify_bundle  # noqa: E402
 
 
 def check_file(path: str, evidence_dir: str) -> bool:
@@ -22,6 +22,15 @@ def check_file(path: str, evidence_dir: str) -> bool:
             bundle = json.load(f)
     except (json.JSONDecodeError, OSError) as exc:
         print(f"FAIL {path}: unreadable ({exc})")
+        return False
+    if not isinstance(bundle, dict):
+        print(f"FAIL {path}: evidence must be a JSON object")
+        return False
+    if validate_run_evidence(bundle):
+        print(f"PASS {path}: run evidence verified")
+        return True
+    if "run_id" in bundle:
+        print(f"FAIL {path}: invalid run evidence")
         return False
     ok, reason = verify_bundle(bundle, evidence_dir)
     unsigned = isinstance(bundle.get("signature"), dict) and bundle["signature"].get("unsigned")

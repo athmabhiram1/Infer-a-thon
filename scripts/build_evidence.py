@@ -1,4 +1,4 @@
-"""Build evidence bundle: evidence/DECISION_ID.json via pack()+sign().
+"""Build decision or run evidence without manufacturing metering/warm-up data.
 
 Examples:
   python scripts/build_evidence.py --decision-id ev_demo --verdict RED \\
@@ -11,7 +11,13 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from src.ledger.evidence import pack, sign, write_bundle  # noqa: E402
+from src.ledger.evidence import (  # noqa: E402
+    build_run_evidence,
+    pack,
+    sign,
+    validate_run_evidence,
+    write_bundle,
+)
 
 
 def main() -> None:
@@ -21,21 +27,69 @@ def main() -> None:
                     choices=["GREEN", "YELLOW", "RED", "BLOCK", "PARK", "ALLOW"])
     ap.add_argument("--reasons", nargs="*", default=["manual-build"])
     ap.add_argument("--served-by", default=None)
-    ap.add_argument("--cost", type=float, default=0.0)
+    ap.add_argument(
+        "--cost",
+        type=float,
+        default=None,
+        help="observed USD cost; omit when provider cost is unknown",
+    )
     ap.add_argument("--diff", default="")
     ap.add_argument("--diff-file", default=None)
     ap.add_argument("--parent", default=None,
                     help="parent evidence id (set on re-gates, omit for root verdicts)")
     ap.add_argument("--policy-hash", default=None)
+    ap.add_argument("--run-id", default=None,
+                    help="build the required run-level evidence document")
+    ap.add_argument("--warm-ms", type=int, default=None,
+                    help="measured prewarm duration; required for run evidence")
+    ap.add_argument("--demo-action", action="append", default=[],
+                    help="observed demo action; repeat once per case")
+    ap.add_argument("--verify", default=None,
+                    help="validate a run-level evidence JSON and exit nonzero on failure")
     # Backwards compat with the pre-lane Makefile/script.
     ap.add_argument("--worm", default=None)
     ap.add_argument("--out", default="evidence")
     args = ap.parse_args()
 
+    if args.verify:
+        import json
+        try:
+            with open(args.verify, encoding="utf-8") as f:
+                evidence = json.load(f)
+        except (OSError, json.JSONDecodeError) as exc:
+            print(f"EVIDENCE FAIL: {exc}")
+            raise SystemExit(1)
+        is_valid = validate_run_evidence(evidence)
+        print("EVIDENCE PASS" if is_valid else "EVIDENCE FAIL")
+        raise SystemExit(0 if is_valid else 1)
+
     diff = args.diff
     if args.diff_file:
         with open(args.diff_file, encoding="utf-8", errors="replace") as f:
             diff = f.read()
+
+    if args.run_id is not None:
+        if args.warm_ms is None:
+            ap.error("--warm-ms is required for run evidence; do not invent a measurement")
+        evidence = build_run_evidence(
+            run_id=args.run_id,
+            sie_server={"base_url": os.environ.get("SIE_BASE_URL"), "reachable": None},
+            models=[],
+            guards=[],
+            metering_sample=None,
+            worm_path=args.worm or "ledger/audit.jsonl",
+            demo=[{"action": action} for action in args.demo_action],
+            warm_ms=args.warm_ms,
+        )
+        out = args.out
+        path = out if out.endswith(".json") else os.path.join(out, "evidence.json")
+        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+        import json
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(evidence, f, indent=2, sort_keys=True)
+            f.write("\n")
+        print(f"wrote {path} [{evidence['verdict']}]")
+        return
 
     bundle = pack(
         args.decision_id,

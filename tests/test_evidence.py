@@ -2,12 +2,21 @@
 import copy
 import json
 import os
+import stat
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from ledger.evidence import pack, sign, verify_bundle, write_bundle  # noqa: E402
+from ledger.evidence import (  # noqa: E402
+    build_run_evidence,
+    pack,
+    sign,
+    validate_run_evidence,
+    verify_bundle,
+    write_bundle,
+)
+from ledger.worm import append, verify  # noqa: E402
 
 
 def _root_bundle(decision_id="ev_root"):
@@ -94,3 +103,66 @@ def test_pack_carries_evidence_spec_fields(tmp_path, monkeypatch):
     assert b["signature"].get("unsigned") is True  # no cosign offline: flagged, never faked
     ok, reason = verify_bundle(b, "evidence")
     assert ok, reason
+
+
+def test_decision_bundle_preserves_unknown_cost_as_null(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    bundle = pack("ev_unknown_cost", "YELLOW", ["unknown-cost"], None, None, "diff")
+
+    assert bundle["cost_usd"] is None
+
+
+def test_run_evidence_recomputes_worm_validity_and_head(tmp_path):
+    ledger = tmp_path / "audit.jsonl"
+    append(str(ledger), {"action": "gate.verdict", "verdict": "RED"})
+    evidence = build_run_evidence(
+        run_id="run-integrity",
+        sie_server={"reachable": None},
+        models=[],
+        guards=[],
+        metering_sample=None,
+        worm_path=str(ledger),
+        demo=[{"action": "GREEN"}, {"action": "RED"}, {"action": "SRE"}],
+        warm_ms=10,
+    )
+    assert validate_run_evidence(evidence)
+
+    evidence["worm"]["head_hash"] = "forged-head"
+    assert not validate_run_evidence(evidence)
+
+    ledger.chmod(0o600)
+    ledger.write_text("tampered\n", encoding="utf-8")
+    assert not validate_run_evidence(evidence)
+
+
+def test_worm_detects_tampering_and_exposes_head_hash(tmp_path):
+    path = tmp_path / "audit.jsonl"
+    first = append(str(path), {"action": "RED"})
+    second = append(str(path), {"action": "GREEN"})
+    assert first["seq"] == 0
+    assert second["seq"] == 1
+    assert verify(str(path))
+    assert path.read_text(encoding="utf-8").replace("GREEN", "RED")
+    os.chmod(path, stat.S_IRUSR | stat.S_IWUSR)
+    path.write_text(path.read_text(encoding="utf-8").replace("GREEN", "RED"), encoding="utf-8")
+    assert not verify(str(path))
+
+
+def test_run_evidence_requires_complete_honest_schema(tmp_path):
+    ledger = tmp_path / "audit.jsonl"
+    append(str(ledger), {"action": "RED"})
+    evidence = build_run_evidence(
+        run_id="run-1",
+        sie_server={"reachable": False},
+        models=[],
+        guards=[{"action": "block"}],
+        metering_sample=None,
+        worm_path=str(ledger),
+        demo=[{"action": "GREEN"}, {"action": "RED"}, {"action": "SRE"}],
+        warm_ms=12,
+    )
+    assert evidence["verdict"] == "PASS"
+    assert evidence["metering_sample"] is None
+    assert validate_run_evidence(evidence)
+    del evidence["warm_ms"]
+    assert not validate_run_evidence(evidence)

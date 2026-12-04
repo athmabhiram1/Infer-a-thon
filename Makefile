@@ -9,13 +9,16 @@ demo:
 	python scripts/demo.py
 
 verify:
+	python src/freezer/freeze.py --verify freezer/manifest.json --require-complete
 	python scripts/verify_chain.py ledger/audit.jsonl
-	python scripts/check_evidence.py evidence/evidence.json
-	python scripts/verify_metering.py logs/ledger.jsonl
-	python eval/eval_lane1.py
+	python scripts/build_evidence.py --verify evidence/evidence.json
+	python scripts/check_evidence.py evidence/
+	python scripts/verify_metering.py ledger/audit.jsonl
+	python eval/eval_lane1.py --no-write
+	python -m pytest -q
 
 evidence:
-	python scripts/build_evidence.py --worm ledger/audit.jsonl --out evidence/evidence.json
+	python scripts/build_evidence.py --run-id $${RUN_ID:?set RUN_ID} --warm-ms $${WARM_MS:?set measured WARM_MS} --worm ledger/audit.jsonl --out evidence/evidence.json --demo-action GREEN --demo-action RED --demo-action SRE
 
 freeze:
 	python src/freezer/freeze.py --out freezer/manifest.json

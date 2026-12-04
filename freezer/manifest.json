@@ -1,8 +1,8 @@
 {
-  "code_git_sha": "d5e37a214b783262c3cb74666a089134e592e0c4",
-  "created_at": "2026-12-04T05:00:27.299060+00:00",
-  "image_digest": "sha256:ce1b38b858d31c11b0f364eef49696fad811e80c1acbe98dc4b16807252e5088",
-  "manifest_digest": "f17cbc1978108a0069cbea631ca42dede1b9614a7170fc07286d9ba849b3814f",
+  "code_git_sha": "e98b9987d66d9df7fa152ec97640133d765caf43",
+  "created_at": "2026-12-04T06:31:16.951939+00:00",
+  "image_digest": "pending-prewarm",
+  "manifest_digest": "0ad0d4d782811e18e2344c83177c572ccaa477a76aa21b4c0b941cf5dac285f8",
   "models": [
     {
       "id": "BAAI/bge-m3",
@@ -46,7 +46,7 @@
     }
   ],
   "policies_sha256": "9ddf68f66a38ecfbe392e958f1c35f1a65c60f61d4e4aecd8bdb56d2c1f40074",
-  "rules_sha256": "fec6ea0560b60e56a34f3e3111df879ec86a3c037783b3a4c4302918b4790ace",
+  "rules_sha256": "47038b13b40249656b3caa2fc8221721a9ff702584ca952d20de50fd4e4c42d4",
   "schema": "freezer/v1",
   "sdk_version": "unknown",
   "seed_dataset_sha256": "3b748ab46a71da5a63aca7bf000d4838d9e94db5df1341a2721c45cd43d6d692",

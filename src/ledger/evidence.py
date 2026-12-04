@@ -14,10 +14,13 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import shutil
 import subprocess
 import tempfile
+
+from .worm import head_hash, verify as verify_worm
 
 SCHEMA = "batonGate/v1"
 POLICY_PATH = "policies/guard.yaml"
@@ -37,6 +40,10 @@ REQUIRED_KEYS = (
 )
 
 VALID_VERDICTS = ("GREEN", "YELLOW", "RED", "BLOCK", "PARK", "ALLOW")
+RUN_REQUIRED_KEYS = (
+    "run_id", "sie_server", "models", "guards", "metering_sample", "worm",
+    "demo", "warm_ms", "verdict",
+)
 
 
 def policy_hash(path: str = POLICY_PATH) -> str:
@@ -60,7 +67,7 @@ def pack(
     verdict: str,
     reasons: list,
     served_by: str | None,
-    cost: float,
+    cost: float | None,
     diff: str,
     parent_evidence_id: str | None = None,
     policy_hash_value: str | None = None,
@@ -75,7 +82,7 @@ def pack(
         "verdict": verdict,
         "reasons": list(reasons),
         "served_by": served_by,
-        "cost_usd": float(cost),
+        "cost_usd": float(cost) if cost is not None else None,
         "diff_sha256": hashlib.sha256(diff.encode()).hexdigest(),
         "diff_bytes": diff_bytes,
     }
@@ -157,6 +164,14 @@ def verify_bundle(bundle: dict, evidence_dir: str = "evidence") -> tuple[bool, s
         return False, "bad-verdict"
     if not isinstance(bundle.get("reasons"), list):
         return False, "bad-reasons"
+    cost = bundle.get("cost_usd")
+    if cost is not None and (
+        not isinstance(cost, (int, float))
+        or isinstance(cost, bool)
+        or not math.isfinite(float(cost))
+        or cost < 0
+    ):
+        return False, "bad-cost-usd"
     if not isinstance(bundle.get("payload_digest"), str):
         return False, "bad-payload-digest"
     if _payload_digest(bundle) != bundle["payload_digest"]:
@@ -195,6 +210,125 @@ def write_bundle(bundle: dict, evidence_dir: str = "evidence") -> str:
 def load_bundle(path: str) -> dict:
     with open(path, encoding="utf-8") as f:
         return json.load(f)
+
+
+def build_run_evidence(
+    *,
+    run_id: str,
+    sie_server: dict,
+    models: list,
+    guards: list,
+    metering_sample: dict | None,
+    worm_path: str,
+    demo: list,
+    warm_ms: int | None,
+) -> dict:
+    """Build the required run-level evidence document without inventing metrics."""
+    chain_valid = verify_worm(worm_path)
+    entries = 0
+    if chain_valid:
+        with open(worm_path, encoding="utf-8") as ledger:
+            entries = sum(1 for line in ledger if line.strip())
+    has_warm_measurement = (
+        isinstance(warm_ms, int) and not isinstance(warm_ms, bool) and warm_ms >= 0
+    )
+    has_required_demo_actions = _has_required_demo_actions(demo)
+    verdict = (
+        "PASS"
+        if chain_valid and has_required_demo_actions and has_warm_measurement
+        else "FAIL"
+    )
+    return {
+        "run_id": run_id,
+        "sie_server": dict(sie_server),
+        "models": list(models),
+        "guards": list(guards),
+        "metering_sample": metering_sample,
+        "worm": {
+            "path": worm_path,
+            "entries": entries,
+            "chain_valid": chain_valid,
+            "head_hash": head_hash(worm_path),
+        },
+        "demo": list(demo),
+        "warm_ms": warm_ms,
+        "verdict": verdict,
+    }
+
+
+def validate_run_evidence(evidence: object) -> bool:
+    """Validate the mandatory run-evidence shape and its internally honest verdict."""
+    if not isinstance(evidence, dict) or any(key not in evidence for key in RUN_REQUIRED_KEYS):
+        return False
+    worm = evidence.get("worm")
+    if not isinstance(worm, dict) or set(("path", "entries", "chain_valid", "head_hash")) - set(worm):
+        return False
+    if not isinstance(evidence["run_id"], str) or not evidence["run_id"]:
+        return False
+    if not isinstance(evidence["sie_server"], dict):
+        return False
+    if not isinstance(evidence["models"], list) or not isinstance(evidence["guards"], list):
+        return False
+    if evidence["metering_sample"] is not None and not isinstance(evidence["metering_sample"], dict):
+        return False
+    demo_actions = _demo_actions(evidence["demo"])
+    if demo_actions is None:
+        return False
+    warm_ms = evidence["warm_ms"]
+    if warm_ms is not None and (
+        not isinstance(warm_ms, int) or isinstance(warm_ms, bool) or warm_ms < 0
+    ):
+        return False
+    worm_path = worm.get("path")
+    entries = worm.get("entries")
+    if not isinstance(worm_path, str) or not worm_path:
+        return False
+    if not isinstance(entries, int) or isinstance(entries, bool) or entries < 0:
+        return False
+    if not isinstance(worm.get("chain_valid"), bool):
+        return False
+    actual_chain_valid = verify_worm(worm_path)
+    actual_entries = 0
+    if actual_chain_valid:
+        try:
+            with open(worm_path, encoding="utf-8") as ledger:
+                actual_entries = sum(1 for line in ledger if line.strip())
+        except OSError:
+            return False
+    actual_head = head_hash(worm_path)
+    if (
+        worm["chain_valid"] != actual_chain_valid
+        or entries != actual_entries
+        or worm.get("head_hash") != actual_head
+    ):
+        return False
+    is_warm = isinstance(warm_ms, int) and not isinstance(warm_ms, bool)
+    has_required_actions = {"GREEN", "RED", "SRE"}.issubset(demo_actions)
+    expected = (
+        "PASS"
+        if actual_chain_valid and has_required_actions and is_warm
+        else "FAIL"
+    )
+    return evidence["verdict"] == expected
+
+
+def _has_required_demo_actions(demo: object) -> bool:
+    actions = _demo_actions(demo)
+    return actions is not None and {"GREEN", "RED", "SRE"}.issubset(actions)
+
+
+def _demo_actions(demo: object) -> set[str] | None:
+    if not isinstance(demo, list):
+        return None
+    actions: set[str] = set()
+    for item in demo:
+        if not isinstance(item, dict):
+            return None
+        action = item.get("action")
+        if not isinstance(action, str) or not action:
+            return None
+        actions.add(action)
+    return actions
 
 
 # ---- Backwards-compat shims for the pre-lane scripts -----------------------
