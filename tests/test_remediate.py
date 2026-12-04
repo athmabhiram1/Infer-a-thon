@@ -11,12 +11,15 @@ def test_block_stays_blocked(tmp_path):
     assert out["verdict"] == "RED" and out["attempts"] == 0
 
 
-def test_yellow_fixes_to_green_in_sandbox(tmp_path):
+def test_unverifiable_remediation_stays_yellow_without_placeholder_test(tmp_path):
     rules = {"models": {}, "thresholds": {}}
     box = str(tmp_path / "box")
     out = remediate("rename currency_symbol", ["test_format.py"], box, rules, max_attempts=2)
-    assert out["verdict"] == "GREEN" and out["pytest_rc"] == 0
-    assert os.path.realpath(out["test_path"]).startswith(os.path.realpath(box))
+    assert out["verdict"] == "YELLOW"
+    assert out["pytest_rc"] is None
+    assert out["test_path"] is None
+    assert "remediation pending" in out["why"]
+    assert list(tmp_path.rglob("test_placeholder.py")) == []
 
 
 def test_loop_is_bounded(tmp_path):

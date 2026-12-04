@@ -108,15 +108,37 @@ def test_build_verdict_quarantine_never_green():
     clear_recent()
 
 
-def test_build_verdict_yellow_upgraded_by_agent_stub():
-    clear_recent()
-    fake = lambda diff, tests, sandbox, rules: {"verdict": "GREEN", "attempts": 1,
-                                                "test_path": "t.py", "pytest_rc": 0}
+def test_build_verdict_rejects_unverified_remediation_results():
+    callbacks = [
+        {"verdict": "GREEN", "test_path": "test_placeholder.py", "pytest_rc": 0,
+         "placeholder": True},
+        {"verdict": "GREEN", "test_path": "test_fix.py"},
+        {"verdict": "GREEN", "test_path": "test_fix.py", "pytest_rc": 1},
+        {"verdict": "GREEN"},
+    ]
+
+    for callback_result in callbacks:
+        fake = lambda diff, tests, sandbox, rules, result=callback_result: result
+        res = build_verdict("not python at all {{{", sie_results={"guard_label": "safe"},
+                            remediate_fn=fake)
+        assert res["verdict"] == "YELLOW"
+        assert any("remediation pending" in reason for reason in res["why"])
+
+
+def test_build_verdict_accepts_only_complete_remediation_evidence():
+    verified_result = {
+        "verdict": "GREEN",
+        "test_path": "tests/test_format.py",
+        "pytest_rc": 0,
+        "candidate_applied": True,
+        "placeholder_test": False,
+        "gate_rechecked": True,
+        "gate_verdict": "GREEN",
+    }
+    callback = lambda diff, tests, sandbox, rules: verified_result
     res = build_verdict("not python at all {{{", sie_results={"guard_label": "safe"},
-                        remediate_fn=fake)
+                        remediate_fn=callback)
     assert res["verdict"] == "GREEN"
-    assert any("agent-fix" in w for w in res["why"])
-    clear_recent()
 
 
 def test_no_new_third_party_imports_in_api():

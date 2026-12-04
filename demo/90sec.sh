@@ -57,7 +57,7 @@ gate \
   '{"diff":"SYNTHETIC / INJECTED replay payload: auth helper lacks an empty-token guard","budget_cents":20}'
 
 gate \
-  '0:35 COVERAGE EXERCISE - SYNTHETIC / INJECTED replay payload' \
+  '0:35 COVERAGE EXERCISE - SYNTHETIC / INJECTED; remediation parked for human review' \
   '{"diff":"SYNTHETIC / INJECTED replay payload: cart_total changed without a covering test","budget_cents":20}'
 
 say "1:15 PROOF - job $JOB"
