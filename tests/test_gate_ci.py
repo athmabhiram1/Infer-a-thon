@@ -112,4 +112,3 @@ def test_connection_failure_returns_five():
     server.server_close()
     result = invoke_cli(endpoint)
     assert result.returncode == 5
-
