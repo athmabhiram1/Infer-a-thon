@@ -408,7 +408,7 @@ def test_gate_drops_non_json_provider_metadata_before_api_and_worm(
     assert records[-1]["entry"]["metering"] == body["metering"]
 
 
-def test_gate_preserves_normal_json_provider_usage(monkeypatch, isolated_route_ledger: Path):
+def test_gate_preserves_approved_numeric_provider_usage(monkeypatch, isolated_route_ledger: Path):
     usage = {"input_tokens": 12, "breakdown": {"cached": 2}, "modes": ["guard"]}
 
     def fake_guard(_diff: str) -> dict:
@@ -426,7 +426,9 @@ def test_gate_preserves_normal_json_provider_usage(monkeypatch, isolated_route_l
 
     assert response.status_code == 200
     assert response.json()["metering"] == {"calls": [{
-        "served_by": "local", "credits_debited": 3, "usage": usage,
+        "served_by": "local",
+        "credits_debited": 3,
+        "usage": {"input_tokens": 12},
     }]}
 
 

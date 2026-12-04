@@ -241,7 +241,11 @@ def test_score_filters_non_json_metadata_and_preserves_normal_usage():
     )
 
     assert invalid["request"] == {"served_by": "local"}
-    assert valid["request"] == {"served_by": "local", "credits_debited": 3, "usage": usage}
+    assert valid["request"] == {
+        "served_by": "local",
+        "credits_debited": 3,
+        "usage": {"input_tokens": 8},
+    }
 
 
 def test_router_keeps_score_request_when_served_margin_is_malformed(monkeypatch):

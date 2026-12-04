@@ -20,7 +20,16 @@ MAX_METERING_CALLS = 20
 MAX_METADATA_DEPTH = 8
 MAX_METADATA_ITEMS = 128
 MAX_METADATA_INTEGER_BITS = 1024
-USAGE_COUNTER_FIELDS = frozenset({"input_tokens"})
+USAGE_COUNTER_FIELDS = frozenset({
+    "input_tokens",
+    "output_tokens",
+    "prompt_tokens",
+    "completion_tokens",
+    "total_tokens",
+    "credits_charged",
+    "pairs",
+    "content_input_tokens",
+})
 
 
 def is_valid_cost(value: object) -> bool:

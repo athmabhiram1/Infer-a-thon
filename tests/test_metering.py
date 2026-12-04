@@ -80,6 +80,35 @@ def test_sanitize_metering_drops_unapproved_usage_metadata_but_keeps_counters():
     }
 
 
+def test_sanitize_metering_preserves_approved_numeric_usage_counters_only():
+    usage = {
+        "input_tokens": 8,
+        "output_tokens": 5,
+        "prompt_tokens": 7,
+        "completion_tokens": 4,
+        "total_tokens": 11,
+        "credits_charged": 2,
+        "pairs": 3,
+        "content_input_tokens": 6,
+        "debug_echo": "provider diagnostic text",
+        "unknown_counter": 9,
+        "breakdown": {"cached": 1},
+    }
+
+    assert sanitize_metering({"usage": usage}) == {
+        "usage": {
+            "input_tokens": 8,
+            "output_tokens": 5,
+            "prompt_tokens": 7,
+            "completion_tokens": 4,
+            "total_tokens": 11,
+            "credits_charged": 2,
+            "pairs": 3,
+            "content_input_tokens": 6,
+        }
+    }
+
+
 def test_sanitize_metering_drops_json_safe_but_semantically_invalid_fields():
     receipt = {
         "served_by": "local",

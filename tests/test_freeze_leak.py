@@ -112,7 +112,7 @@ def test_typed_extract_and_guard_request_metadata_reach_freeze_metering():
     ]
 
 
-def test_freeze_fails_closed_when_combined_provider_receipt_exceeds_limit():
+def test_freeze_drops_unapproved_provider_usage_before_receipt_size_check():
     from gate.metering import MAX_METERING_RECEIPT_BYTES
 
     usage_text = "x" * ((MAX_METERING_RECEIPT_BYTES // 2) - 1)
@@ -134,10 +134,9 @@ def test_freeze_fails_closed_when_combined_provider_receipt_exceeds_limit():
 
     decision = freeze_or_pass("Refactor the parser.", client=LargeMetadataClient(), rules=RULES)
 
-    assert decision.action == "freeze"
-    assert decision.guard_label == "error"
-    assert decision.reasons == ["metering_error"]
-    assert decision.metering == []
+    assert decision.action == "pass"
+    assert decision.guard_label == "safe"
+    assert decision.metering == [{"served_by": "local"}, {"served_by": "local"}]
 
 
 def test_malformed_sie_result_freezes_closed():
