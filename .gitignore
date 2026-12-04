@@ -8,3 +8,5 @@ evidence/*.json
 sie-hf-cache/
 .worktrees/
 docs/context7-log.md
+.slim/deepwork/
+/logs/
