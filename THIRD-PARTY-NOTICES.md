@@ -2,7 +2,8 @@
 
 This project (MIT, see `LICENSE`) depends on the following open-source projects.
 Licenses verified 2026-12-03 via PyPI metadata + upstream repo LICENSE files
-(research log: PLAN.md §7). Re-verify with `pip show <pkg>` at build time —
+(research log: PLAN.md §7); NumPy's current upstream LICENSE.txt and installed
+package metadata checked 2026-12-04. Re-verify with `pip show <pkg>` at build time —
 if any license below has changed, update this file before submitting.
 
 ## Apache-2.0 (include license text + attribution; no other action)
@@ -17,6 +18,7 @@ if any license below has changed, update this file before submitting.
 ## BSD-3-Clause (keep copyright notices)
 - `GitPython` — https://github.com/gitpython-developers/GitPython — BSD-3-Clause
 - `networkx` — https://github.com/networkx/networkx — BSD-3-Clause
+- `numpy` — https://github.com/numpy/numpy/blob/main/LICENSE.txt — BSD-3-Clause (installed metadata also declares licenses for bundled components)
 - `scikit-learn` — https://github.com/scikit-learn/scikit-learn — BSD-3-Clause
 - `uvicorn` — https://github.com/encode/uvicorn — BSD-3-Clause
 - `httpx` — https://github.com/encode/httpx — BSD-3-Clause

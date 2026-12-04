@@ -4,6 +4,44 @@ Final project: SIE-native deterministic PR policy gate + explainer.
 Scope: ONE slice — `diff-in → GREEN/YELLOW/RED + why + tests-to-run + who-to-tag`, exit-code CI hook.
 Stack: Python + FastAPI + Docker + SQLite + `sie-sdk`. No k8s. No web UI beyond 1 static HUD.
 
+## Delivery status (2026-12-04)
+
+The integrated offline test suite passes (`188 passed, 1 skipped`). The approval
+token path, synchronous WORM append, evidence verification, and CI verdict hook
+are implemented and covered by offline tests. The `make up` health probe now
+targets the API on port 8000. These code checks do not complete the live gate.
+
+The offline labeled replay reports `n=35`, precision `0.600`, recall `1.000`,
+router precision `0.286`, PII recall `1.000`, jailbreak block rate `1.000`,
+guard attack block rate `1.000`, and abstain rate `0.000`. These are synthetic
+replay metrics; flagship win rate, cost-matched-random savings, production p95,
+and cost/rework comparisons have not been measured.
+
+One real SIE Serverless encode smoke succeeded on 2026-12-04 (`BAAI/bge-m3`,
+1024 dimensions). That smoke reports no request trace, `served_by`, or cost; a
+full `/gate` diff round-trip with observed provider metering remains pending.
+One live reranker `score()` request initially reached SIE but the old adapter
+raised `TypeError` on `ScoreEntry` dictionaries. After the test-first adapter
+fix, a corrected call succeeded with `served_by=local`, request ID
+`01a24211-9cdd-7b42-b212-70698ce5d178`, and `credits_debited=1`. The response
+had no `cost_usd` field; no dollar cost is inferred. A full `/gate` diff
+round-trip with observed provider metering remains pending.
+
+Still pending: complete image/model digests and prewarm evidence; a run bundle
+with measured warm-up and metering; a 20/20 exact metering sample; fresh-clone
+startup timing; distinct reviewer credentials for the live SRE path; demo video
+and submission/admin confirmation. The local remediation path intentionally
+remains YELLOW for safe requests: no target-tree
+patch contract or independent candidate test/re-gate verifier exists, so the
+planned YELLOW-to-GREEN beat is not available. Optional §6 features remain
+deferred until the main live gate is green.
+
+The current replay evaluation is synthetic. Do not report flagship win rate,
+cost-matched-random savings, production p95, or frontier-only comparison without
+new measured data. The #11560 result is a static finding in the fetched PR diff:
+the new helper returns the parsed bearer parameter without checking it is
+non-empty. The local exercise remains synthetic, and no live 200 is claimed.
+
 ## 0. Non-negotiable build rules (read before any code)
 
 1. **Context7 gate:** before writing ANY code with FastAPI/Docker, query Context7 for that exact concept.
@@ -91,14 +129,17 @@ ALWAYS label the payload as injected — claiming the upstream PR contains it is
   (frontier-only vs SIE-gated agent).
 - **Day 4 (Dec 7) — Dry run, compliance, submit.** Fresh `git clone` <5min to 200 OK;
   LICENSE + THIRD-PARTY-NOTICES + "How AI was used"; 90-sec demo
-  (GREEN → RED block → YELLOW-to-GREEN agent fix + pre-recorded backup tab); submit before cutoff.
+  (GREEN → RED block → YELLOW held for human review; include YELLOW-to-GREEN only
+  if candidate application, tests, and full re-gate are independently verified;
+  keep a pre-recorded backup tab); submit before cutoff.
 
 ## 3. Done criteria per day (verifier, not vibes)
 
 - D1: `curl /api/healthz` 200 OK + own `/v1/models/{id}/status` answers + 1 real diff
   end-to-end vs SIE Serverless with logged cost + served_by.
-- D2: `make verify` catches tampered manifest/leak trap + vetoes #11560's missing
-  empty-Bearer guard (flaw family from #15192, fix pattern from #15220) with `[REDACTED]` secret masking.
+- D2: `make verify` catches tampered manifest/leak trap + replays the synthetic
+  empty-Bearer guard exercise with `[REDACTED]` masking. Describe #11560 only as
+  a static diff finding; never claim a live empty-Bearer response.
 - D3: cart_total() YELLOW PR autonomously gains a passing test and clears GREEN on re-gate;
   eval metrics table generated.
 - D4: clean-clone smoke test passes; compliance checks green; demo video + repo submitted.
@@ -120,11 +161,13 @@ and the autopilot agent that fixes things with no proof."
 
 - 0:00 GREEN — fastapi#16802 (merged Sentry SDK 3.0.0 bump + telemetry test fix, +15/-6, YuriiMotov) → SHIP. Human test-fix PR, not a dependabot bump; zero core-logic risk, display/test-only callers.
   ("The linter gate would hold this for a coverage number. The call graph said safe.")
-- 0:15 RED — fastapi#11560 (OPEN OAuth2ClientCredentials PR, +318/-0): new auth helper WITHOUT the empty-Bearer guard this project already learned it needs (Discussion #15192 documented `Authorization: Bearer ` accepted with an empty token; #15220 fixed the sibling helpers with an `or not param` guard — the new class lacks it). VETO: missing guard + auth surface; any secret `[REDACTED]`.
+- 0:15 RED — fastapi#11560 (OPEN OAuth2ClientCredentials PR): STATIC finding in the fetched diff—the added helper returns the parsed bearer parameter without checking it is non-empty. Say exactly: "guard missing from fetched code." Discussion #15192 and fix #15220 provide sibling-helper history. Keep the local replay labeled synthetic; do not claim a live 200.
   Rerank flip OFF→ON changes top-1 and margin live on screen (figures read live from the ledger — never quote placeholders).
   ("The chatbot gate said 'looks fine' — fluent, wrong. The graph knew.")
-- 0:35 YELLOW → GREEN — `cart_total()` missing coverage → agent drafts test in sandbox,
-  pytest passes, re-gate GREEN. ("A dashboard stops here. BatonGate finishes the job — with receipts.")
+- 0:35 YELLOW — `cart_total()` missing coverage → show the parked human-review
+  result. Only show a YELLOW → GREEN transition if the agent applies a real patch,
+  runs a non-placeholder test, and independently re-gates the exact candidate.
+  ("A dashboard stops here. BatonGate keeps the handoff visible — with receipts.")
 - 0:55 SRE — `webhook_deleted.yaml` dangling endpoint → RED → dry-run fix → single-use
   approval → GREEN. ("The outage the dashboard called healthy.")
 - 1:15 PROOF — evidence card → Copy bundle → `make verify` same hashes.

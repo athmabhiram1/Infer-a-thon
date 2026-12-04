@@ -27,7 +27,7 @@ Re-gating requires the same input content that was approved, since the approval 
 
 ## Fix Round 1
 
-Fix commit: `0844755` ? `Require canonical approval input digests`.
+Fix commit: `82c2cc0` ? `Require canonical approval input digests`.
 
 - Corrected the initial implementation commit reference to `eb97da9`.
 - Added a regression test for a 64-character digest containing embedded whitespace. RED was confirmed: issuance did not raise `ApprovalError`.
