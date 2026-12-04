@@ -16,8 +16,10 @@
 | Commit | Obtain with `git rev-parse HEAD` at presentation time |
 | Evidence bundle | Create and validate with `make evidence` then `make verify` |
 
-The integrated full suite passed `246` tests with `1` skipped after the
-chunk-boundary regression fix. This code-test evidence does not
+The final integrated full suite passed `252` tests with `1` skipped under
+Python 3.11 after the chunk-boundary and startup-readiness fixes. Python 3.12
+source compilation passes, but pytest and FastAPI are unavailable there. This
+code-test evidence does not
 replace a successful live guard, complete freezer digests, a run bundle, or
 exact 20/20 metering. Historical pre-fix evidence recorded a 13-row ledger and
 an earlier live failure; it is retained only as history, not current source

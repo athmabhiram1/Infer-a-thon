@@ -20,6 +20,7 @@
 - [ ] Record a demo video that visibly shows SIE working; no video is recorded in the repository.
 - [ ] Read the organizer Problem Statements document; its Google Docs URL/export was inaccessible in this session.
 - [ ] Complete rehearsal and administrative submission steps.
-- [ ] Finish the whole-branch review and final verification before pushing the feature branch.
+- [x] Complete whole-branch review, scoped readiness re-review, and final offline verification.
+- [ ] Reconcile the inherited UI scope: `PLAN.md` limits this slice to one static HUD, while `web/` already exists on `origin/main`. This branch does not modify `web/`.
 
 The receipt does not prove that the active guard (`Qwen/Qwen3Guard-Gen-4B`), PII extractor (`fastino/gliner2-large-v1`), or 4B reranker loaded. Those roles remain unavailable under the current local CPU profile; therefore a valid prewarm receipt does not by itself make `/gate` ready for a successful verdict.
