@@ -70,3 +70,27 @@ def test_unsigned_fallback_flagged(tmp_path, monkeypatch):
     # unsigned still verifies (chain intact) but is explicitly flagged
     ok, _ = verify_bundle(b, "evidence")
     assert ok
+
+
+def test_pack_carries_evidence_spec_fields(tmp_path, monkeypatch):
+    """pack() output carries the full Lane-2 evidence contract."""
+    monkeypatch.chdir(tmp_path)
+    import hashlib
+
+    os.makedirs("policies", exist_ok=True)
+    with open("policies/guard.yaml", "w", encoding="utf-8") as f:
+        f.write("policies: []\n")
+    diff = "diff --git a/q.py b/q.py\n+secret = 1\n"
+    b = pack("ev_spec", "RED", ["secret"], "local", 0.004, diff)
+    assert b["$schema"] == "batonGate/v1"
+    assert b["parent_evidence_id"] is None
+    assert isinstance(b["policy_hash"], str) and len(b["policy_hash"]) == 64
+    assert b["served_by"] == "local"
+    assert b["cost_usd"] == 0.004
+    assert b["diff_sha256"] == hashlib.sha256(diff.encode()).hexdigest()
+    assert b["diff_bytes"] == len(diff.encode())
+    assert isinstance(b["payload_digest"], str) and len(b["payload_digest"]) == 64
+    b = sign(b)
+    assert b["signature"].get("unsigned") is True  # no cosign offline: flagged, never faked
+    ok, reason = verify_bundle(b, "evidence")
+    assert ok, reason

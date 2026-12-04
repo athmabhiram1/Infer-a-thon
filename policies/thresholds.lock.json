@@ -1,0 +1,33 @@
+{
+  "policies": {
+    "injection-block": {
+      "f1": 0.714,
+      "n": 35,
+      "precision": 1.0,
+      "recall": 0.556,
+      "sklearn": true,
+      "status": "calibrated",
+      "threshold": 0.9
+    },
+    "pii-redact": {
+      "f1": 0.875,
+      "n": 35,
+      "precision": 1.0,
+      "recall": 0.778,
+      "sklearn": true,
+      "status": "calibrated",
+      "threshold": 0.9
+    },
+    "secret-block": {
+      "f1": 0.833,
+      "n": 35,
+      "precision": 1.0,
+      "recall": 0.714,
+      "sklearn": true,
+      "status": "calibrated",
+      "threshold": 0.9
+    }
+  },
+  "source": "evals/golden/lane1_golden.jsonl+tests/vectors_lane1.jsonl (policy-regex signals)",
+  "status": "calibrated"
+}

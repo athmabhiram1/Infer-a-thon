@@ -101,7 +101,11 @@ def build_manifest() -> dict:
         "sie_server_image": SIE_SERVER_IMAGE,
         "image_digest": "sha256:" + _sha_bytes(SIE_SERVER_IMAGE.encode()),
         "models": [
-            {"id": mid, "sha256": _sha_bytes(mid.encode())} for mid in model_ids
+            # Offline: model weight digests are NOT measurable without a
+            # pre-warmed SIE server + registry access. Never fabricate them
+            # (e.g. sha256 of the ID string). Marked pending-prewarm until a
+            # live `scripts/prewarm.py` run pins real digests.
+            {"id": mid, "sha256": "pending-prewarm"} for mid in model_ids
         ],
         "sdk_version": _sdk_version(),
         "policies_sha256": policies_sha,
@@ -151,7 +155,9 @@ def verify_manifest(path: str) -> bool:
     if stored_ids != current_ids:
         return False
     for m in manifest.get("models", []):
-        if m.get("sha256") != _sha_bytes(m.get("id", "").encode()):
+        # Offline truth: only the pending-prewarm marker is valid until a
+        # live prewarm pins real weight digests. Anything else is drift/fabrication.
+        if m.get("sha256") != "pending-prewarm":
             return False
     return True
 
