@@ -1,84 +1,62 @@
-# DEMO SCRIPT — 90 seconds, BatonGate (Track 2)
+# BatonGate 90-second demo: claims with provenance
 
-Cockpit: `ui/cockpit.html` served by the API (or opened against a stub
-`/v1/_debug/recent` JSON). Keep the URL bar visible the whole time.
-One rule for the room: **the LLM only narrates — it never decides the verdict.**
+Keep the URL bar visible. The only claim about a live verdict is the JSON that
+the running API returns. The runner prints that JSON as `API returned (not
+scripted)` and fails instead of inventing a result.
 
-> **Presenter's first line:** "2:47 AM. Deploy window. Three tools already failed us
-> tonight — the chatbot gate that says everything looks fine, the linter gate that
-> only knows taint rules, and the autopilot agent that fixes things with no proof.
-> BatonGate is the handoff check that actually reads the code."
+## Source legend
 
-## The three contenders (name the pattern, never the vendor)
+- **Verified repository fact:** a statement backed by a checked-in source named
+  below.
+- **Synthetic / injected replay:** local exercise input; it is not an upstream
+  PR diff or a claim about upstream behavior.
+- **Illustrative:** a visual aid only. Replace it with a ledger/evidence value
+  before presenting it as measured.
 
-| Contender | What it does | How it fails tonight |
+## Beats
+
+| Time | Screen and narration | Provenance rule |
 |---|---|---|
-| The chatbot gate | LLM reads the diff, writes "LGTM" | Approves the auth bypass — fluent, wrong |
-| The linter gate | Taint rules + coverage thresholds | Holds the safe rename for a coverage number; waves the 1-line bypass (no rule for `verify_otp`) |
-| The autopilot agent | Frontier model rewrites code, opens PR | Fixes `cart_total` with a test that passes while the hole stays (hidden-failure class); no receipts, surprise bill |
+| 0:00-0:15 | Run `demo/90sec.sh`. The clean-candidate replay payload is explicitly synthetic/injected. Read the returned verdict; do not preannounce GREEN. | The checked-in plan records `fastapi#16802` as a verified showcase reference, but the runner does not fetch or replay its upstream patch. |
+| 0:15-0:35 | Show the synthetic auth-guard exercise. Say: "Discussion #15192 documented the empty-Bearer flaw in sibling helpers; #15220 added an empty-token guard to those siblings." | `fixtures/fastapi-11560/README.md`. Do **not** say #11560 contains the exercise payload, lacks the guard, or returns 200 for an empty Bearer token. |
+| 0:35-0:55 | Show the synthetic `cart_total` coverage exercise and the API result. Demonstrate a YELLOW-to-GREEN remediation only when the sandbox test output and re-gate evidence are visible. | Without those artifacts, describe it as a planned replay case, not a completed agent fix. |
+| 0:55-1:15 | Show the SRE dry-run only when its API route, authenticated reviewer receipt, and linked WORM entries are live. Configure distinct `BATONGATE_BUILDER_ID` and `BATONGATE_APPROVER_ID` values plus `BATONGATE_APPROVER_TOKEN`; otherwise state that the beat is unavailable and skip it. | Never simulate an approval or a re-gate success in the live runner. The approval credential must not appear on screen or in the ledger. |
+| 1:15-1:30 | Show `/v1/_debug/recent`, then run `make verify`. Read costs, routing, readiness, and hashes only from its live evidence/ledger output. | Missing fields are unknown, not zero or a placeholder. |
 
-BatonGate's answer to all three: deterministic Python decides, SIE senses
-(rerank/classify/extract/guard), every verdict carries evidence + cost.
+## Verified FastAPI fact boundary
 
-## Beats (the night unfolds)
+The local #11560 attribution file records a captured claim that the PR was open
+and added an OAuth2 client-credentials helper. It also records that whether the
+new helper has an empty-token guard is **unverified**. The offline fixture is
+synthetic and tests only the harness path. `scripts/repro_empty_bearer.py`
+may check a current upstream file when network access is available; use its
+actual output rather than this document for any current-PR claim.
 
-| Time | What's on screen | Presenter says | Slop-killer line |
-|---|---|---|---|
-| 0:00–0:15 READY + GREEN | Zone A: green **LOADED 92/100** badge, model digests, Retry-After "—". Scan enabled. Scan fastapi#16802 (merged Sentry SDK 3.0.0 bump + telemetry test fix, +15/-6, human test-fix PR, zero core-logic risk) → **SHIP**. | "Gate is warm — no cold 503 on camera. A real merged upstream PR: Sentry bump plus its telemetry fix. The linter gate would hold this for a coverage number. The call graph says safe — SHIP." | "Same diff, same answer, every run — deterministic, not vibes." |
-| 0:15–0:35 RED | Scan fastapi#11560 (OPEN OAuth2ClientCredentials PR, +318/-0): new auth helper WITHOUT the empty-Bearer guard this project already learned it needs (Discussion #15192 documented it, #15220 fixed the siblings — the new class lacks it) → **BLOCK**, secret `[REDACTED]`. Flip rerank **OFF→ON**: margin widens, top-1 flips to the auth file, counterfactual $ drops (figures read live from the ledger). | "One PR. New auth code, no empty-token guard. The chatbot gate read this and said 'looks fine' — fluent, wrong. BatonGate traced the auth surface and the missing guard pattern. BLOCK — and rerank is what surfaced it. Note exactly what we claim: the guard is missing from the fetched code — we are not asserting a live 200, the harness tests that separately." | "One PR beat the whole dashboard. The graph knew; line count didn't." |
-| 0:35–0:55 YELLOW→GREEN | `cart_total()` missing coverage → HOLD. Agent drafts test in sandbox → pytest passes → re-gate **GREEN**. Show sandbox dir + test output + linked GREEN row. | "A dashboard stops here with a yellow badge. BatonGate's agent wrote the missing test in a sandbox, pytest passed, re-gate GREEN. The autopilot agent would have done this with no proof and a surprise bill — here's the test, the log, and the $0.0004." | "BatonGate doesn't just say NO — it finishes the job and proves it." |
-| 0:55–1:15 SRE | `webhook_deleted.yaml` → EndpointSlice shows the endpoint gone, nothing references the receiver → **RED (dangling)** → dry-run fix → single-use approval → re-gate **GREEN**, linked WORM entries. | "Same night, different pager. The dashboard said healthy — the endpoint is gone and nothing references the receiver. Dry-run, approve once, GREEN. The outage the dashboard called healthy." | "Two lanes, one ledger. Every merge is a handoff — BatonGate checks the baton." |
-| 1:15–1:30 PROOF | Evidence card (eval_id, leak, guard score, cost, diff sha) → **Copy bundle** → `make verify` prints same hashes. Close line ↓ | "Eval id, leak status, guard score, cost, diff sha — copy the bundle, it matches the ledger. Four decisions, one ledger, zero hand-waving." | *"Three tools failed us tonight. One gate held the handoff. Same diff, same answer, every run."* |
+## Cost, readiness, and redaction
 
-Calibration curve (Zone C) + WORM ticker (Zone D) stay visible throughout as
-persistent proof furniture — point at the lock-sha caption during RED, click
-**Verify chain** during PROOF. If the 90s clock runs tight, CALIB becomes a
-one-liner ("thresholds locked, hash-pinned") and WORM verify runs under PROOF.
+- Do not display a readiness score, `loaded` state, Retry-After, cost, or
+  counterfactual value unless the displayed live API/evidence record supplies it.
+- Render secrets as `[REDACTED]`; do not paste a fixture secret into the HUD or
+  speaker notes.
+- The narrator may explain that deterministic policy decides and an LLM may
+  narrate. Do not attribute a verdict to narration.
 
-## Fallback line (say it, don't stall)
+## Fallback
 
-> "Live is warming — rolling the pre-recorded tab: *replay from 2 min ago, same job_id.* Same hashes, same verdicts."
+Before presenting, set `REPLAY_URL` to a prepared recording. If `/healthz`, a
+gate call, or the debug endpoint fails, `demo/90sec.sh` exits with status 2 and
+prints the recording location. Say: "The live API is unavailable; I am switching
+to the labeled recording." Do not say the recording has the same hashes or
+verdicts unless its evidence bundle proves that statement.
 
-Keep a second tab open with the recording before you start. Switch, don't debug.
+## Judge answers
 
-## Recording checklist
+**Does the LLM decide?** No. The claimed decision source is deterministic policy;
+only an evidence record can substantiate a particular run.
 
-- [ ] URL bar visible in every shot (proves real app, not slides)
-- [ ] One full pass in a narrow/mobile viewport — zones stack A→verdict→B→C→D→E
-- [ ] No raw secrets on screen — leaks render as `[REDACTED]` (check the RED row)
-- [ ] 1 BLOCK + 1 SHIP + 1 agent-fixed GREEN visible on camera
-- [ ] Toggle flip captured mid-animation (margin bar + counterfactual $)
-- [ ] `Verify chain` click captured with the `✓ CHAIN OK` result
-- [ ] Offline-safe: no external fonts/assets; page renders with API down (stub state)
-- [ ] Backup tab open before slot starts (fallback line rehearsed once)
+**Did FastAPI return 200 for an empty Bearer token?** We do not claim that.
+The checked-in source limits the verified history to sibling helpers and labels
+the #11560 question unverified.
 
-## Trap questions + answers (pre-loaded, 20s each)
-
-1. **"Doesn't the LLM decide the verdict?"**
-   No. Guards, hashes, and calibrated votes decide; the LLM writes one summary
-   sentence at most. Unplug the LLM and every verdict stays identical —
-   rerank margin, policy hit, and test result don't come from it.
-
-2. **"What happens when a model is cold / errors mid-demo?"**
-   Fail closed. The readiness badge flips to PROVISIONING, Scan locks, and the
-   Retry-After state shows the backoff. A malformed guard vote is a BLOCK,
-   never a silent ALLOW. The backup tab covers a dead venue network.
-
-3. **"Where do the cost numbers come from — did you make them up?"**
-   From response headers plus the per-decision ledger (`decision_id, tokens, $, model`).
-   Every table row carries its cost, the WORM chain pins it, and `make verify`
-   replays the same totals. Copy the evidence bundle and check. The
-   counterfactual ($0.018 frontier-only vs $0.0004 gated) is computed, not claimed.
-
-4. **"Why not just use [chatbot gate / linter / autopilot agent]?"**
-   Each gets one thing right and the demo shows where it stops: the chatbot
-   can't prove, the linter can't see business logic, the autopilot can't show
-   receipts. BatonGate is the handoff check after all three — cheap enough to
-   run on every PR, strict enough to block, and it finishes with proof.
-
-5. **"Did that FastAPI PR actually return 200 on an empty token?"**
-   We do NOT claim that. What we verified: Discussion #15192 documents the flaw
-   in the sibling helpers, #15220 fixed them with an `or not param` guard, and
-   the new #11560 class lacks that guard — the veto is on the missing guard in
-   code we fetched, reproducible via `scripts/repro_empty_bearer.py`. If a judge
-   asks, run the harness live: it says exactly what was checked and what wasn't.
+**Where did that number come from?** If it is not on the displayed ledger or
+evidence record, it is illustrative and should not be used as a measurement.

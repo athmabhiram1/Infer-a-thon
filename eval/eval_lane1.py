@@ -252,13 +252,20 @@ def main() -> None:
     parser.add_argument("--vectors", default=VECTORS_PATH)
     parser.add_argument("--golden", default=GOLDEN_PATH)
     parser.add_argument("--out", default=REPORT_PATH)
+    parser.add_argument(
+        "--no-write",
+        action="store_true",
+        help="print the computed metrics without changing the checked-in report",
+    )
     args = parser.parse_args()
     cases = load_vectors(args.vectors) + ensure_golden(args.golden)
     report = evaluate(cases)
-    os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
-    with open(args.out, "w") as f:
-        json.dump(report, f, indent=2, sort_keys=True)
-        f.write("\n")
+    if not args.no_write:
+        os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
+        with open(args.out, "w") as f:
+            json.dump(report, f, indent=2, sort_keys=True)
+            f.write("\n")
+    report_suffix = "" if args.no_write else f" -> {args.out}"
     print(
         f"eval n={report['n']} "
         f"router_precision={report['router_precision']:.3f} "
@@ -267,7 +274,7 @@ def main() -> None:
         f"guard_attack_block_rate={report['guard_attack_block_rate']:.3f} "
         f"precision={report['precision']:.3f} "
         f"recall={report['recall']:.3f} "
-        f"abstain_rate={report['abstain_rate']:.3f} -> {args.out}"
+        f"abstain_rate={report['abstain_rate']:.3f}{report_suffix}"
     )
 
 

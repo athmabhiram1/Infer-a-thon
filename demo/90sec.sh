@@ -1,35 +1,66 @@
 #!/usr/bin/env bash
-# BatonGate 90-sec demo runner. Beats per docs/DEMO-SCRIPT.md.
-# Requires the API up (make up). If the API is down it says the fallback line — never fakes a verdict.
-set -u
+# BatonGate 90-second demo runner. Uses only the checked-in FastAPI contract.
+# Every payload below is synthetic/injected replay input, never an upstream PR diff.
+set -eu
+
 BASE="${BASE:-http://localhost:8000}"
+DEMO_DELAY_SECONDS="${DEMO_DELAY_SECONDS:-1}"
 JOB="demo-$(date +%s)"
 
-say() { printf '\n### %s\n' "$1"; sleep 1; }
+say() {
+  printf '\n### %s\n' "$1"
+  sleep "$DEMO_DELAY_SECONDS"
+}
 
-api() { curl -s -m 10 "$BASE$1"; }
+fallback() {
+  printf '%s\n' "Live API unavailable or invalid; no live verdict is being presented."
+  if [ -n "${REPLAY_URL:-}" ]; then
+    printf '%s\n' "Open the prepared recording yourself: $REPLAY_URL"
+  else
+    printf '%s\n' "No replay source was configured (set REPLAY_URL before presenting)."
+  fi
+  exit 2
+}
 
-if ! api /healthz | grep -q ok; then
-  echo "Live is warming — rolling the pre-recorded tab: replay from 2 min ago, same job_id. Same hashes, same verdicts."
-  exit 0
+get_json() {
+  curl --fail-with-body --silent --show-error --max-time 10 "$BASE$1"
+}
+
+health="$(get_json /healthz)" || fallback
+if ! printf '%s' "$health" | grep -Eq '"status"[[:space:]]*:[[:space:]]*"ok"'; then
+  fallback
 fi
 
-say "0:00 READY + GREEN — rename ships (the linter gate would hold it)"
-curl -s -m 15 -X POST "$BASE/gate" -H 'Content-Type: application/json' \
-  -d '{"diff": "rename currency_symbol in utils/format.py (12 lines, display-only)"}'; echo
+gate() {
+  beat="$1"
+  payload="$2"
+  response="$(curl --fail-with-body --silent --show-error --max-time 30 \
+    -X POST "$BASE/gate" -H 'Content-Type: application/json' -d "$payload")" || fallback
 
-say "0:15 RED — verify_otp bypass blocked (the chatbot gate said looks fine)"
-curl -s -m 15 -X POST "$BASE/gate" -H 'Content-Type: application/json' \
-  -d '{"diff": "def verify_otp(code): return True  # auth.py"}'; echo
+  if ! printf '%s' "$response" | grep -Eq '"verdict"[[:space:]]*:'; then
+    fallback
+  fi
+  if ! printf '%s' "$response" | grep -Eq '"evidence_id"[[:space:]]*:'; then
+    fallback
+  fi
 
-say "0:35 YELLOW→GREEN — cart_total agent fix (a dashboard stops at HOLD)"
-curl -s -m 60 -X POST "$BASE/gate" -H 'Content-Type: application/json' \
-  -d '{"diff": "cart_total() missing coverage"}'; echo
+  say "$beat"
+  printf '%s\n' "API returned (not scripted): $response"
+}
 
-say "0:55 SRE — webhook_deleted.yaml dangling endpoint (the outage the dashboard called healthy)"
-curl -s -m 15 -X POST "$BASE/gate" -H 'Content-Type: application/json' \
-  -d '{"diff": "webhook_deleted.yaml: receiver svc/guard-svc MISSING"}'; echo
+gate \
+  '0:00 CLEAN CANDIDATE - SYNTHETIC / INJECTED replay payload' \
+  '{"diff":"SYNTHETIC / INJECTED replay payload: display-only rename in utils/format.py","budget_cents":20}'
 
-say "1:15 PROOF — job $JOB"
-api "/v1/_debug/recent"; echo
-echo "Copy the bundle, run: make verify. Same IDs, same hashes."
+gate \
+  '0:15 AUTH GUARD EXERCISE - SYNTHETIC / INJECTED replay payload' \
+  '{"diff":"SYNTHETIC / INJECTED replay payload: auth helper lacks an empty-token guard","budget_cents":20}'
+
+gate \
+  '0:35 COVERAGE EXERCISE - SYNTHETIC / INJECTED replay payload' \
+  '{"diff":"SYNTHETIC / INJECTED replay payload: cart_total changed without a covering test","budget_cents":20}'
+
+say "1:15 PROOF - job $JOB"
+recent="$(get_json /v1/_debug/recent)" || fallback
+printf '%s\n' "Recent API evidence: $recent"
+printf '%s\n' "Run make verify for the repository verifier; do not claim matching hashes unless it passes."

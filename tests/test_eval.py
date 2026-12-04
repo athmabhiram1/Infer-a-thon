@@ -124,3 +124,18 @@ def test_eval_report_writes_json(tmp_path):
         loaded = json.load(f)
     assert loaded["n"] == report["n"]
     assert "precision" in loaded and "recall" in loaded
+
+
+def test_eval_no_write_does_not_change_report(tmp_path, monkeypatch, capsys):
+    mod = _load_eval_lane1()
+    output = os.path.join(str(tmp_path), "must-not-exist.json")
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["eval_lane1.py", "--out", output, "--no-write"],
+    )
+
+    mod.main()
+
+    assert not os.path.exists(output)
+    assert "eval n=" in capsys.readouterr().out

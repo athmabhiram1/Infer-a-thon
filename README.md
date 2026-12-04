@@ -3,14 +3,14 @@
 *Every merge is a handoff. BatonGate checks the baton before it passes.*
 
 Workflow: a reviewer opens a pull request on fastapi/fastapi (large real-world repo, SHA pinned in `targets/fastapi/`); today they eyeball the diff, guess the blast radius, and hope CI catches what they missed. BatonGate does that triage deterministically instead.
-Input: a PR diff (unified diff + file list) from a real repository, via `POST /gate` or CI hook.
-Action: returns GREEN (ship) / YELLOW (needs test — remediation agent drafts it, runs pytest in a sandbox, and re-gates) / RED (block) with why + tests-to-run + who-to-tag + evidence bundle.
-Proof: every verdict cites changed functions, callers, and test results; `make verify` replays 20 traps + metering check offline; 90-sec demo shows GREEN → RED block → YELLOW-to-GREEN agent fix on real diffs.
+Input: a unified PR diff from a real repository, via `POST /gate`.
+Action: returns GREEN / YELLOW / RED with reasons, route hints, and observed provider metering when available. Missing measurements remain unknown. Remediation and SRE routes are bounded, dry-run-first flows.
+Proof: `make verify` checks the freezer, evidence, WORM chain, metering rows, lane eval, and full offline test suite. Demo claims must be backed by the live API response or a labeled synthetic replay.
 
 Superlinked has permission to republish this project as an example.
 
 `diff-in → GREEN/YELLOW/RED + why + tests-to-run + who-to-tag`, exit-code CI hook.
-SIE decides verdict (rerank + classify + extract + guard). LLM only narrates. Fail-closed.
+SIE supplies model signals; deterministic Python decides. LLM only narrates. Fail-closed.
 
 - Track: Infer-a-Thon Track 2 (Agentic Engineering: reviewing pull requests)
 - Build: Dec 3–7 sprint · Submit by Dec 7 · Mentor Dec 12 · Top-5 Dec 14–15 · Finals Dec 20
@@ -24,7 +24,7 @@ SIE-senses/Python-decides split; fail-closed veto chain; cost-vs-random ledger;
 all thresholds calibrated on own-traffic, never copied. AI drafted code and ran
 literature sweeps; every architectural claim survived falsification review
 (see `contradictions-map.md`, hypotheses H1–H4) and is enforced by tests
-(`make verify` replays 20 traps + metering 20/20). Team: 1 solo builder, Dec 3–7 sprint.
+(`make verify` runs the offline trap corpus and validates recorded gate metering). Team: 1 solo builder, Dec 3–7 sprint.
 
 ## License & attribution
 
@@ -37,12 +37,21 @@ unmodified CI binaries only, never vendored). Model weights are never distribute
 
 ```bash
 cp .env.example .env   # add SIE_API_KEY for Serverless, or leave empty for local
+python3.12 -m pip install -r requirements.txt  # SIE SDK requires Python 3.12
 make up      # SIE + API + HUD, healthcheck-gated
 make demo    # 3 cases: secret BLOCK, injection BLOCK, risky-dep BLOCK/REDACT
-make verify  # freezer digest + 20-trap replay + metering 20/20
-make evidence# timestamped bundle matching HUD
+make evidence  # set RUN_ID and measured WARM_MS first
+make verify  # freezer, evidence, WORM, metering, eval, and full tests
 make down    # stop, keeps sie-hf-cache volume
 ```
+
+The SRE approval endpoint is disabled until `.env` has distinct builder and
+reviewer IDs plus a reviewer token. `POST /sre/approve` also requires the
+matching `X-Approver-ID` and `X-Approver-Token` headers. The token is never
+written to the WORM ledger.
+
+The release verifier intentionally stays red while image/SDK/model pins are
+pending, run evidence is absent, or fewer than 20 gate verdicts are recorded.
 
 - Local SIE: `http://localhost:8080` (`SIEClient("http://localhost:8080")`)
 - Serverless: `SIEClient()` with `SIE_API_KEY` (`https://api.superlinked.com`)

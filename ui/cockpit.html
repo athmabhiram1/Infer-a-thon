@@ -225,7 +225,7 @@ tr.flash td{animation:flash 1.2s ease-out}
     <div class="zone full" id="zoneF" aria-label="Session spend vs frontier baseline">
       <h2>F · SPEND <span class="tag">visible rows only</span></h2>
       <div class="coststrip">
-        <span>Total Spend <span class="big" id="costSpend">$0.0000</span></span>
+        <span>Total Spend <span class="big" id="costSpend">—</span></span>
         <span class="base">Frontier-Only Baseline <span class="big" id="costBase" style="color:var(--mut)">—</span></span>
         <span class="save" id="costSave">no rows yet</span>
         <span class="by" id="costBy">no rows yet</span>
@@ -285,7 +285,6 @@ tr.flash td{animation:flash 1.2s ease-out}
    placeholders, disabled actions, UNVERIFIED — never invented data. */
 var RERANK_MODEL = "Qwen/Qwen3-Reranker-4B";
 var STATUS_URL = "/v1/models/" + encodeURIComponent(RERANK_MODEL) + "/status";
-var FRONTIER_PER_RUN = 0.0180; /* labeled assumption, see zone F caption */
 var lastData = {requests: []};
 var live = false;        /* true only after a real /v1/_debug/recent 200 */
 var loadedLive = false;  /* true only after a real status LOADED */
@@ -353,10 +352,11 @@ function renderTable(reqs){
 function renderTop(reqs){
   var lats = (reqs||[]).map(function(x){return parseMs(x.lat!=null?x.lat:(x.latency!=null?x.latency:x.latency_ms));})
     .filter(function(n){return !isNaN(n);});
-  var tot = (reqs||[]).reduce(function(a,x){return a+parseMoney(x.cost!=null?x.cost:x.cost_usd);},0);
+  var measured = (reqs||[]).map(function(x){return x.cost!=null?x.cost:x.cost_usd;}).filter(function(v){return typeof v === "number" && isFinite(v);});
+  var tot = measured.reduce(function(a,v){return a+v;},0);
   document.getElementById("p50").textContent = "p50 " + (lats.length?Math.round(pct(lats,.5))+"ms":"—");
   document.getElementById("p95").textContent = "p95 " + (lats.length?Math.round(pct(lats,.95))+"ms":"—");
-  document.getElementById("total").textContent = fmtMoney(tot)+" / "+(reqs||[]).length+" runs";
+  document.getElementById("total").textContent = (measured.length?fmtMoney(tot):"—")+" / "+(reqs||[]).length+" runs";
 }
 /* (A) readiness: ONLY the status endpoint decides LOADED. Anything else ⇒ locked. */
 function parseLoaded(j){
@@ -518,8 +518,9 @@ function renderEvidence(){
 /* (F) cost strip: spend is measured; baseline uses per-row counterfactual when present. */
 function renderCost(reqs){
   reqs = (reqs||[]).slice(-8); /* visible rows only — honest session view */
-  var spend = reqs.reduce(function(a,x){return a+parseMoney(x.cost!=null?x.cost:x.cost_usd);},0);
-  document.getElementById("costSpend").textContent = fmtMoney(spend);
+  var measured = reqs.map(function(x){return x.cost!=null?x.cost:x.cost_usd;}).filter(function(v){return typeof v === "number" && isFinite(v);});
+  var spend = measured.reduce(function(a,v){return a+v;},0);
+  document.getElementById("costSpend").textContent = measured.length?fmtMoney(spend):"—";
   if(!reqs.length){
     document.getElementById("costBase").textContent = "—";
     document.getElementById("costSave").textContent = "no rows yet";
@@ -527,15 +528,21 @@ function renderCost(reqs){
     return;
   }
   var base = reqs.reduce(function(a,x){
+    if(a===null) return null;
     var cf = (x.frontier_cost!=null)?x.frontier_cost:(x.counterfactual!=null?x.counterfactual:null);
-    return a + (cf!=null ? parseMoney(cf) : FRONTIER_PER_RUN);
+    return (typeof cf === "number" && isFinite(cf)) ? a + cf : null;
   },0);
   var by = {};
   reqs.forEach(function(x){ var k = String(x.served_by||"—"); by[k]=(by[k]||0)+1; });
-  document.getElementById("costBase").textContent = fmtMoney(base);
-  var save = base-spend;
-  document.getElementById("costSave").textContent =
-    "saved "+fmtMoney(save)+" ("+(base>0?Math.round(save/base*100):0)+"% vs frontier)";
+  if(base===null || !measured.length){
+    document.getElementById("costBase").textContent = "—";
+    document.getElementById("costSave").textContent = "baseline or spend not reported";
+  }else{
+    document.getElementById("costBase").textContent = fmtMoney(base);
+    var save = base-spend;
+    document.getElementById("costSave").textContent =
+      "saved "+fmtMoney(save)+" ("+(base>0?Math.round(save/base*100):0)+"% vs frontier)";
+  }
   document.getElementById("costBy").textContent =
     Object.keys(by).sort().map(function(k){return k+" "+by[k];}).join(" · ");
 }
