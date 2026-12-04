@@ -1,10 +1,36 @@
 from __future__ import annotations
 
+import subprocess
+import sys
 from dataclasses import dataclass
+from pathlib import Path
 
 import pytest
 
 from scripts.verify_sie_live import encode_smoke, safe_error
+
+
+def test_model_loader_works_when_script_is_loaded_outside_repository(
+    tmp_path: Path,
+) -> None:
+    script_path = Path(__file__).resolve().parents[1] / "scripts" / "verify_sie_live.py"
+    loader = (
+        "import importlib.util, sys; "
+        "spec = importlib.util.spec_from_file_location('verify_sie_live', sys.argv[1]); "
+        "module = importlib.util.module_from_spec(spec); "
+        "spec.loader.exec_module(module); "
+        "print(module._configured_embed_model())"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", loader, str(script_path)],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "BAAI/bge-m3"
 
 
 @dataclass(frozen=True)

@@ -87,6 +87,10 @@ def _dimensions_from_vector(vector: object) -> int | None:
 
 def _configured_embed_model() -> str:
     try:
+        repository_root = str(ROOT)
+        if repository_root not in sys.path:
+            sys.path.insert(0, repository_root)
+
         import yaml
 
         from src.gate.model_registry import assert_allowed
