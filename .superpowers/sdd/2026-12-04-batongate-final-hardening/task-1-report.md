@@ -10,3 +10,22 @@ Remediation now returns a structured YELLOW / human-review result whenever it ca
 
 ## Limitation
 The checked-out environment has no target repository/patch application contract or `SIE_API_KEY`. Therefore the implementation intentionally cannot produce a candidate or claim live remediation verification; it remains YELLOW for human review.
+
+## Fix round 1: reject self-attested evidence
+The API no longer upgrades remediation callbacks to GREEN. Its current runtime has no independent candidate-application, non-placeholder test provenance, or full re-gate verifier, so even a callback that self-asserts every expected field remains YELLOW. Removed the positive test that accepted fabricated proof and added the self-attested callback to the rejection regression.
+
+### Red/green test output
+Before the API change:
+```text
+F                                                                        [100%]
+__________ test_build_verdict_rejects_unverified_remediation_results __________
+E           AssertionError: assert 'GREEN' == 'YELLOW'
+1 failed in 1.32s
+```
+
+After the API change:
+```text
+py -3.11 -m pytest tests/test_api.py tests/test_remediate.py -q
+...................                                                      [100%]
+19 passed in 0.96s
+```

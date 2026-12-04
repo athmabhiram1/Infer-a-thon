@@ -115,6 +115,10 @@ def test_build_verdict_rejects_unverified_remediation_results():
         {"verdict": "GREEN", "test_path": "test_fix.py"},
         {"verdict": "GREEN", "test_path": "test_fix.py", "pytest_rc": 1},
         {"verdict": "GREEN"},
+        # A callback can self-assert every evidence field without doing the work.
+        {"verdict": "GREEN", "test_path": "tests/test_format.py", "pytest_rc": 0,
+         "candidate_applied": True, "placeholder_test": False,
+         "gate_rechecked": True, "gate_verdict": "GREEN"},
     ]
 
     for callback_result in callbacks:
@@ -123,22 +127,6 @@ def test_build_verdict_rejects_unverified_remediation_results():
                             remediate_fn=fake)
         assert res["verdict"] == "YELLOW"
         assert any("remediation pending" in reason for reason in res["why"])
-
-
-def test_build_verdict_accepts_only_complete_remediation_evidence():
-    verified_result = {
-        "verdict": "GREEN",
-        "test_path": "tests/test_format.py",
-        "pytest_rc": 0,
-        "candidate_applied": True,
-        "placeholder_test": False,
-        "gate_rechecked": True,
-        "gate_verdict": "GREEN",
-    }
-    callback = lambda diff, tests, sandbox, rules: verified_result
-    res = build_verdict("not python at all {{{", sie_results={"guard_label": "safe"},
-                        remediate_fn=callback)
-    assert res["verdict"] == "GREEN"
 
 
 def test_no_new_third_party_imports_in_api():

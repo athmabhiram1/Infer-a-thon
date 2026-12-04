@@ -168,22 +168,6 @@ def _maybe_remediate(diff: str, tests_needed: list, remediate_fn) -> dict | None
         return None
 
 
-def _has_verified_remediation(result: dict | None) -> bool:
-    """Accept GREEN only with evidence for every remediation gate."""
-    if not isinstance(result, dict) or result.get("verdict") != "GREEN":
-        return False
-    test_path = result.get("test_path")
-    return (
-        result.get("candidate_applied") is True
-        and result.get("placeholder_test") is False
-        and isinstance(test_path, str)
-        and bool(test_path.strip())
-        and result.get("pytest_rc") == 0
-        and result.get("gate_rechecked") is True
-        and result.get("gate_verdict") == "GREEN"
-    )
-
-
 def sie_guard(diff: str) -> dict:
     """Run the pinned PII extractor and generative guard via the SIE adapter."""
     from src.gate.freeze_leak import freeze_or_pass
@@ -303,12 +287,10 @@ def build_verdict(diff: str, budget_cents: int = 20, sie_results: dict | None = 
 
     # YELLOW -> bounded remediation agent (proposes; gate disposes).
     if color == "YELLOW":
-        agent = _maybe_remediate(diff or "", tests_needed or ["uncovered-change"], remediate_fn)
-        if _has_verified_remediation(agent):
-            color = "GREEN"
-            why = (why + [f"agent-fix: {agent.get('test_path', '?')} pytest rc={agent.get('pytest_rc')}"])[:8]
-        else:
-            why = (why + ["remediation pending: verified candidate and full gate re-check unavailable"])[:8]
+        _maybe_remediate(diff or "", tests_needed or ["uncovered-change"], remediate_fn)
+        # The current runtime cannot verify patch application, test provenance,
+        # or a fresh full-gate result; callback claims cannot upgrade YELLOW.
+        why = (why + ["remediation pending: verified candidate and full gate re-check unavailable"])[:8]
 
     served_by = served_by_from_request(sie_request)
     cost_usd = cost_from_request(sie_request)
