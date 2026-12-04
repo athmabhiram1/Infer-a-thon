@@ -43,7 +43,7 @@
 }
 
 /* Designer theme values live in the landing lane: web/theme/tokens.css.
-   When lane/web-landing publishes it, uncomment the next line (keep it LAST
-   so brand tokens override the shadcn defaults above). Fallback while absent:
-   shadcn default theme above, so `npm run build` stays green.
-   @import "../theme/tokens.css"; */
+   Brand tokens load LAST so they override the shadcn defaults above.
+   (Resolved on merge: tokens.css ships real values; the import below is active.)
+   Fallback while absent: shadcn default theme above, so `npm run build` stays green. */
+@import "../theme/tokens.css";
