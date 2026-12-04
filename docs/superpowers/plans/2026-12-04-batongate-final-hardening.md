@@ -105,7 +105,7 @@
 - Modify: `README.md` only if the CLI usage needs to be documented
 
 **Interfaces:**
-- Produces: a CLI that reads a diff file or stdin, posts it to the configured BatonGate `/gate` endpoint, prints the verdict/evidence ID, and exits 0 only for GREEN. YELLOW, RED, malformed responses, HTTP failures, and transport errors exit nonzero with distinct documented codes.
+- Produces: `python scripts/gate_ci.py [--endpoint URL] [DIFF_FILE|-]`. Read `BATONGATE_URL` when `--endpoint` is omitted; default to `http://localhost:8000/gate`. Read stdin when the file argument is omitted or `-`. Print verdict and evidence ID without echoing the diff. Exit codes: GREEN=0, RED=1, YELLOW=2, malformed response=3, HTTP error=4, transport error=5.
 
 - [ ] Write tests for GREEN, YELLOW, RED, malformed response, and connection failure.
 - [ ] Run the focused tests and confirm the CLI is missing.
