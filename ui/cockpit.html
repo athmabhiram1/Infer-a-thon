@@ -34,7 +34,7 @@ a{color:var(--teal)}
 .zone h2 .tag{float:right;letter-spacing:.02em}
 .full{grid-column:1/-1}
 /* order hooks (mobile uses these) */
-#zoneA{order:1}#verdictZone{order:2}#zoneB{order:3}#zoneC{order:4}#zoneD{order:5}#zoneE{order:6}
+#zoneA{order:1}#verdictZone{order:2}#zoneB{order:3}#zoneF{order:4}#zoneC{order:5}#zoneD{order:6}#zoneE{order:7}
 /* ---------- readiness ---------- */
 #zoneA{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .badge{display:inline-block;font-weight:700;font-size:12px;border-radius:999px;padding:3px 12px;border:1px solid}
@@ -83,6 +83,24 @@ tr.flash td{animation:flash 1.2s ease-out}
 .money{font-size:12px;color:var(--mut);margin-top:8px}
 .money b{color:var(--txt);font-size:15px}
 .money .save{color:var(--green-b);font-weight:700}
+/* ---------- rerank both-paths candidates ---------- */
+#cands{display:grid;gap:6px;margin:10px 0 2px;font-size:12px}
+.cand{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 10px}
+.cand .who{color:var(--dim);font-size:11px;letter-spacing:.06em}
+.cand .t1{color:var(--txt)}
+.cand.winner{border-left:3px solid var(--green)}
+.cand.loser{opacity:.55}
+.cand.loser .t1{text-decoration:line-through;color:var(--mut)}
+#zoneB.rerank-off .bars,#zoneB.rerank-off .money{opacity:.45;filter:grayscale(.4)}
+#zoneB .verdictline{font-size:12.5px;margin:8px 0 0}
+#zoneB .verdictline b{font-size:13px}
+/* ---------- cost strip ---------- */
+.coststrip{display:flex;gap:16px;flex-wrap:wrap;align-items:baseline;font-size:12.5px}
+.coststrip .big{font-size:16px;font-weight:700;color:var(--txt)}
+.coststrip .save{color:var(--green-b);font-weight:700}
+.coststrip .base{color:var(--mut)}
+.coststrip .by{color:var(--mut);font-size:12px}
+.honest{color:var(--dim);font-size:11px;margin:6px 0 0}
 /* ---------- calibration ---------- */
 .calib{background:var(--panel2);border:1px dashed var(--line2);border-radius:10px;padding:10px;text-align:center}
 .calib img{max-width:100%;border-radius:6px;display:block;margin:auto}
@@ -116,7 +134,7 @@ tr.flash td{animation:flash 1.2s ease-out}
 @media (max-width:760px){
   body{padding:10px}
   .grid{display:flex;flex-direction:column}
-  #zoneA{order:1}#verdictZone{order:2}#zoneB{order:3}#zoneC{order:4}#zoneD{order:5}#zoneE{order:6}
+  #zoneA{order:1}#verdictZone{order:2}#zoneB{order:3}#zoneF{order:4}#zoneC{order:5}#zoneD{order:6}#zoneE{order:7}
   .scanrow{flex-direction:column}
   .scanrow button{width:100%}
   .brand .tagline{font-size:11px;margin-left:6px}
@@ -142,7 +160,7 @@ tr.flash td{animation:flash 1.2s ease-out}
     <!-- (A) READINESS STRIP -->
     <div class="zone full" id="zoneA" aria-label="Model readiness">
       <h2>A · READINESS <span class="tag" id="readyTag">checking…</span></h2>
-      <span class="badge loading" id="readyBadge">◌ PROVISIONING</span>
+      <span class="badge loading" id="readyBadge">◌ STARTING</span>
       <span class="digest" id="digests" title="Pinned SIE model digests">bge-m3 <b>sha:…</b> · reranker <b>sha:…</b> · guard <b>sha:…</b></span>
       <span id="retryState">Retry-After: —</span>
     </div>
@@ -166,13 +184,15 @@ tr.flash td{animation:flash 1.2s ease-out}
     </div>
 
     <!-- (B) RERANK TOGGLE -->
-    <div class="zone" id="zoneB" aria-label="Rerank comparison">
-      <h2>B · RERANK OFF → ON</h2>
+    <div class="zone rerank-off" id="zoneB" aria-label="Rerank comparison">
+      <h2>B · RERANK OFF → ON <span class="tag">same diff, both paths stored</span></h2>
       <div class="togglewrap">
         <div class="switch" id="rerankSw" role="switch" aria-checked="false" tabindex="0"
              onclick="flipRerank()" onkeydown="if(event.key===' '||event.key==='Enter'){event.preventDefault();flipRerank()}"></div>
         <span class="tstate off" id="rerankState">OFF · lexical only</span>
       </div>
+      <div id="cands" aria-live="polite"></div>
+      <p class="verdictline" id="rerankVerdict"></p>
       <div class="bars">
         <div class="bar-row"><span>margin</span>
           <div class="bar-track"><div class="bar-fill" id="marginFill"></div></div>
@@ -185,6 +205,18 @@ tr.flash td{animation:flash 1.2s ease-out}
         <span class="save" id="saveLine">45× cheaper, margin 0.04 → 0.31</span></p>
     </div>
 
+    <!-- (F) COST STRIP -->
+    <div class="zone full" id="zoneF" aria-label="Session spend vs frontier baseline">
+      <h2>F · SPEND <span class="tag">visible rows only</span></h2>
+      <div class="coststrip">
+        <span>Total Spend <span class="big" id="costSpend">$0.0000</span></span>
+        <span class="base">Frontier-Only Baseline <span class="big" id="costBase" style="color:var(--mut)">$0.0000</span></span>
+        <span class="save" id="costSave">—</span>
+        <span class="by" id="costBy">local 0 · serverless 0</span>
+      </div>
+      <p class="honest">session view — full ledger in make verify</p>
+    </div>
+
     <!-- (C) CALIBRATION -->
     <div class="zone" id="zoneC" aria-label="Calibration curve">
       <h2>C · CALIBRATION <span class="tag">locked thresholds</span></h2>
@@ -192,8 +224,8 @@ tr.flash td{animation:flash 1.2s ease-out}
         <img src="../evidence/thresholds.png" alt="Precision-recall calibration curve for guard thresholds"
              id="calibImg" onerror="this.style.display='none';document.getElementById('calibPh').style.display='block'">
         <div class="ph" id="calibPh" style="display:none">
-          <span class="big">thresholds.png</span>
-          precision @ 80% recall · guard cut line<br>drop <code>evidence/thresholds.png</code> here before showtime
+          <span class="big">pending calibration</span>
+          no curve yet — run <code>scripts/calibrate.py</code> to emit the PNG<br>never a fake curve
         </div>
       </div>
       <p class="lockline">lock-sha <b id="lockSha">policy … · rules …</b></p>
@@ -206,7 +238,7 @@ tr.flash td{animation:flash 1.2s ease-out}
         <div class="tick"><span class="t">waiting for ledger…</span></div>
       </div>
       <button class="ghostbtn" onclick="verifyChain()">Verify chain</button>
-      <p id="verifyOut" aria-live="polite"></p>
+      <p id="verifyOut" aria-live="polite" style="color:var(--amber)">UNVERIFIED — waiting for /v1/_debug/recent</p>
     </div>
 
     <!-- (E) EVIDENCE CARD -->
@@ -242,13 +274,24 @@ var STUB = {
   "policy_sha": "sha256:4ad1…77e0",
   "rules_sha": "sha256:b392…1c55",
   "requests": [
-    {"id":"PR-101","served_by":"local","guard":"SHIP ✓","cost":"$0.0004","lat":"182ms","eval_id":"eval-0091","leak":"none","guard_score":"0.93","diff_sha":"sha256:aa10…","hash":"9f2c41d0","prev_hash":"71be03c9"},
-    {"id":"PR-102","served_by":"local","guard":"BLOCK ⛔ auth-bypass","cost":"$0.0004","lat":"205ms","eval_id":"eval-0092","leak":"verify_otp [REDACTED]","guard_score":"0.12","diff_sha":"sha256:bb22…","hash":"71be03c9","prev_hash":"c804f2e1"},
-    {"id":"PR-103","served_by":"serverless","guard":"HOLD ⚠ missing test","cost":"$0.0180","lat":"940ms","eval_id":"eval-0093","leak":"none","guard_score":"0.74","diff_sha":"sha256:cc33…","hash":"c804f2e1","prev_hash":"9f2c41d0"}
+    {"id":"PR-101","served_by":"local","guard":"SHIP ✓","cost":"$0.0004","lat":"182ms","eval_id":"eval-0091","leak":"none","guard_score":"0.93","diff_sha":"sha256:aa10…","hash":"9f2c41d0","prev_hash":"genesis"},
+    {"id":"PR-102","served_by":"local","guard":"BLOCK ⛔ auth-bypass","cost":"$0.0004","lat":"205ms","eval_id":"eval-0092","leak":"verify_otp [REDACTED]","guard_score":"0.12","diff_sha":"sha256:bb22…","hash":"71be03c9","prev_hash":"9f2c41d0"},
+    {"id":"PR-103","served_by":"serverless","guard":"HOLD ⚠ missing test","cost":"$0.0180","lat":"940ms","eval_id":"eval-0093","leak":"none","guard_score":"0.74","diff_sha":"sha256:cc33…","hash":"c804f2e1","prev_hash":"71be03c9"}
   ]
 };
 var lastData = STUB;
+var live = false; /* true only after a real /v1/_debug/recent 200 — gates WORM verdict */
 var rerankOn = false;
+/* Same diff, both retrieval paths stored — toggle re-renders, never re-fetches. */
+var BOTH_PATHS = {
+  off: { label: "OFF · lexical only", top1: "docs/telemetry.md §2 (lexical top-1, 0.51)",
+         other: "src/auth/verify_otp.py :42 (rerank top-1, 0.87)",
+         margin: 0.04, verdict: "HOLD ⚠ missing test", vclass: "amber", cost: 0.0180 },
+  on:  { label: "ON · Qwen3-Reranker-4B", top1: "src/auth/verify_otp.py :42 (rerank top-1, 0.87)",
+         other: "docs/telemetry.md §2 (lexical top-1, 0.51)",
+         margin: 0.31, verdict: "BLOCK ⛔ auth-bypass", vclass: "red", cost: 0.0004 }
+};
+var FRONTIER_RATE = 0.0180; /* $/run if every visible row had gone to frontier */
 
 function esc(s){
   return String(s==null?"":s).replace(/[&<>"']/g,function(c){
@@ -305,7 +348,7 @@ function renderReadiness(d){
   var inp = document.getElementById("repo");
   var ready = !!d.ready;
   badge.className = "badge "+(ready?"loaded":"loading");
-  badge.textContent = ready?"● LOADED 92/100":"◌ PROVISIONING";
+  badge.textContent = ready?"● LOADED":"◌ STARTING";
   tag.textContent = ready?"ready":"warming…";
   btn.disabled = !ready; inp.disabled = !ready;
   if(ready && !inp.placeholderUsed){ inp.placeholder = "Paste PR diff or repo URL, then Scan…"; }
@@ -326,7 +369,7 @@ function renderTicker(reqs){
   var last3 = (reqs||[]).slice(-3);
   if(!last3.length){ t.innerHTML = '<div class="tick"><span class="t">waiting for ledger…</span></div>'; return; }
   t.innerHTML = last3.map(function(x){
-    return '<div class="tick"><span class="h">'+esc(x.hash||"—")+'</span>'+
+    return '<div class="tick"><a class="h" href="#'+esc(x.hash||"")+'">'+esc(x.hash||"—")+'</a>'+
       ' <span class="t">← ' + esc(x.prev_hash||"genesis")+' · '+esc(x.id||"")+'</span></div>';
   }).join("");
 }
@@ -341,6 +384,30 @@ function renderEvidence(reqs){
   document.getElementById("evCost").textContent = x.cost||"—";
   document.getElementById("evSha").textContent = x.diff_sha||x.hash||"—";
 }
+function renderCost(reqs){
+  reqs = (reqs||[]).slice(-8); /* visible rows only — honest session view */
+  var spend = reqs.reduce(function(a,x){return a+parseMoney(x.cost);},0);
+  var base = reqs.length*FRONTIER_RATE;
+  var by = {};
+  reqs.forEach(function(x){ var k = String(x.served_by||"local"); by[k]=(by[k]||0)+1; });
+  document.getElementById("costSpend").textContent = "$"+spend.toFixed(4);
+  document.getElementById("costBase").textContent = "$"+base.toFixed(4);
+  var save = base-spend;
+  document.getElementById("costSave").textContent =
+    reqs.length ? ("saved $"+save.toFixed(4)+" ("+(base>0?Math.round(save/base*100):0)+"% vs frontier)") : "—";
+  document.getElementById("costBy").textContent =
+    Object.keys(by).sort().map(function(k){return k+" "+by[k];}).join(" · ")||"no rows yet";
+}
+function renderCands(){
+  var p = rerankOn?BOTH_PATHS.on:BOTH_PATHS.off;
+  document.getElementById("cands").innerHTML =
+    '<div class="cand winner"><span class="who">TOP-1 · '+esc(p.label)+'</span><br><span class="t1">'+esc(p.top1)+'</span></div>'+
+    '<div class="cand loser"><span class="who">BEATEN</span><br><span class="t1">'+esc(p.other)+'</span></div>';
+  document.getElementById("rerankVerdict").innerHTML =
+    'verdict <b class="'+p.vclass+'">'+esc(p.verdict)+'</b> · margin '+p.margin.toFixed(2)+
+    ' · counterfactual <b>$'+p.cost.toFixed(4)+'</b>/PR';
+  document.getElementById("zoneB").className = "zone"+(rerankOn?"":" rerank-off");
+}
 function renderAll(d){
   lastData = d||STUB;
   renderTable(lastData.requests);
@@ -348,6 +415,7 @@ function renderAll(d){
   renderReadiness(lastData);
   renderTicker(lastData.requests);
   renderEvidence(lastData.requests);
+  renderCost(lastData.requests);
 }
 
 /* ---- live polling (only invented-free endpoints) ---- */
@@ -355,6 +423,7 @@ async function tick(){
   try{
     var r = await fetch("/v1/_debug/recent",{cache:"no-store"});
     if(!r.ok) throw new Error("http "+r.status);
+    live = true;
     renderAll(await r.json());
   }catch(e){ renderAll(lastData); } /* stay on stub offline */
 }
@@ -391,14 +460,12 @@ async function scan(){
 
 /* ---- (B) rerank toggle animation ---- */
 var raf = null;
-function tween(el,from,to,fmt,dur){
+function tween(from,to,fmt,dur){
   var t0 = performance.now();
-  cancelAnimationFrame(raf===el._r?0:0);
   function step(t){
     var k = Math.min(1,(t-t0)/(dur||700));
     var e = 1-Math.pow(1-k,3);
-    var v = from+(to-from)*e;
-    fmt(v);
+    fmt(from+(to-from)*e);
     if(k<1) requestAnimationFrame(step);
   }
   requestAnimationFrame(step);
@@ -408,17 +475,18 @@ function flipRerank(){
   var sw = document.getElementById("rerankSw");
   var st = document.getElementById("rerankState");
   sw.setAttribute("aria-checked",rerankOn?"true":"false");
-  st.textContent = rerankOn?"ON · Qwen3-Reranker-4B":"OFF · lexical only";
+  st.textContent = rerankOn?BOTH_PATHS.on.label:BOTH_PATHS.off.label;
   st.className = "tstate "+(rerankOn?"on":"off");
+  renderCands(); /* re-render the same diff's stored both-paths result */
   /* margin 0.04 -> 0.31, bar 0-0.4 scale */
   var m0 = rerankOn?0.04:0.31, m1 = rerankOn?0.31:0.04;
-  tween(null,m0,m1,function(v){
+  tween(m0,m1,function(v){
     document.getElementById("marginVal").textContent = v.toFixed(2);
     document.getElementById("marginFill").style.width = Math.min(100,(v/0.4*100))+"%";
   });
   /* cost $0.0180 -> $0.0004 */
   var c0 = rerankOn?0.018:0.0004, c1 = rerankOn?0.0004:0.018;
-  tween(null,c0,c1,function(v){
+  tween(c0,c1,function(v){
     document.getElementById("costVal").textContent = "$"+v.toFixed(4);
     document.getElementById("costBig").textContent = rerankOn?"$0.0180 → $0.0004":"$0.0004 → $0.0180";
     var pctW = Math.min(100,(v/0.02*100));
@@ -429,9 +497,15 @@ function flipRerank(){
     "45× cheaper, margin 0.04 → 0.31":"toggle ON to see the rerank win";
 }
 
-/* ---- (D) WORM verify (client mirror of scripts/verify_chain logic) ---- */
+/* ---- (D) WORM verify (client mirror of scripts/verify_chain logic) ----
+   Display only: UNVERIFIED until a real /v1/_debug/recent 200 arrives. */
 function verifyChain(){
   var out = document.getElementById("verifyOut");
+  if(!live){
+    out.textContent = "UNVERIFIED — waiting for /v1/_debug/recent";
+    out.style.color = "var(--amber)";
+    return;
+  }
   var reqs = lastData.requests||[];
   if(reqs.length<1){ out.textContent = "no blocks yet"; out.style.color = "var(--amber)"; return; }
   /* link check: each block's prev_hash must equal previous block's hash */
@@ -473,6 +547,7 @@ function copyBundle(){
 
 /* ---- boot: paint stub instantly, then go live ---- */
 renderAll(STUB);
+renderCands();
 document.getElementById("marginFill").style.width = (0.04/0.4*100)+"%";
 document.getElementById("costFill").style.width = (0.018/0.02*100)+"%";
 setInterval(tick,2000); tick();
