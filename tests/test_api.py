@@ -471,3 +471,56 @@ def test_model_status_is_not_loaded_without_probe_evidence():
     response = TestClient(app).get("/v1/models/BAAI/bge-m3/status")
     assert response.status_code == 200
     assert response.json()["state"] != "loaded"
+
+
+def test_gate_exposes_only_approved_guard_usage_counters_in_all_receipt_sinks(
+    monkeypatch, isolated_route_ledger: Path
+):
+    expected_metering = {
+        "calls": [{
+            "served_by": "local",
+            "credits_debited": 3,
+            "usage": {
+                "input_tokens": 8,
+                "output_tokens": 5,
+                "prompt_tokens": 7,
+                "completion_tokens": 4,
+                "total_tokens": 12,
+                "credits_charged": 2,
+                "pairs": 3,
+                "content_input_tokens": 6,
+            },
+        }],
+    }
+
+    def fake_guard(_diff: str) -> dict:
+        return {
+            "label": "safe",
+            "metering": [{
+                "served_by": "local",
+                "credits_debited": 3,
+                "usage": {
+                    "input_tokens": 8,
+                    "output_tokens": 5,
+                    "prompt_tokens": 7,
+                    "completion_tokens": 4,
+                    "total_tokens": 12,
+                    "credits_charged": 2,
+                    "pairs": 3,
+                    "content_input_tokens": 6,
+                    "debug_echo": "provider diagnostic text",
+                    "nested": {"detail": "must not persist"},
+                },
+            }],
+        }
+
+    clear_recent()
+    monkeypatch.setattr(api, "sie_guard", fake_guard)
+    response = TestClient(app).post("/gate", json={"diff": "def x(): pass"})
+
+    assert response.status_code == 200
+    assert response.json()["metering"] == expected_metering
+    assert TestClient(app).get("/v1/_debug/recent").json()["requests"][-1]["metering"] == expected_metering
+    records = [json.loads(line) for line in isolated_route_ledger.read_text().splitlines()]
+    assert records[-1]["entry"]["metering"] == expected_metering
+    clear_recent()
