@@ -2,7 +2,7 @@ __pycache__/
 *.pyc
 .venv/
 .env
-ledger/
+/ledger/
 evidence/*.json
 !evidence/.gitkeep
 sie-hf-cache/

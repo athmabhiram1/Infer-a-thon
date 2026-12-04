@@ -97,8 +97,8 @@ ALWAYS label the payload as injected — claiming the upstream PR contains it is
 
 - D1: `curl /api/healthz` 200 OK + own `/v1/models/{id}/status` answers + 1 real diff
   end-to-end vs SIE Serverless with logged cost + served_by.
-- D2: `make verify` catches tampered manifest/leak trap + blocks verify_otp() contract break
-  with `[REDACTED]` secret masking.
+- D2: `make verify` catches tampered manifest/leak trap + vetoes #11560's missing
+  empty-Bearer guard (flaw family from #15192, fix pattern from #15220) with `[REDACTED]` secret masking.
 - D3: cart_total() YELLOW PR autonomously gains a passing test and clears GREEN on re-gate;
   eval metrics table generated.
 - D4: clean-clone smoke test passes; compliance checks green; demo video + repo submitted.
@@ -118,10 +118,10 @@ Frame: "2:47 AM. Deploy window. Three tools already failed us tonight — the ch
 gate that says everything looks fine, the linter gate that only knows taint rules,
 and the autopilot agent that fixes things with no proof."
 
-- 0:00 GREEN — rename `currency_symbol`, 12 lines → SHIP. 2 display-only callers.
+- 0:00 GREEN — fastapi#16802 (merged Sentry SDK 3.0.0 bump + telemetry test fix, +15/-6, YuriiMotov) → SHIP. Human test-fix PR, not a dependabot bump; zero core-logic risk, display/test-only callers.
   ("The linter gate would hold this for a coverage number. The call graph said safe.")
-- 0:15 RED — 1-line `verify_otp() returns True` → RED BLOCK. login→checkout→pay.
-  Rerank flip OFF→ON (margin 0.04→0.31, $0.018→$0.0004). Secret `[REDACTED]`.
+- 0:15 RED — fastapi#11560 (OPEN OAuth2ClientCredentials PR, +318/-0): new auth helper WITHOUT the empty-Bearer guard this project already learned it needs (Discussion #15192 documented `Authorization: Bearer ` accepted with an empty token; #15220 fixed the sibling helpers with an `or not param` guard — the new class lacks it). VETO: missing guard + auth surface; any secret `[REDACTED]`.
+  Rerank flip OFF→ON changes top-1 and margin live on screen (figures read live from the ledger — never quote placeholders).
   ("The chatbot gate said 'looks fine' — fluent, wrong. The graph knew.")
 - 0:35 YELLOW → GREEN — `cart_total()` missing coverage → agent drafts test in sandbox,
   pytest passes, re-gate GREEN. ("A dashboard stops here. BatonGate finishes the job — with receipts.")
