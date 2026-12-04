@@ -16,7 +16,7 @@
 - “BLOCK on: secret regex, injection regex, `>128KiB`, SIE error/empty/malformed, guard malformed, PII-redact error (regex fallback + degraded, never raw), budget over.” (`BUILD_RULES.md`, §4)
 - “Ledger: `ledger/audit.jsonl` append-only (`O_APPEND`, `chmod 444` per run), hash-chained `seq/prev_hash/entry_hash`.” (`BUILD_RULES.md`, §4)
 - “Metering from `result["request"]` only if present … absent = null, never fabricate.” (`BUILD_RULES.md`, §4)
-- Approval tokens remain single-use and expire after 120 seconds. (`PLAN.md`, D2)
+- Approval tokens are single-use and valid on `[issued_at, expires_at)`; reject at `now >= expires_at`, where `expires_at = issued_at + 120 seconds`. (`PLAN.md`, D2)
 - “No cold Cloud call on demo path: `loaded:true` check required before gate opens.” (`PLAN.md`, §0)
 - The `#11560` demo finding remains a static source finding unless the live harness independently reproduces it; never describe it as a live 200.
 
@@ -59,7 +59,7 @@
 - Test: `tests/test_sre_api.py`
 
 **Interfaces:**
-- Produces: `issue_approval(evidence_id, input_sha256, approver_id, ...) -> str` and matching consume arguments. Generate a random 256-bit URL-safe bearer token, store only its SHA-256 digest, bind it to the evidence/input/reviewer, permit a fresh issuance after an earlier token expires, and preserve atomic single-use consumption and RED denial logging.
+- Produces: `issue_approval(evidence_id, input_sha256, approver_id, ...) -> str` and matching consume arguments. Generate a random 256-bit URL-safe bearer token, store only its SHA-256 digest, bind it to the evidence/input/reviewer, permit a fresh issuance after an earlier token expires, and preserve atomic single-use consumption and RED denial logging. A token is valid on `[issued_at, expires_at)`; reject at `now >= expires_at` with `expires_at = issued_at + 120 seconds`.
 
 - [ ] Replace the test that expects `SHA256(evidence_id)` with tests for random tokens, input/reviewer binding, reuse, expiry boundary, and safe re-issuance.
 - [ ] Run the focused approval tests and confirm the predictable-token behavior fails the new expectations.
@@ -111,7 +111,23 @@
 - [ ] Implement a small stdlib/httpx-backed CLI with no provider credentials in logs.
 - [ ] Run `pytest tests/test_gate_ci.py -q`.
 
-### Task 6: Audit the remaining PLAN gates
+### Task 6: Make the live SIE smoke entry point work
+
+**Files:**
+- Modify: `scripts/verify_sie_live.py`
+- Test: `tests/test_live_sie.py`
+- Context7 record: `docs/context7-log.md` (ignored local verification log)
+
+**Interfaces:**
+- Produces: direct invocation of `python scripts/verify_sie_live.py` can load the repository's pinned model registry before making the SDK call, even when started outside the repository directory. The smoke reports only observed model and vector dimension; the SDK's `encode()` result does not expose the complete usage/metering envelope.
+
+- [ ] Add a subprocess regression test that loads the script from a temporary working directory, calls its model-config loader, and makes no network request; demonstrate RED (`No module named src`).
+- [ ] Add the Context7 SIE SDK finding to the ignored lookup log: `encode()` returns item results and does not guarantee a top-level usage summary.
+- [ ] Add the repository root to Python's import path before loading `src.gate.model_registry`.
+- [ ] Run `py -3.11 -m pytest tests/test_live_sie.py -q`.
+- [ ] After integration, run exactly one real `py -3.12 scripts/verify_sie_live.py` call using the local `.env`; record only the actual output and do not infer cost/served_by from vector dimensions.
+
+### Task 7: Audit the remaining PLAN gates
 
 **Files:**
 - Read: `PLAN.md`, `BUILD_RULES.md`, `ARCHITECTURE.md`, `Makefile`, `EVIDENCE.md`, `eval/`, and `scripts/`
@@ -119,11 +135,11 @@
 
 - [ ] Re-run `make verify` and record every pass/failure with its actual cause.
 - [ ] Run the offline eval and compliance checks; distinguish measured outputs from absent comparison data.
-- [ ] Verify the current FastAPI #11560 source/finding; keep the synthetic harness labeled synthetic and the live claim unasserted unless it reproduces.
+- [ ] Verify the current FastAPI #11560 PR diff; keep the synthetic harness labeled synthetic and describe the upstream evidence as a static diff finding, never a live 200.
 - [ ] Report code tasks completed separately from live/admin/video work that needs an API key, configured reviewer credentials, running services, or organizer access.
 
 ---
 
 ## Current execution constraints
 
-At plan start, Python 3.12 and `sie-sdk` are installed, but `SIE_API_KEY` is absent and Docker Compose has no running services. A live SIE trace, model prewarm, complete image/model digests, measured evidence bundle, and fresh-clone live startup cannot be claimed until those inputs are available.
+At implementation start, Python 3.12 and `sie-sdk` are installed, the ignored local `.env` contains an SIE key (the process environment does not), and Docker Compose has no running services. The first smoke attempt failed before any provider request because `src` was not importable from the script entry point. A successful provider call, model prewarm, complete image/model digests, measured evidence bundle, and fresh-clone live startup remain unverified until the smoke is fixed and run.
