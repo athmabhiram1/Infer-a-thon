@@ -51,9 +51,9 @@ Primary path MUST use SIE via `sie-sdk`. Direct HuggingFace (`FlagEmbedding`, `C
 
 Bans: `bge-large-en-v1.5`, `ms-marco-*` as prod, `openai/privacy-filter`, `Qwen/Qwen3-4B` as guard, `gliner_small-v2.1`. Dim 1024 (not 768/384). Chunk diffs client-side before every extract call. QwenGuard is `chat_completions` user-msg-only + parse, never `pipeline("text-classification")`. Never compare guard/rerank scores 1:1 across different models without a same-eval ablation.
 
-## 4. Fail-closed + evidence (deterministic decides, LLM explains)
+## 4. Fail-closed + evidence (SIE senses; Python decides; narrator explains)
 
-- Guard policy in `src/guard/policy.py::evaluate(text, sie_results)` returns `{allow|redact|block, reasons, fail_closed, redacted_text}`. No LLM grading.
+- The SIE guard returns a constrained safety label; `src/guard/policy.py::evaluate(text, sie_results)` validates that signal, applies deterministic vetoes, and maps it to `{allow|redact|block, reasons, fail_closed, redacted_text}`. Only the separate narrator writes summary text; no model authors the gate verdict.
 - BLOCK on: secret regex, injection regex, `>128KiB`, SIE error/empty/malformed, guard malformed, PII-redact error (regex fallback + degraded, never raw), budget over.
 - Ledger: `ledger/audit.jsonl` append-only (`O_APPEND`, `chmod 444` per run), hash-chained `seq/prev_hash/entry_hash`. Metering from `result["request"]` only if present (`served_by/upstream/fallback_reason/usage/credits_debited`); absent = null, never fabricate. `served_by` = routing observability, not billing.
 - Evidence: `evidence/evidence.json` schema (run_id, sie_server, models[], guards[], metering_sample, worm{path,entries,chain_valid,head_hash}, demo[], verdict PASS|FAIL). Validator requires all keys; PASS iff chain valid + demo actions match + warm_ms present.

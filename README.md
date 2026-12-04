@@ -106,7 +106,7 @@ src/api/main.py          # FastAPI: POST /gate, GET /healthz /routing /metrics /
 src/gate/router.py       # M1 AST/call-graph/test routing plus advisory SIE rerank; Python decides
 src/gate/freeze_leak.py  # M2 freeze + leak scan (manifest digest, cosine>0.92 BLOCK)
 src/gate/schemas.py  src/gate/model_registry.py
-src/guard/policy.py      # M3 fail-closed policy (allow|redact|block, never LLM grade)
+src/guard/policy.py      # M3 validates the SIE guard signal and maps it with deterministic vetoes
 src/ledger/worm.py  src/ledger/evidence.py
 src/freezer/freeze.py
 scripts/prewarm.py  scripts/demo.py  scripts/sie_live_demo.py  scripts/verify_chain.py  scripts/build_evidence.py  scripts/calibrate.py

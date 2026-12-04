@@ -34,7 +34,7 @@ recorded and preserved in `EVIDENCE.md`.
 | Time | Screen and narration | Provenance rule |
 |---|---|---|
 | 0:00-0:15 | Run `demo/90sec.sh`. The clean-candidate replay payload is explicitly synthetic/injected. Read the returned verdict; do not preannounce GREEN. | The checked-in plan records `fastapi#16802` as a verified showcase reference, but the runner does not fetch or replay its upstream patch. |
-| 0:15-0:35 | Show the synthetic auth-guard exercise. The fetched [#11560 diff](https://github.com/fastapi/fastapi/pull/11560/files) adds a helper that returns the parsed bearer parameter without checking it is non-empty. Say: "The guard is missing from the fetched code." | `fixtures/fastapi-11560/README.md` and the linked upstream diff. The local exercise is synthetic. Do **not** claim a live 200 or say the upstream PR contains the synthetic payload. |
+| 0:15-0:35 | Show the synthetic auth-guard exercise. The fetched [#11560 diff](https://github.com/fastapi/fastapi/pull/11560/files) adds a helper that returns the parsed bearer parameter without checking it is non-empty. Say exactly: "guard missing from fetched code." | `fixtures/fastapi-11560/README.md` and the linked upstream diff. The local exercise is synthetic. Do **not** claim a live 200 or say the upstream PR contains the synthetic payload. |
 | 0:35-0:55 | Show the synthetic `cart_total` coverage exercise and the API result. Remediation is parked for human review because no target tree, patch application, or full re-gate evidence is available. | Do not claim a YELLOW-to-GREEN remediation. The runner does not apply a candidate or manufacture a passing test. |
 | 0:55-1:15 | Show the SRE dry-run only when its API route, authenticated reviewer receipt, and linked WORM entries are live. Configure distinct `BATONGATE_BUILDER_ID` and `BATONGATE_APPROVER_ID` values plus `BATONGATE_APPROVER_TOKEN`; otherwise state that the beat is unavailable and skip it. | Never simulate an approval or a re-gate success in the live runner. The approval credential must not appear on screen or in the ledger. |
 | 1:15-1:30 | Show `/v1/_debug/recent`, then run `make verify`. Read costs, routing, readiness, and hashes only from its live evidence/ledger output. | Missing fields are unknown, not zero or a placeholder. |
@@ -69,8 +69,10 @@ verdicts unless its evidence bundle proves that statement.
 
 ## Judge answers
 
-**Does the LLM decide?** No. The claimed decision source is deterministic policy;
-only an evidence record can substantiate a particular run.
+**Does the LLM decide?** The SIE guard returns a constrained safety signal;
+Python validates it and applies deterministic vetoes to choose the final action
+and gate color. The separate narrator only summarizes. An evidence record must
+substantiate any claim about a particular run.
 
 **Did FastAPI return 200 for an empty Bearer token?** We do not claim that.
 The fetched #11560 code has no empty-token check; say “guard missing from fetched

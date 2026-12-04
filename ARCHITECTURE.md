@@ -1,4 +1,4 @@
-# BatonGate — ARCHITECTURE (4 deep modules, SIE decides, LLM narrates)
+# BatonGate — ARCHITECTURE (4 deep modules, SIE senses, Python decides, LLM narrates)
 
 One slice: PR tool-change gate. `diff-in → GREEN/YELLOW/RED + why + tests-to-run + who-to-tag`.
 Fail-closed: no config = PARK, error = DENY, missing review = DENY. Builder ≠ reviewer in code.
@@ -22,7 +22,7 @@ Implementation:
 - `src/gate/router.py` parses changed functions, builds a name-based caller graph, computes a bounded reverse-BFS blast radius, maps candidate callers to collected pytest nodes, and returns deterministic route/test/owner hints.
 - When candidates exist, it calls `client.score("Qwen/Qwen3-Reranker-4B", Item(text=diff), [Item(text=d) for d in candidates])` as an advisory rerank; `score()` receives `Item` objects and Python still determines the verdict.
 - Exemplars use NumPy/SQLite cosine storage; LanceDB is not part of this implementation.
-- Guard and PII extraction belong to `src/gate/freeze_leak.py`; narration does not decide a verdict.
+- Guard and PII extraction belong to `src/gate/freeze_leak.py`; the constrained guard label is a SIE signal, Python policy maps it with deterministic vetoes to the verdict, and narration does not decide it.
 
 Files: `src/gate/router.py`, `src/gate/sie_client.py`, `src/gate/schemas.py`, `rules.yaml`.
 
@@ -52,8 +52,8 @@ safety_gate(diff, action_plan) -> ALLOW|BLOCK {reason, policy, evidence[]}
 
 Implementation:
 - Metering (exact, not claimed): read `result["request"]->{served_by,upstream,fallback_reason}` (SDK≥0.10.0) + raw headers fallback for streams/ProvisioningError. Append JSONL `logs/ledger.jsonl` with same IDs + latency + cost. Nightly reconcile with console CSV `served_by=dedicated|relay`. Alert on metering-drop vs zero-traffic (missing ≠ zero).
-- Safety (SIE decides):
-  - `client.chat_completions("Qwen/Qwen3Guard-Gen-4B", [{"role": "user", "content": text}], max_completion_tokens=64, temperature=0)` → Safe/Unsafe/Controversial (generative; user msg ONLY, never system). `extract("knowledgator/gliclass-instruct-large-v1.0", ...)` chunked below token caps with truncate + flag; `extract("fastino/gliner2-large-v1", labels=[credential, private_key, api_key, person, email, phone number])` (PII labels — no pii-redact on Serverless).
+- Safety (SIE provides signals; Python policy decides):
+  - The active `/gate` guard calls `client.chat_completions("Qwen/Qwen3Guard-Gen-4B", [{"role": "user", "content": text}], max_completion_tokens=64, temperature=0)` → Safe/Unsafe/Controversial (generative; user msg ONLY, never system). Active PII extraction calls `extract("fastino/gliner2-large-v1", labels=[credential, private_key, api_key, person, email, phone number])` in client-side bounded chunks with boundary overlap (no pii-redact on Serverless). `knowledgator/gliclass-instruct-large-v1.0` is configured but has no caller in the current `/gate` path.
   - Deterministic vetoes (no LLM): `detect-secrets` regex, `bandit/semgrep` (`os.system|subprocess|eval`, `rm -rf /`, `pip install *==*` CVE list), homoglyph NFKC normalize, `>128KiB` deny.
   - Fail-closed: `remote="forbid"` client (`X-SIE-Remote: forbid`) only for generation/extraction clients; embed/rerank/batch never set it. Engine-unreachable → DENY; missing/invalid inputs → DENY; secrets in diff → BLOCK + redacted SARIF, never forward raw.
   - Budget veto: `cum_cost>budget` → hard veto even if tests pass.
@@ -129,7 +129,7 @@ Shared engine both lanes use: `policy.evaluate` (fail-closed) → `worm.append` 
 | `scripts/prewarm.py`, `verify_chain.py`, `build_evidence.py`, `check_evidence.py`, `verify_metering.py`, `calibrate.py`, `gate_ci.py` | Prewarm / chain verify / evidence pack / exact metering check / calibration / CI exit code | BUILT; required live receipt and 20/20 metering sample are not recorded |
 | `policies/guard.yaml`, `policies/thresholds.lock.json`, `rules.yaml`, `freezer/manifest.json` | Policy-as-config, calibrated thresholds, model and image pins | Checked in; complete live digests and prewarm receipt pending strict verification |
 | `evals/golden/` (32 curated cases) + `evals/sre/webhook_deleted.json` + fixture YAMLs | Synthetic replay corpus and SRE fixtures | BUILT; replay metrics do not establish upstream PR or production performance |
-| `tests/` | Offline regression suite across routing, safety, approvals, WORM, evidence, freezer, and CI CLI | Fresh integrated feature-branch run: 239 passed, 1 skipped; includes metering privacy, evidence-write, and budget-overflow regressions |
+| `tests/` | Offline regression suite across routing, safety, approvals, WORM, evidence, freezer, and CI CLI | Post-fix integrated run: 246 passed, 1 skipped |
 
 ## Lane 2 data contract (fixed — builder copies verbatim)
 

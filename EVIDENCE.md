@@ -16,9 +16,8 @@
 | Commit | Obtain with `git rev-parse HEAD` at presentation time |
 | Evidence bundle | Create and validate with `make evidence` then `make verify` |
 
-The fresh full suite passed `239` tests with `1` skipped on the current
-feature-branch source after the metering privacy, evidence-write, and
-budget-overflow fixes. This code-test evidence does not
+The integrated full suite passed `246` tests with `1` skipped after the
+chunk-boundary regression fix. This code-test evidence does not
 replace a successful live guard, complete freezer digests, a run bundle, or
 exact 20/20 metering. Historical pre-fix evidence recorded a 13-row ledger and
 an earlier live failure; it is retained only as history, not current source
@@ -35,7 +34,7 @@ remote service nor successful guard completion.
 | Run evidence / evidence directory | FAIL: `evidence/evidence.json` absent; no bundles found |
 | `scripts/verify_metering.py ledger/audit.jsonl` | FAIL: 14/14 rows structurally valid, 20 required |
 | `eval/eval_lane1.py --no-write` | PASS: 35 synthetic cases; precision 0.600, recall 1.000 |
-| Offline pytest suite | PASS: 239 passed, 1 skipped on the integrated feature branch (2026-12-05) |
+| Offline pytest suite | PASS: 246 passed, 1 skipped on the integrated feature branch (2026-12-05) |
 | Compliance assets and source scan | PASS: MIT license, notices, AI-use section present; no AGPL/trufflehog source in `src/` |
 | `make verify` | Not runnable: GNU Make is not installed; recipe commands were run individually |
 | Docker startup | Not run: Docker Desktop engine is unavailable |

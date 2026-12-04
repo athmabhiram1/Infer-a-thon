@@ -6,9 +6,8 @@ Stack: Python + FastAPI + Docker + SQLite + `sie-sdk`. No k8s. No web UI beyond 
 
 ## Delivery status (2026-12-05)
 
-The fresh integrated offline test suite passed (`239 passed, 1 skipped`) on the
-current feature-branch source after the metering privacy, evidence-write, and
-budget-overflow fixes. The approval token path, synchronous WORM append,
+The integrated offline test suite passed (`246 passed, 1 skipped`) after the
+chunk-boundary regression fix. The approval token path, synchronous WORM append,
 evidence verification, and CI verdict hook are implemented and covered by
 offline tests. Metering receipts keep only approved numeric counters across
 `/gate`, debug/WORM, and the standalone score demo. The `make up` health probe
@@ -77,7 +76,7 @@ non-empty. The local exercise remains synthetic, and no live 200 is claimed.
 4. **Forbidden inventions (will fail review):**
    - No `client.route()`, `client.decide()`, `client.guard()` methods — they don't exist. Use encode/score/extract/generate only.
    - No SIE model IDs outside list above without `rules.yaml` change + eval re-run.
-   - No LLM verdict: guards/verifiers decide; LLM only writes summary text.
+   - No model-authored gate verdict: the constrained SIE guard label is a signal; Python validates it, combines it with deterministic vetoes, and maps it to the final action/color. The separate narration model only writes summary text.
    - No cold Cloud call on demo path: `loaded:true` check required before gate opens.
 
 ## 1. Makefile targets (only entrypoints — from Context7 Docker pattern)
