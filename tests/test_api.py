@@ -430,6 +430,26 @@ def test_gate_preserves_normal_json_provider_usage(monkeypatch, isolated_route_l
     }]}
 
 
+def test_gate_rejects_oversized_call_receipt_before_api_and_worm(
+    monkeypatch, isolated_route_ledger: Path
+):
+    from src.gate.metering import MAX_METERING_CALLS
+
+    def fake_guard(_diff: str) -> dict:
+        return {
+            "label": "safe",
+            "metering": [{"served_by": "local"}] * (MAX_METERING_CALLS + 1),
+        }
+
+    monkeypatch.setattr(api, "sie_guard", fake_guard)
+    response = TestClient(app).post("/gate", json={"diff": "def x(): pass"})
+
+    assert response.status_code == 200
+    assert response.json()["metering"] is None
+    records = [json.loads(line) for line in isolated_route_ledger.read_text().splitlines()]
+    assert records[-1]["entry"]["metering"] is None
+
+
 def test_gate_fails_closed_when_sie_adapter_errors(monkeypatch):
     def failed_guard(_diff):
         raise RuntimeError("offline")

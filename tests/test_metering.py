@@ -1,0 +1,64 @@
+"""Pure provider-metadata validation tests; no SDK or HTTP required."""
+import sys
+
+sys.path.insert(0, "src")
+
+from gate.metering import (  # noqa: E402
+    MAX_METADATA_DEPTH,
+    MAX_METADATA_VALUE_BYTES,
+    MAX_METERING_CALLS,
+    MAX_METERING_RECEIPT_BYTES,
+    json_safe_copy,
+    sanitize_metering,
+)
+
+
+def test_json_safe_copy_accepts_value_just_under_limit_and_rejects_over_limit():
+    just_under = "x" * (MAX_METADATA_VALUE_BYTES - 3)
+    over_limit = "x" * MAX_METADATA_VALUE_BYTES
+
+    assert json_safe_copy(just_under) == just_under
+    assert json_safe_copy(over_limit) is None
+
+
+def test_sanitize_metering_rejects_too_many_calls():
+    receipt = {"calls": [{"served_by": "local"}] * (MAX_METERING_CALLS + 1)}
+    assert sanitize_metering(receipt) is None
+
+
+def test_sanitize_metering_rejects_combined_receipt_over_limit():
+    usage_text = "x" * ((MAX_METERING_RECEIPT_BYTES // 2) - 1)
+    receipt = {"calls": [
+        {"served_by": "local", "usage": {"detail": usage_text}},
+        {"served_by": "local", "usage": {"detail": usage_text}},
+    ]}
+
+    assert sanitize_metering(receipt) is None
+
+
+def test_json_safe_copy_rejects_excessive_depth_and_nonfinite_values():
+    value: object = "leaf"
+    for _ in range(MAX_METADATA_DEPTH + 1):
+        value = {"nested": value}
+
+    assert json_safe_copy(value) is None
+    assert json_safe_copy({"rate": float("nan")}) is None
+
+
+def test_sanitize_metering_preserves_normal_usage():
+    usage = {"input_tokens": 8, "breakdown": {"cached": 1}, "modes": ["guard"]}
+    receipt = {"calls": [{"served_by": "local", "credits_debited": 3, "usage": usage}]}
+
+    assert sanitize_metering(receipt) == receipt
+
+
+def test_sanitize_metering_drops_json_safe_but_semantically_invalid_fields():
+    receipt = {
+        "served_by": "local",
+        "upstream": ["not-a-route"],
+        "fallback_reason": 7,
+        "credits_debited": "3",
+        "usage": ["not-a-map"],
+    }
+
+    assert sanitize_metering(receipt) == {"served_by": "local"}

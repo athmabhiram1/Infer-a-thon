@@ -36,6 +36,7 @@ except Exception:
     _RealItem = None  # type: ignore
     _SIE_AVAILABLE = False
 
+from .metering import request_metadata
 from .model_registry import assert_allowed
 
 LOCAL_DEFAULT_URL = "http://localhost:8080"
@@ -84,84 +85,14 @@ def _served_by_from(res) -> str | None:
     Reads ``result["request"]["served_by"]``; absent/malformed ==> None.
     Never fabricate a value — offline or mock results report null.
     """
-    try:
-        if isinstance(res, dict):
-            req = res.get("request")
-            if isinstance(req, dict):
-                val = req.get("served_by")
-                return val if isinstance(val, str) and val else None
-        req = getattr(res, "request", None)
-        if isinstance(req, dict):
-            val = req.get("served_by")
-            return val if isinstance(val, str) and val else None
-        if req is not None:
-            val = getattr(req, "served_by", None)
-            return val if isinstance(val, str) and val else None
-    except Exception:
-        return None
-    return None
-
-
-_REQUEST_METADATA_FIELDS = (
-    "served_by",
-    "upstream",
-    "fallback_reason",
-    "usage",
-    "credits_debited",
-    "cost_usd",
-)
-_MAX_METADATA_JSON_BYTES = 16 * 1024
-_UNSAFE_METADATA = object()
+    metadata = request_metadata(res) or {}
+    served_by = metadata.get("served_by")
+    return served_by if isinstance(served_by, str) and served_by else None
 
 
 def _request_metadata(res) -> dict | None:
     """Copy only provider-returned metering fields from one SIE response."""
-    try:
-        request = res.get("request") if isinstance(res, dict) else getattr(res, "request", None)
-    except Exception:
-        return None
-    if request is None:
-        return None
-    metadata = {}
-    missing = object()
-    for key in _REQUEST_METADATA_FIELDS:
-        try:
-            value = request.get(key, missing) if isinstance(request, dict) else getattr(request, key, missing)
-        except Exception:
-            continue
-        if value is missing:
-            continue
-        if key == "cost_usd" and not _is_valid_cost(value):
-            continue
-        safe_value = _json_safe_metadata_value(value)
-        if safe_value is _UNSAFE_METADATA:
-            continue
-        metadata[key] = safe_value
-    return metadata or None
-
-
-def _is_valid_cost(value: object) -> bool:
-    if not isinstance(value, (int, float)) or isinstance(value, bool):
-        return False
-    try:
-        numeric_value = float(value)
-    except (OverflowError, TypeError, ValueError):
-        return False
-    return math.isfinite(numeric_value) and numeric_value >= 0
-
-
-def _json_safe_metadata_value(value: object) -> object:
-    """Return a bounded JSON-safe copy, or a sentinel when it cannot be retained."""
-    try:
-        encoded = json.dumps(value, allow_nan=False, ensure_ascii=True, separators=(",", ":"))
-    except (OverflowError, RecursionError, TypeError, ValueError):
-        return _UNSAFE_METADATA
-    if len(encoded.encode("utf-8")) > _MAX_METADATA_JSON_BYTES:
-        return _UNSAFE_METADATA
-    try:
-        return json.loads(encoded)
-    except (RecursionError, TypeError, ValueError):
-        return _UNSAFE_METADATA
+    return request_metadata(res)
 
 
 def describe_endpoint() -> dict:

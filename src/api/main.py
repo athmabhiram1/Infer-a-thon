@@ -1,13 +1,18 @@
 """BatonGate API — FastAPI. SIE senses, deterministic Python decides. Fail-closed."""
 from collections import deque
 from decimal import Decimal, InvalidOperation
-import json
 import math
 import time
 from fastapi import FastAPI, Response
 from pydantic import BaseModel, Field, model_validator
 
 from src.guard.policy import deterministic_veto
+from src.gate.metering import (
+    is_valid_cost,
+    request_metadata,
+    sanitize_metering,
+    sanitize_metering_call,
+)
 from src.sre.api import router as sre_router
 
 try:
@@ -69,80 +74,9 @@ def make_evidence_id(diff: str, verdict: str) -> str:
     return f"ev_{digest}"
 
 
-_METERING_FIELDS = (
-    "served_by",
-    "upstream",
-    "fallback_reason",
-    "usage",
-    "credits_debited",
-    "cost_usd",
-)
-_MAX_METADATA_JSON_BYTES = 16 * 1024
-_UNSAFE_METADATA = object()
-
-
-def _is_valid_cost(value: object) -> bool:
-    if not isinstance(value, (int, float)) or isinstance(value, bool):
-        return False
-    try:
-        numeric_value = float(value)
-    except (OverflowError, TypeError, ValueError):
-        return False
-    return math.isfinite(numeric_value) and numeric_value >= 0
-
-
-def _json_safe_metadata_value(value: object) -> object:
-    """Return a bounded JSON-safe copy, or a sentinel when it cannot be retained."""
-    try:
-        encoded = json.dumps(value, allow_nan=False, ensure_ascii=True, separators=(",", ":"))
-    except (OverflowError, RecursionError, TypeError, ValueError):
-        return _UNSAFE_METADATA
-    if len(encoded.encode("utf-8")) > _MAX_METADATA_JSON_BYTES:
-        return _UNSAFE_METADATA
-    try:
-        return json.loads(encoded)
-    except (RecursionError, TypeError, ValueError):
-        return _UNSAFE_METADATA
-
-
-def _sanitize_metering_call(call: object) -> dict | None:
-    if not isinstance(call, dict):
-        return None
-    sanitized = {}
-    for key in _METERING_FIELDS:
-        if key not in call:
-            continue
-        value = call[key]
-        if key == "cost_usd" and not _is_valid_cost(value):
-            continue
-        safe_value = _json_safe_metadata_value(value)
-        if safe_value is _UNSAFE_METADATA:
-            continue
-        sanitized[key] = safe_value
-    return sanitized or None
-
-
-def sanitize_metering(metering: object) -> dict | None:
-    """Keep only safe, provider-returned fields for one call or a call list."""
-    if not isinstance(metering, dict):
-        return None
-    calls = metering.get("calls")
-    if isinstance(calls, list):
-        sanitized_calls = [
-            call for raw_call in calls
-            if (call := _sanitize_metering_call(raw_call)) is not None
-        ]
-        return {"calls": sanitized_calls} if sanitized_calls else None
-    return _sanitize_metering_call(metering)
-
-
 def request_metering(result: dict | None) -> dict | None:
     """Return safe provider metering, or ``None`` when absent/malformed."""
-    try:
-        request = (result or {}).get("request")
-    except AttributeError:
-        return None
-    return sanitize_metering(request)
+    return request_metadata(result)
 
 
 def served_by_from_request(result: dict | None) -> str | None:
@@ -172,11 +106,11 @@ def _known_costs(result: dict | None) -> list[float] | None:
         calls = req.get("calls")
         if isinstance(calls, list):
             costs = [call.get("cost_usd") for call in calls if isinstance(call, dict)]
-            if not costs or len(costs) != len(calls) or any(not _is_valid_cost(cost) for cost in costs):
+            if not costs or len(costs) != len(calls) or any(not is_valid_cost(cost) for cost in costs):
                 return None
             return [float(cost) for cost in costs]
         if req.get("cost_usd") is not None:
-            if not _is_valid_cost(req["cost_usd"]):
+            if not is_valid_cost(req["cost_usd"]):
                 return None
             return [float(req["cost_usd"])]
     except Exception:
@@ -221,7 +155,7 @@ def merge_metering(primary: dict | None, additional_calls: list[dict] | None) ->
     """Add observed provider calls without changing a single-call receipt shape."""
     additions = [
         call for raw_call in additional_calls or []
-        if (call := _sanitize_metering_call(raw_call)) is not None
+        if (call := sanitize_metering_call(raw_call)) is not None
     ]
     if not additions:
         return dict(primary) if isinstance(primary, dict) else None
@@ -231,11 +165,11 @@ def merge_metering(primary: dict | None, additional_calls: list[dict] | None) ->
     if isinstance(existing_calls, list):
         calls = [
             call for raw_call in existing_calls
-            if (call := _sanitize_metering_call(raw_call)) is not None
+            if (call := sanitize_metering_call(raw_call)) is not None
         ]
     else:
         calls = [dict(primary)]
-    return {"calls": [*calls, *additions]}
+    return sanitize_metering({"calls": [*calls, *additions]})
 
 
 _RECENT: deque = deque(maxlen=20)
