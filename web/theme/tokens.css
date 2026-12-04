@@ -1,0 +1,295 @@
+/* ==========================================================================
+ * BatonGate landing theme — SINGLE SOURCE OF TRUTH for landing visuals
+ * Owned by lane/web-landing. Fixer lane: do NOT edit; import from
+ * web/app/globals.css as the LAST import:
+ *   @import "../theme/tokens.css";
+ * ==========================================================================
+ *
+ * SIE-RED — sampled LIVE from https://superlinked.com on 2026-12-04:
+ *   --sie-red         #F3441D  == site's `:root --brand-accent`
+ *   --sie-red-strong  #DA3C19  == site's `:root --brand-accent-strong`
+ *   --sie-red-hover   #C23515  == site's `:root --brand-accent-strong-hover`
+ *   (also observed: --brand-accent-bright #FF613D, --brand-off-white #F3F1F1)
+ * Where sampled: the `:root{...}` custom-property block inside the inline
+ * <style> tag of the superlinked.com homepage HTML (Astro-bundled global
+ * stylesheet; no external stylesheet link — the values live in the document).
+ * Fallback #C81E1E was NOT needed; live sampling succeeded.
+ *
+ * Usage rule: red is reserved for verdicts + the primary CTA. Verdict pills
+ * keep their fixed semantics — SHIP green #16A34A / FIX amber #D97706 /
+ * BLOCK red (uses --sie-red-hover for white-text contrast).
+ * NO purple/blue gradients, NO glow, NO glassmorphism anywhere.
+ * ========================================================================== */
+
+:root {
+  /* Warm paper editorial surfaces */
+  --paper: #faf6ee;
+  --paper-deep: #f2ecdf;
+  --card: #fffdf8;
+  --ink: #1c1917;
+  --ink-soft: #44403c;
+  --muted: #6f665c;
+  --faint: #8a8177;
+
+  /* Hairlines, not shadows-that-glow */
+  --hairline: #e2d9c6;
+  --hairline-strong: #c9bda4;
+
+  /* THE one accent — SIE brand red (see sampling note above) */
+  --sie-red: #f3441d;
+  --sie-red-strong: #da3c19;
+  --sie-red-hover: #c23515;
+  --sie-red-wash: #fde9e2;
+  --on-red: #fffdf8;
+
+  /* Verdict semantics (fixed; do not reassign) */
+  --ship: #16a34a;
+  --ship-wash: #e5f4ea;
+  --ship-ink: #0e6b32;
+  --fix: #d97706;
+  --fix-wash: #fbf0dc;
+  --fix-ink: #8a4b05;
+  --block: #c23515;
+  --block-wash: #fde9e2;
+
+  /* Type — offline-safe system stacks only (no external fonts) */
+  --font-display: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia,
+    "Times New Roman", serif;
+  --font-body: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue",
+    Arial, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas,
+    "Liberation Mono", monospace;
+
+  --radius: 3px;
+  --shadow-hard: 5px 5px 0 var(--ink);
+  --shadow-hard-sm: 3px 3px 0 var(--ink);
+
+  --wrap: 72rem;
+  --gut: 1.25rem;
+}
+
+/* --- Base --------------------------------------------------------------- */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 1.0625rem;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: var(--sie-red);
+  color: var(--on-red);
+}
+
+a {
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--sie-red);
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  line-height: 1.12;
+  text-wrap: balance;
+  margin: 0;
+}
+
+p {
+  margin: 0;
+}
+
+.mono {
+  font-family: var(--font-mono);
+}
+
+/* --- Primitives ---------------------------------------------------------- */
+
+.wrap {
+  max-width: var(--wrap);
+  margin-inline: auto;
+  padding-inline: var(--gut);
+}
+
+.kicker {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--sie-red-hover);
+  margin: 0 0 0.9rem;
+}
+
+.kicker .rule {
+  display: inline-block;
+  width: 2.25rem;
+  height: 2px;
+  background: var(--sie-red);
+  vertical-align: middle;
+  margin-right: 0.6rem;
+  transform: translateY(-2px);
+}
+
+.lede {
+  font-size: 1.1875rem;
+  line-height: 1.65;
+  color: var(--ink-soft);
+  max-width: 44rem;
+}
+
+.section {
+  padding-block: 4.5rem;
+}
+
+.section-head {
+  max-width: 46rem;
+  margin-bottom: 2.25rem;
+}
+
+.section-head h2 {
+  font-size: clamp(1.75rem, 3.4vw, 2.5rem);
+  margin-bottom: 0.9rem;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  text-decoration: none;
+  padding: 0.9rem 1.5rem;
+  border-radius: var(--radius);
+  border: 1.5px solid var(--ink);
+  cursor: pointer;
+  transition: transform 120ms ease, box-shadow 120ms ease,
+    background-color 120ms ease, color 120ms ease;
+}
+
+.btn-primary {
+  background: var(--sie-red);
+  border-color: var(--sie-red-hover);
+  color: var(--on-red);
+  box-shadow: var(--shadow-hard-sm);
+}
+
+.btn-primary:hover {
+  background: var(--sie-red-hover);
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0 var(--ink);
+}
+
+.btn-ghost {
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: var(--shadow-hard-sm);
+}
+
+.btn-ghost:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0 var(--ink);
+  background: var(--paper-deep);
+}
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius);
+}
+
+/* Verdict pills — fixed semantics */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  padding: 0.3rem 0.7rem;
+  border-radius: 999px;
+  border: 1.5px solid transparent;
+  white-space: nowrap;
+}
+
+.pill .dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 999px;
+  background: currentColor;
+  flex: none;
+}
+
+.pill-ship {
+  background: var(--ship-wash);
+  color: var(--ship-ink);
+  border-color: var(--ship);
+}
+
+.pill-fix {
+  background: var(--fix-wash);
+  color: var(--fix-ink);
+  border-color: var(--fix);
+}
+
+.pill-block {
+  background: var(--block);
+  color: #fff;
+  border-color: var(--block);
+}
+
+/* One orchestrated load reveal (staggered via --d). The only keyframes
+   on the page besides this: none. Hover states use plain transitions. */
+@keyframes sie-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.reveal {
+  animation: sie-rise 480ms ease-out both;
+  animation-delay: var(--d, 0ms);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .reveal {
+    animation: none;
+  }
+  .btn,
+  .btn-primary,
+  .btn-ghost {
+    transition: none;
+  }
+}
