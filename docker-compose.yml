@@ -28,6 +28,7 @@ services:
     volumes:
       - ./ledger:/app/ledger
       - ./evidence:/app/evidence
+      - ./logs:/app/logs
 
 volumes:
   sie-hf-cache:

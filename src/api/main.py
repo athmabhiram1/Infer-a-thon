@@ -3,6 +3,7 @@ from collections import deque
 from collections.abc import Mapping
 from decimal import Decimal, InvalidOperation
 import math
+import secrets
 import time
 from fastapi import FastAPI, Response
 from pydantic import BaseModel, Field, model_validator
@@ -16,6 +17,12 @@ from src.gate.metering import (
     sanitize_metering_call,
 )
 from src.sre.api import router as sre_router
+from src.api.readiness import (
+    DEFAULT_PREWARM_RECEIPT_PATH,
+    PrewarmStatus,
+    load_prewarm_models,
+    read_prewarm_status,
+)
 
 try:
     from prometheus_client import Counter, Histogram, generate_latest, CONTENT_TYPE_LATEST  # type: ignore
@@ -283,6 +290,23 @@ def sie_guard(diff: str) -> dict:
 
 
 _MODEL_PROBES: dict[str, dict] = {}
+_API_STARTUP_ID = secrets.token_urlsafe(24)
+PREWARM_RECEIPT_PATH = DEFAULT_PREWARM_RECEIPT_PATH
+try:
+    _PREWARM_MODELS = load_prewarm_models()
+except Exception:
+    _PREWARM_MODELS = ()
+
+
+def _current_prewarm_status() -> PrewarmStatus | None:
+    """Return only receipt evidence scoped to this API process and rules."""
+    if not _PREWARM_MODELS:
+        return None
+    return read_prewarm_status(
+        PREWARM_RECEIPT_PATH,
+        startup_id=_API_STARTUP_ID,
+        expected_models=_PREWARM_MODELS,
+    )
 
 
 def _run_guard(diff: str, guard_fn) -> tuple[dict, dict | None]:
@@ -454,7 +478,16 @@ def _append_ledger(entry: dict) -> None:
 
 @app.get("/healthz")
 def healthz():
-    return {"status": "ok", "loaded": bool(_MODEL_PROBES)}
+    status = _current_prewarm_status()
+    loaded = bool(status and status.loaded)
+    return {
+        "status": "ok",
+        "loaded": loaded,
+        "startup_id": _API_STARTUP_ID,
+        "prewarm_roles": [model.role for model in _PREWARM_MODELS],
+        "prewarm_models": [model.model_id for model in status.models] if loaded else [],
+        "warm_ms": status.warm_ms if loaded else None,
+    }
 
 
 @app.get("/v1/models/{model_id:path}/status")
@@ -492,7 +525,24 @@ def recent():
 
 @app.post("/gate", response_model=GateVerdict)
 def gate(req: GateRequest, response: Response):
-    result = build_verdict(req.diff or "", req.budget_cents, guard_fn=sie_guard)
+    status = _current_prewarm_status()
+    if not status or not status.loaded:
+        diff = req.diff or ""
+        result = {
+            "verdict": "RED",
+            "route_source": "prewarm-readiness",
+            "why": ["prewarm readiness receipt missing, stale, or invalid"],
+            "tests_to_run": [],
+            "owner_to_tag": "",
+            "evidence_id": make_evidence_id(diff, "RED"),
+            "served_by": None,
+            "cost_usd": None,
+            "metering": None,
+            "latency_ms": 0,
+        }
+        response.status_code = 503
+    else:
+        result = build_verdict(req.diff or "", req.budget_cents, guard_fn=sie_guard)
     response.headers["X-BatonGate-Route"] = result["route_source"]
     try:
         _append_ledger({**result, "diff": req.diff or ""})

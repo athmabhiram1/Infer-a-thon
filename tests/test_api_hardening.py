@@ -2,8 +2,25 @@ from __future__ import annotations
 
 from fastapi.testclient import TestClient
 import pytest
+from pathlib import Path
 
 import src.api.main as api
+from src.api.readiness import PrewarmModel, write_prewarm_receipt
+
+
+@pytest.fixture(autouse=True)
+def current_startup_prewarm_receipt(monkeypatch, tmp_path: Path) -> None:
+    receipt_path = tmp_path / "prewarm.json"
+    monkeypatch.setattr(api, "PREWARM_RECEIPT_PATH", receipt_path)
+    write_prewarm_receipt(
+        receipt_path,
+        startup_id=api._API_STARTUP_ID,
+        models=(
+            PrewarmModel("embed", "BAAI/bge-m3"),
+            PrewarmModel("rerank_cheap_alt", "Qwen/Qwen3-Reranker-0.6B"),
+        ),
+        warm_ms=1,
+    )
 
 
 class CounterSpy:

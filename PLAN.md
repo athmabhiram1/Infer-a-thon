@@ -77,7 +77,7 @@ non-empty. The local exercise remains synthetic, and no live 200 is claimed.
    - No `client.route()`, `client.decide()`, `client.guard()` methods — they don't exist. Use encode/score/extract/generate only.
    - No SIE model IDs outside list above without `rules.yaml` change + eval re-run.
    - No model-authored gate verdict: the constrained SIE guard label is a signal; Python validates it, combines it with deterministic vetoes, and maps it to the final action/color. The separate narration model only writes summary text.
-   - No cold Cloud call on demo path: `loaded:true` check required before gate opens.
+   - No cold Cloud call on demo path: `/gate` stays RED/503 until `/healthz` accepts a current-process receipt proving capacity waits for exactly `demo.prewarm_model_roles` (`embed` and `rerank_cheap_alt`). This receipt does not prove the active guard or 4B reranker are loaded; under the local CPU profile those roles remain unavailable, so `/gate` may still fail closed after prewarm.
 
 ## 1. Makefile targets (only entrypoints — from Context7 Docker pattern)
 

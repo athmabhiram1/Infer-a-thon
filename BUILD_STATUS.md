@@ -9,6 +9,7 @@
 - [x] Feature branch is synced with `origin/main` at `6bdac6d4`.
 - [x] Post-fix full suite under Python 3.11: 246 passed, 1 skipped, including the multi-token chunk-boundary PII regression.
 - [x] Python 3.12 source compilation passes; this interpreter currently lacks pytest and FastAPI, so the full suite was not run there.
+- [x] API readiness uses an atomic receipt bound to the current API startup; `/gate` returns RED/503 before inference until it validates. `loaded:true` proves capacity waits only for `embed` (`BAAI/bge-m3`) and `rerank_cheap_alt` (`Qwen/Qwen3-Reranker-0.6B`).
 
 ## Still pending
 
@@ -20,3 +21,5 @@
 - [ ] Read the organizer Problem Statements document; its Google Docs URL/export was inaccessible in this session.
 - [ ] Complete rehearsal and administrative submission steps.
 - [ ] Finish the whole-branch review and final verification before pushing the feature branch.
+
+The receipt does not prove that the active guard (`Qwen/Qwen3Guard-Gen-4B`), PII extractor (`fastino/gliner2-large-v1`), or 4B reranker loaded. Those roles remain unavailable under the current local CPU profile; therefore a valid prewarm receipt does not by itself make `/gate` ready for a successful verdict.
