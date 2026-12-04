@@ -9,6 +9,8 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Protocol
 
+from src.gate.metering import request_metadata
+
 
 ROOT = Path(__file__).resolve().parent.parent
 DEMO_QUERY = "Which change adds a check that rejects an empty bearer token?"
@@ -17,12 +19,6 @@ DEMO_CANDIDATES = (
     "Update the changelog formatting for the next release.",
 )
 DEMO_CANDIDATE_IDS = ("candidate-1", "candidate-2")
-REQUEST_FIELDS = (
-    "id", "served_by", "upstream", "fallback_reason", "credits_debited",
-    "usage",
-)
-
-
 class ScoreClient(Protocol):
     def score(self, model: str, query: object, items: list[object]) -> object: ...
 
@@ -76,17 +72,6 @@ def _scores_by_item_id(result: object) -> dict[str, float]:
     return parsed
 
 
-def _request_metadata(result: object) -> dict[str, object]:
-    request = _value(result, "request")
-    if request is None:
-        return {}
-    return {
-        field: _value(request, field)
-        for field in REQUEST_FIELDS
-        if _value(request, field) is not None
-    }
-
-
 def score_demo(client: ScoreClient, item_factory: ItemFactory, model_id: str) -> dict[str, object]:
     """Score two fixed candidates and retain only returned safe metadata."""
     result = client.score(
@@ -112,7 +97,7 @@ def score_demo(client: ScoreClient, item_factory: ItemFactory, model_id: str) ->
             for rank, (item_id, text) in enumerate(ranked, start=1)
         ],
     }
-    metadata = _request_metadata(result)
+    metadata = request_metadata(result)
     if metadata:
         output["request"] = metadata
     return output

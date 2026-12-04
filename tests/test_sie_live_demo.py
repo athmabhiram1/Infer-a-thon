@@ -40,6 +40,14 @@ def test_score_demo_uses_configured_model_item_objects_and_sanitizes_metadata() 
                 "served_by": "remote",
                 "credits_debited": 1,
                 "cost_usd": 0.0,
+                "usage": {
+                    "input_tokens": 12,
+                    "output_tokens": 4,
+                    "debug_echo": {
+                        "nested": "must not print",
+                        "message": "must not print",
+                    },
+                },
                 "untrusted_secret": "must not print",
             },
         }
@@ -62,7 +70,12 @@ def test_score_demo_uses_configured_model_item_objects_and_sanitizes_metadata() 
             {"rank": 1, "candidate": DEMO_CANDIDATES[1], "score": 0.92},
             {"rank": 2, "candidate": DEMO_CANDIDATES[0], "score": 0.31},
         ],
-        "request": {"id": "req-7", "served_by": "remote", "credits_debited": 1},
+        "request": {
+            "served_by": "remote",
+            "usage": {"input_tokens": 12, "output_tokens": 4},
+            "credits_debited": 1,
+            "cost_usd": 0.0,
+        },
     }
 
 
