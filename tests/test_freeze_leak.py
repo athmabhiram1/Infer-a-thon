@@ -59,7 +59,7 @@ def test_safe_input_passes_after_valid_pii_and_guard_votes():
     assert decision.pii_spans == []
     assert decision.guard_label == "safe"
     assert client.extract_text == "Refactor the parser to return typed errors."
-    assert "<untrusted_diff>\nRefactor the parser to return typed errors.\n</untrusted_diff>" in client.guard_text
+    assert 'diff_json="Refactor the parser to return typed errors."' in client.guard_text
 
 
 def test_malformed_sie_result_freezes_closed():

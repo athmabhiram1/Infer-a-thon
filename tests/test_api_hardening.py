@@ -141,7 +141,7 @@ def test_gate_redacts_model_detected_pii_before_guard_and_debug_feed(monkeypatch
 
     assert response.status_code == 200
     assert client.extract_text == "Contact Alice Smith about parser."
-    assert "<untrusted_diff>\nContact [REDACTED] about parser.\n</untrusted_diff>" in client.guard_text
+    assert 'diff_json="Contact [REDACTED] about parser."' in client.guard_text
     assert "Alice Smith" not in client.guard_text
     assert "Alice Smith" not in response.text
     recent = TestClient(api.app).get("/v1/_debug/recent").json()
