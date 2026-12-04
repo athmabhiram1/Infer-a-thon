@@ -80,6 +80,7 @@ def test_red_returns_one():
 
 def test_malformed_or_unexpected_response_returns_three():
     run_response({"verdict": "green", "evidence_id": "ev_test123"}, 3)
+    run_response({"verdict": [], "evidence_id": "ev_test123"}, 3)
     run_response(b"not-json", 3)
     run_response({"verdict": "GREEN"}, 3)
 

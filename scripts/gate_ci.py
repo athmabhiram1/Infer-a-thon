@@ -38,7 +38,9 @@ def request_verdict(endpoint: str, diff: str) -> tuple[str, str]:
         raise ValueError("response must be a JSON object")
     verdict = result.get("verdict")
     evidence_id = result.get("evidence_id")
-    if verdict not in EXIT_CODES or not isinstance(evidence_id, str) or not evidence_id.strip():
+    if not isinstance(verdict, str) or verdict not in EXIT_CODES:
+        raise ValueError("response has an unexpected verdict")
+    if not isinstance(evidence_id, str) or not evidence_id.strip():
         raise ValueError("response has an unexpected verdict or missing evidence ID")
     return verdict, evidence_id
 
