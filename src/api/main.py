@@ -1,7 +1,11 @@
 """BatonGate API — FastAPI. SIE senses, deterministic Python decides. Fail-closed."""
 from collections import deque
+import time
 from fastapi import BackgroundTasks, FastAPI, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
+
+from src.guard.policy import deterministic_veto
+from src.sre.api import router as sre_router
 
 try:
     from prometheus_client import Counter, Histogram, generate_latest, CONTENT_TYPE_LATEST  # type: ignore
@@ -13,12 +17,21 @@ except Exception:
     _METRICS = False
 
 app = FastAPI(title="BatonGate")
+app.include_router(sre_router)
 
 
 class GateRequest(BaseModel):
-    repo_url: str | None = None
-    diff: str | None = None
-    budget_cents: int = 20
+    repo_url: str | None = Field(default=None, min_length=1)
+    diff: str | None = Field(default=None, min_length=1)
+    budget_cents: int = Field(default=20, ge=0)
+
+    @model_validator(mode="after")
+    def has_gate_input(self) -> "GateRequest":
+        if not self.diff and self.repo_url:
+            raise ValueError("repo_url-only requests are unsupported; provide a diff")
+        if not self.diff:
+            raise ValueError("diff is required")
+        return self
 
 
 class GateVerdict(BaseModel):
@@ -28,7 +41,8 @@ class GateVerdict(BaseModel):
     owner_to_tag: str = ""
     evidence_id: str = ""
     served_by: str | None = None
-    cost_usd: float = 0.0
+    cost_usd: float | None = None
+    metering: dict | None = None
     latency_ms: int = 0
 
 
@@ -52,33 +66,55 @@ def make_evidence_id(diff: str, verdict: str) -> str:
     return f"ev_{digest}"
 
 
+def request_metering(result: dict | None) -> dict | None:
+    """Return the exact provider metering map, or ``None`` when absent/malformed."""
+    try:
+        request = (result or {}).get("request")
+    except AttributeError:
+        return None
+    return dict(request) if isinstance(request, dict) else None
+
+
 def served_by_from_request(result: dict | None) -> str | None:
     """Stamp served_by from SIE result["request"]. Absent/unknown => None.
 
-    Never fabricate: only known routing tokens map to local|remote.
+    Never fabricate or normalize billing/routing terms.
     """
     try:
-        req = (result or {}).get("request") or {}
+        req = request_metering(result) or {}
         served = req.get("served_by")
     except Exception:
         return None
-    if served in ("local", "dedicated"):
-        return "local"
-    if served in ("remote", "relay"):
-        return "remote"
+    if isinstance(served, str) and served:
+        return served
+    calls = req.get("calls")
+    if isinstance(calls, list) and calls:
+        values = [call.get("served_by") for call in calls if isinstance(call, dict)]
+        if len(values) == len(calls) and all(isinstance(value, str) and value for value in values):
+            return values[0] if len(set(values)) == 1 else None
     return None
 
 
-def cost_from_request(result: dict | None) -> float:
-    """Cost in USD from SIE result["request"]. Absent/unparseable => 0.0."""
+def cost_from_request(result: dict | None) -> float | None:
+    """Read an explicit USD cost only; never relabel credits as dollars."""
     try:
-        req = (result or {}).get("request") or {}
-        for key in ("credits_debited", "cost_usd", "cost"):
-            if req.get(key) is not None:
-                return float(req[key])
+        req = request_metering(result) or {}
+        calls = req.get("calls")
+        if isinstance(calls, list):
+            costs = [call.get("cost_usd") for call in calls if isinstance(call, dict)]
+            if not costs or len(costs) != len(calls) or any(
+                not isinstance(cost, (int, float)) or isinstance(cost, bool)
+                for cost in costs
+            ):
+                return None
+            return float(sum(costs))
+        if req.get("cost_usd") is not None:
+            if isinstance(req["cost_usd"], bool):
+                return None
+            return float(req["cost_usd"])
     except Exception:
-        pass
-    return 0.0
+        return None
+    return None
 
 
 _RECENT: deque = deque(maxlen=20)
@@ -91,7 +127,8 @@ def record_recent(entry: dict) -> dict:
         "verdict": entry.get("verdict", ""),
         "why": entry.get("why", []),
         "served_by": entry.get("served_by"),
-        "cost": entry.get("cost", 0.0),
+        "cost": entry.get("cost"),
+        "metering": entry.get("metering"),
         "latency": entry.get("latency", 0),
     }
     _RECENT.append(row)
@@ -131,38 +168,114 @@ def _maybe_remediate(diff: str, tests_needed: list, remediate_fn) -> dict | None
         return None
 
 
+def sie_guard(diff: str) -> dict:
+    """Run the pinned PII extractor and generative guard via the SIE adapter."""
+    from src.gate.freeze_leak import freeze_or_pass
+
+    decision = freeze_or_pass(diff)
+    return {
+        "label": decision.guard_label,
+        "redacted_text": decision.redacted_text,
+        "reasons": decision.reasons,
+        "metering": decision.metering,
+        "models": decision.models,
+    }
+
+
+_MODEL_PROBES: dict[str, dict] = {}
+
+
+def _run_guard(diff: str, guard_fn) -> tuple[dict, dict | None]:
+    """Adapt the existing guard adapter to policy input; errors are fail-closed."""
+    try:
+        response = guard_fn(diff)
+        if not isinstance(response, dict) or not isinstance(response.get("label"), str):
+            return {"guard_label": "malformed"}, None
+        raw = response.get("raw")
+        raw_metering = response.get("metering")
+        if isinstance(raw_metering, list):
+            calls = [call for call in raw_metering if isinstance(call, dict)]
+            metering = {"calls": calls} if calls else None
+        elif isinstance(raw_metering, dict):
+            metering = raw_metering
+        else:
+            metering = request_metering(raw) if isinstance(raw, dict) else None
+        model = response.get("model")
+        if isinstance(model, str) and response["label"] in {"safe", "unsafe", "controversial"}:
+            _MODEL_PROBES[model] = {"loaded_at": time.time()}
+        models = response.get("models")
+        if response["label"] == "safe" and isinstance(models, list):
+            for model_id in models:
+                if isinstance(model_id, str) and model_id:
+                    _MODEL_PROBES[model_id] = {"loaded_at": time.time()}
+        policy_results = {"guard_label": response["label"]}
+        redacted_text = response.get("redacted_text")
+        if isinstance(redacted_text, str) and redacted_text:
+            policy_results["redacted_text"] = redacted_text
+        reasons = response.get("reasons")
+        if isinstance(reasons, list):
+            policy_results["assessment_reasons"] = [
+                reason for reason in reasons if isinstance(reason, str)
+            ]
+        return policy_results, metering
+    except Exception:
+        return {"guard_label": "error"}, None
+
+
 def build_verdict(diff: str, budget_cents: int = 20, sie_results: dict | None = None,
-                  sie_request: dict | None = None, remediate_fn="auto") -> dict:
+                  sie_request: dict | None = None, remediate_fn="auto", guard_fn=None) -> dict:
     """Real pipeline: route_query (AST blast radius) -> policy.evaluate
     (fail-closed) -> remediate when YELLOW. Stamps served_by / cost / latency.
 
-    sie_results: guard vote dict (absent => fail-closed BLOCK, never ALLOW).
-    sie_request: SIE result["request"]-shaped dict for metering (absent => 0.0/None).
+    ``guard_fn`` is the offline test seam. Production uses ``sie_guard``.
+    Absent/error/malformed output blocks; missing metering remains unknown.
     """
-    import time
     t0 = time.monotonic()
+    local_veto = deterministic_veto(diff)
 
     # M1 — AST blast radius decides route; SIE rerank inside is advisory only.
-    try:
-        from src.gate.router import route_query  # type: ignore
-        files = {"patch.py": diff} if diff else {}
-        plan = route_query(diff or "", [], files=files)
-        route = plan.route
-        tests_needed = [plan.top_intent] if getattr(plan, "top_intent", "") else []
-        margin = float(getattr(plan, "margin", 0.0) or 0.0)
-    except Exception:
+    if local_veto is not None:
+        sie_results = {"guard_label": "error"}
+    elif sie_results is None:
+        sie_results, adapter_metering = _run_guard(diff or "", guard_fn or sie_guard)
+        if sie_request is None:
+            sie_request = {"request": adapter_metering} if adapter_metering is not None else None
+    if local_veto is not None:
         route = "quarantine"
         tests_needed = []
         margin = 0.0
+    else:
+        try:
+            from src.gate.router import route_query  # type: ignore
+            files = {"patch.py": diff} if diff else {}
+            plan = route_query(diff or "", [], files=files)
+            route = plan.route
+            tests_needed = [plan.top_intent] if getattr(plan, "top_intent", "") else []
+            margin = float(getattr(plan, "margin", 0.0) or 0.0)
+        except Exception:
+            route = "quarantine"
+            tests_needed = []
+            margin = 0.0
 
     # M3 — fail-closed guard. Missing/invalid vote => BLOCK (evaluate enforces).
-    try:
-        from src.guard.policy import evaluate  # type: ignore
-        guard = evaluate(diff or "", sie_results or {"guard_label": "error"})
-        action = guard.get("action", "block")
-        reasons = list(guard.get("reasons", []))
-    except Exception:
-        action, reasons = "block", ["guard-error"]
+    if local_veto is not None:
+        guard = local_veto
+    else:
+        try:
+            from src.guard.policy import evaluate  # type: ignore
+            policy_text = sie_results.get("redacted_text") if isinstance(sie_results, dict) else None
+            if not isinstance(policy_text, str) or not policy_text:
+                policy_text = diff or ""
+            guard = evaluate(policy_text, sie_results or {"guard_label": "error"})
+            assessment_reasons = sie_results.get("assessment_reasons", [])
+            if isinstance(assessment_reasons, list):
+                guard["reasons"].extend(
+                    reason for reason in assessment_reasons if isinstance(reason, str)
+                )
+        except Exception:
+            guard = {"action": "block", "reasons": ["guard-error"]}
+    action = guard.get("action", "block")
+    reasons = list(guard.get("reasons", []))
 
     color = map_verdict(action)
     why = list(reasons) or [f"route:{route} margin:{margin:.2f}"]
@@ -181,39 +294,41 @@ def build_verdict(diff: str, budget_cents: int = 20, sie_results: dict | None = 
 
     served_by = served_by_from_request(sie_request)
     cost_usd = cost_from_request(sie_request)
-    if cost_usd > (budget_cents / 100.0):
+    if cost_usd is not None and cost_usd > (budget_cents / 100.0):
         color, why = "RED", (why + ["budget veto: cum_cost over budget"])[:8]
 
     latency_ms = int((time.monotonic() - t0) * 1000)
     evidence_id = make_evidence_id(diff or "", color)
     return {
         "verdict": color,
+        "route_source": "deterministic-veto" if local_veto is not None else "sie-guard",
         "why": why,
         "tests_to_run": tests_needed,
         "owner_to_tag": "",
         "evidence_id": evidence_id,
         "served_by": served_by,
         "cost_usd": cost_usd,
+        "metering": request_metering(sie_request),
         "latency_ms": latency_ms,
     }
 
 
 def _append_ledger(entry: dict) -> None:
-    """One JSONL line per verdict via the WORM sink (read-only use)."""
-    try:
-        from src.ledger.worm import append  # type: ignore
-        import hashlib
-        append("ledger/audit.jsonl", {
-            "verdict": entry.get("verdict"),
-            "evidence_id": entry.get("evidence_id"),
-            "input_sha256": hashlib.sha256((entry.get("diff") or "").encode()).hexdigest(),
-            "served_by": entry.get("served_by"),
-            "cost_usd": entry.get("cost_usd", 0.0),
-            "latency_ms": entry.get("latency_ms", 0),
-            "why": entry.get("why", []),
-        })
-    except Exception:
-        return None
+    """Append one privacy-preserving metering row; expose WORM failures."""
+    import hashlib
+    from src.ledger.worm import append
+
+    append("ledger/audit.jsonl", {
+        "action": "gate.verdict",
+        "verdict": entry.get("verdict"),
+        "evidence_id": entry.get("evidence_id"),
+        "input_sha256": hashlib.sha256((entry.get("diff") or "").encode()).hexdigest(),
+        "served_by": entry.get("served_by"),
+        "cost_usd": entry.get("cost_usd"),
+        "metering": entry.get("metering"),
+        "latency_ms": entry.get("latency_ms", 0),
+        "why": entry.get("why", []),
+    })
 
 
 # ---------------------------------------------------------------------------
@@ -222,22 +337,30 @@ def _append_ledger(entry: dict) -> None:
 
 @app.get("/healthz")
 def healthz():
-    return {"status": "ok"}
+    return {"status": "ok", "loaded": bool(_MODEL_PROBES)}
 
 
 @app.get("/v1/models/{model_id:path}/status")
 def model_status(model_id: str):
     """OUR wrapper route (SIE has no such route — see BUILD_RULES §2).
     Backed by SIE /v1/models or /ws/status when reachable, honest 'unverified' otherwise."""
-    return {"id": model_id, "state": "unverified-live",
-            "note": "backed by SIE /v1/models or /ws/status when reachable; startup probe on Serverless"}
+    probe = _MODEL_PROBES.get(model_id)
+    if probe is not None:
+        return {"id": model_id, "state": "loaded", "loaded": True,
+                "observed_at": probe["loaded_at"]}
+    return {"id": model_id, "state": "unknown", "loaded": False,
+            "note": "no successful SIE probe has been observed"}
 
 
 @app.get("/metrics")
 def metrics():
     if _METRICS:
         return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
-    return {"queue_wait_p50_ms": 0, "queue_wait_p95_ms": 0, "preemptions_total": 0}
+    return {
+        "status": "unavailable",
+        "reason": "prometheus-client-not-installed",
+        "metrics": None,
+    }
 
 
 @app.get("/routing")
@@ -251,21 +374,24 @@ def recent():
 
 
 @app.post("/gate", response_model=GateVerdict)
-def gate(req: GateRequest, background_tasks: BackgroundTasks):
-    result = build_verdict(req.diff or "", req.budget_cents)
+def gate(req: GateRequest, background_tasks: BackgroundTasks, response: Response):
+    result = build_verdict(req.diff or "", req.budget_cents, guard_fn=sie_guard)
+    response.headers["X-BatonGate-Route"] = result["route_source"]
     record_recent({
         "id": result["evidence_id"],
         "verdict": result["verdict"],
         "why": result["why"],
         "served_by": result["served_by"],
         "cost": result["cost_usd"],
+        "metering": result["metering"],
         "latency": result["latency_ms"],
     })
     background_tasks.add_task(_append_ledger, {**result, "diff": req.diff or ""})
     if _METRICS:
         _ROUTES.labels(result["verdict"]).inc()
         _LAT.observe(result["latency_ms"])
-        _COST.observe(result["cost_usd"])
+        if result["cost_usd"] is not None:
+            _COST.observe(result["cost_usd"])
     return GateVerdict(
         verdict=result["verdict"],
         why=result["why"],
@@ -274,5 +400,6 @@ def gate(req: GateRequest, background_tasks: BackgroundTasks):
         evidence_id=result["evidence_id"],
         served_by=result["served_by"],
         cost_usd=result["cost_usd"],
+        metering=result["metering"],
         latency_ms=result["latency_ms"],
     )

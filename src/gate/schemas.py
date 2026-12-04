@@ -18,3 +18,5 @@ class FreezeDecision:
     pii_spans: list = field(default_factory=list)
     guard_label: str = "error"  # safe|unsafe|error
     reasons: list = field(default_factory=list)
+    metering: list[dict] = field(default_factory=list)
+    models: list[str] = field(default_factory=list)

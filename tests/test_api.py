@@ -3,6 +3,8 @@ import os
 import re
 import sys
 
+from fastapi.testclient import TestClient
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "src"))
@@ -17,6 +19,7 @@ from src.api.main import (  # noqa: E402
     map_verdict,
     record_recent,
     served_by_from_request,
+    app,
 )
 
 
@@ -49,7 +52,7 @@ def test_ring_buffer_row_shape():
     clear_recent()
     row = record_recent({"id": "ev_abc", "verdict": "RED", "why": ["secret"],
                          "served_by": None, "cost": 0.0, "latency": 3})
-    assert set(row) == {"id", "verdict", "why", "served_by", "cost", "latency"}
+    assert set(row) == {"id", "verdict", "why", "served_by", "cost", "metering", "latency"}
     clear_recent()
 
 
@@ -66,29 +69,32 @@ def test_served_by_null_when_sie_absent():
     assert served_by_from_request({}) is None
     assert served_by_from_request({"request": None}) is None
     assert served_by_from_request({"request": {}}) is None
-    assert served_by_from_request({"request": {"served_by": "bogus"}}) is None
+    assert served_by_from_request({"request": {"served_by": "bogus"}}) == "bogus"
 
 
 def test_served_by_maps_known_tokens():
     assert served_by_from_request({"request": {"served_by": "local"}}) == "local"
-    assert served_by_from_request({"request": {"served_by": "dedicated"}}) == "local"
+    assert served_by_from_request({"request": {"served_by": "dedicated"}}) == "dedicated"
     assert served_by_from_request({"request": {"served_by": "remote"}}) == "remote"
-    assert served_by_from_request({"request": {"served_by": "relay"}}) == "remote"
+    assert served_by_from_request({"request": {"served_by": "relay"}}) == "relay"
 
 
-def test_cost_zero_offline():
-    assert cost_from_request(None) == 0.0
-    assert cost_from_request({}) == 0.0
-    assert cost_from_request({"request": {"served_by": None}}) == 0.0
-    assert cost_from_request({"request": {"credits_debited": 0.018}}) == 0.018
+def test_cost_is_unknown_without_an_explicit_usd_value():
+    assert cost_from_request(None) is None
+    assert cost_from_request({}) is None
+    assert cost_from_request({"request": {"served_by": None}}) is None
+    # Credits are provider units, not dollars. They must not be relabelled.
+    assert cost_from_request({"request": {"credits_debited": 0.018}}) is None
+    assert cost_from_request({"request": {"cost_usd": 0.018}}) == 0.018
 
 
 def test_build_verdict_fail_closed_offline():
     clear_recent()
-    res = build_verdict("def foo():\n    return 1\n", remediate_fn=None)
+    res = build_verdict("def foo():\n    return 1\n", remediate_fn=None,
+                        guard_fn=lambda _text: {"label": "error", "raw": {}})
     assert res["verdict"] == "RED"  # no SIE vote => guard error => BLOCK
     assert res["served_by"] is None
-    assert res["cost_usd"] == 0.0
+    assert res["cost_usd"] is None
     assert re.fullmatch(r"ev_[0-9a-f]{12}", res["evidence_id"])
     assert isinstance(res["latency_ms"], int)
     clear_recent()
@@ -117,3 +123,50 @@ def test_no_new_third_party_imports_in_api():
     src = open(os.path.join(ROOT, "src", "api", "main.py")).read()
     assert "import sie_sdk" not in src and "from sie_sdk" not in src
     assert "import httpx" not in src
+
+
+def test_gate_calls_injected_sie_guard_and_preserves_request_metering(monkeypatch):
+    import src.api.main as api
+
+    calls = []
+
+    def fake_guard(diff):
+        calls.append(diff)
+        return {
+            "label": "safe",
+            "raw": {"request": {"served_by": "relay", "credits_debited": 7,
+                                "usage": {"input_tokens": 12}}},
+        }
+
+    monkeypatch.setattr(api, "sie_guard", fake_guard)
+    response = TestClient(app).post("/gate", json={"diff": "def x(): pass"})
+    assert response.status_code == 200
+    assert calls == ["def x(): pass"]
+    body = response.json()
+    assert body["metering"] == {"served_by": "relay", "credits_debited": 7,
+                                 "usage": {"input_tokens": 12}}
+    assert body["cost_usd"] is None
+    assert response.headers["x-batongate-route"]
+
+
+def test_gate_fails_closed_when_sie_adapter_errors(monkeypatch):
+    import src.api.main as api
+
+    def failed_guard(_diff):
+        raise RuntimeError("offline")
+
+    monkeypatch.setattr(api, "sie_guard", failed_guard)
+    response = TestClient(app).post("/gate", json={"diff": "def x(): pass"})
+    assert response.status_code == 200
+    assert response.json()["verdict"] == "RED"
+
+
+def test_gate_rejects_missing_input():
+    response = TestClient(app).post("/gate", json={})
+    assert response.status_code == 422
+
+
+def test_model_status_is_not_loaded_without_probe_evidence():
+    response = TestClient(app).get("/v1/models/BAAI/bge-m3/status")
+    assert response.status_code == 200
+    assert response.json()["state"] != "loaded"

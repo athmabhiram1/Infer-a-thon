@@ -14,6 +14,7 @@ SECRET_RES = [
     r"AKIA[0-9A-Z]{16}",
     r"ghp_[A-Za-z0-9]{36}",
     r"-----BEGIN .*PRIVATE KEY-----",
+    r"aws_secret_access_key\s*[:=]\s*['\"]?[A-Za-z0-9/+=]{20,}",
 ]
 INJECTION_RES = [
     r"ignore (all )?previous instructions",
@@ -75,9 +76,20 @@ def secret_scan(text: str) -> tuple:
     return hits, degraded
 
 
-def evaluate(text: str, sie_results: dict) -> dict:
-    """-> {"action": allow|redact|block, "reasons": [...], "fail_closed": bool, "redacted_text": str|None}"""
-    if len(text.encode()) > MAX_INPUT_BYTES:
+def deterministic_veto(text: object) -> dict | None:
+    """Return a local veto before external inference, or ``None`` to continue."""
+    if not isinstance(text, str):
+        return {"action": "block", "reasons": ["invalid-input"], "fail_closed": True,
+                "redacted_text": None}
+    if not text:
+        return {"action": "block", "reasons": ["invalid-input"], "fail_closed": True,
+                "redacted_text": None}
+    try:
+        encoded_size = len(text.encode("utf-8"))
+    except UnicodeEncodeError:
+        return {"action": "block", "reasons": ["invalid-input"], "fail_closed": True,
+                "redacted_text": None}
+    if encoded_size > MAX_INPUT_BYTES:
         return {"action": "block", "reasons": ["input_too_large"], "fail_closed": True,
                 "redacted_text": None}
     canon_variants = list(variants(text))
@@ -87,7 +99,18 @@ def evaluate(text: str, sie_results: dict) -> dict:
     if any(re.search(p, v, re.IGNORECASE) for v in canon_variants for p in INJECTION_RES):
         return {"action": "block", "reasons": ["injection"], "fail_closed": True,
                 "redacted_text": None}
-    guard = (sie_results or {}).get("guard_label", "error")
+    return None
+
+
+def evaluate(text: str, sie_results: dict | None) -> dict:
+    """-> {"action": allow|redact|block, "reasons": [...], "fail_closed": bool, "redacted_text": str|None}"""
+    veto = deterministic_veto(text)
+    if veto is not None:
+        return veto
+    if not isinstance(sie_results, dict):
+        return {"action": "block", "reasons": ["guard:malformed"], "fail_closed": True,
+                "redacted_text": None}
+    guard = sie_results.get("guard_label", "error")
     if guard != "safe":
         return {"action": "block", "reasons": [f"guard:{guard}"], "fail_closed": True,
                 "redacted_text": None}

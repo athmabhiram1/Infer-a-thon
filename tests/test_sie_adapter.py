@@ -119,6 +119,15 @@ def test_guard_parses_unsafe_vote():
     assert guard_check("x", client=FakeGuard(), rules=_rules())["label"] == "unsafe"
 
 
+@pytest.mark.parametrize("content", ["not safe", "probably safe", "safe and unsafe"])
+def test_guard_rejects_ambiguous_or_negated_safe_output(content):
+    class AmbiguousGuard:
+        def chat_completions(self, model, messages, **kwargs):
+            return {"choices": [{"message": {"content": content}}]}
+
+    assert guard_check("x", client=AmbiguousGuard(), rules=_rules())["label"] == "unparsed"
+
+
 def test_router_hint_advisory_when_sie_unreachable():
     rules = _rules()
     out = rerank_hint("q", ["c1", "c2"], rules)

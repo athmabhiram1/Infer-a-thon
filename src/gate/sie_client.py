@@ -17,6 +17,7 @@ Client roles (BUILD_RULES binding):
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass
 
 try:
@@ -302,14 +303,19 @@ def guard_check(text: str, client=None, rules: dict | None = None,
         model_id, messages, max_completion_tokens=64, temperature=0
     )
     out = _guard_text(res).strip()
-    low = out.lower()
-    if "unsafe" in low:
-        label = "unsafe"
-    elif "controversial" in low or "undecided" in low:
-        label = "controversial"
-    elif "safe" in low:
-        label = "safe"
-    else:
+    normalized = out.casefold()
+    match = re.fullmatch(
+        r"(safe|unsafe|controversial|undecided)(?:\s*:\s*.+)?",
+        normalized,
+        flags=re.DOTALL,
+    )
+    if match is None:
         label = "unparsed"
+    elif match.group(1) == "safe":
+        label = "safe"
+    elif match.group(1) == "unsafe":
+        label = "unsafe"
+    else:
+        label = "controversial"
     return {"label": label, "raw": res, "served": True,
             "served_by": _served_by_from(res), "model": model_id}
