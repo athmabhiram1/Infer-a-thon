@@ -1,8 +1,8 @@
 {
-  "code_git_sha": "e98b9987d66d9df7fa152ec97640133d765caf43",
-  "created_at": "2026-12-04T06:31:16.951939+00:00",
+  "code_git_sha": "4c6b06f0ae598cceafe05af4c5fd33f25a95f484",
+  "created_at": "2026-12-04T17:40:24.920893+00:00",
   "image_digest": "pending-prewarm",
-  "manifest_digest": "0ad0d4d782811e18e2344c83177c572ccaa477a76aa21b4c0b941cf5dac285f8",
+  "manifest_digest": "2fec5fb69c40a602862b5bd823a7e7e0c5a42f8ea5f5c62d22fa1730b9ad805d",
   "models": [
     {
       "id": "BAAI/bge-m3",
@@ -45,10 +45,10 @@
       "sha256": "pending-prewarm"
     }
   ],
-  "policies_sha256": "9ddf68f66a38ecfbe392e958f1c35f1a65c60f61d4e4aecd8bdb56d2c1f40074",
-  "rules_sha256": "47038b13b40249656b3caa2fc8221721a9ff702584ca952d20de50fd4e4c42d4",
+  "policies_sha256": "e5de8e6327185eef4e7d0abd7e9a4335ea1affe97e38f2140d1d76cd390ba705",
+  "rules_sha256": "81ed969c46f4211126d745068843c0ef6cbdf226c92e157dae0fe0616ca7f52d",
   "schema": "freezer/v1",
-  "sdk_version": "unknown",
-  "seed_dataset_sha256": "3b748ab46a71da5a63aca7bf000d4838d9e94db5df1341a2721c45cd43d6d692",
+  "sdk_version": "0.11.5",
+  "seed_dataset_sha256": "0902e71faa5f6b80326d6f41cedbc0e338b656b4d67fedb47376e5e784bbc7f5",
   "sie_server_image": "ghcr.io/superlinked/sie-server:latest-cpu-default"
 }
