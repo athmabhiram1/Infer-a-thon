@@ -82,7 +82,7 @@ Seams: SIE (`SIEClient` only, local vs Serverless adapter) · Policy (`rules.yam
 
 ## Demo 90s (5 proof zones, designer spec in chat 2026-12)
 
-0-15s readiness badge (`LOADED 92/100`, no 503) → 15-30s GREEN rename → 30-45s RED auth-bypass with rerank OFF→ON flip (margin 0.04→0.31, $0.018→$0.0004) → 45-60s calibration PNG + lock hash → 60-75s WORM verify live → 75-90s quote-locked evidence, `make verify` same hashes. Trap answers pre-loaded: "LLM only narrates" / "fail-closed with badge" / "cost from headers+ledger, replay it".
+0-15s readiness badge (`LOADED 92/100`, no 503) → 15-30s GREEN rename → 30-45s RED auth-bypass (fastapi#11560: missing empty-Bearer guard, pattern from #15192/#15220 — never claim a live 200) with rerank OFF→ON flip (margin + counterfactual $ read live from the ledger; 0.04→0.31 / $0.018→$0.0004 were illustrative targets, replace with measured values at rehearsal) → 45-60s calibration PNG + lock hash → 60-75s WORM verify live → 75-90s quote-locked evidence, `make verify` same hashes. Trap answers pre-loaded: "LLM only narrates" / "fail-closed with badge" / "cost from headers+ledger, replay it" / "guard missing from fetched code, harness proves it".
 
 ## 7-day order (23.5h, drop conditions in cut-list lane)
 
