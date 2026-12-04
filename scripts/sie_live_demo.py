@@ -9,10 +9,13 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Protocol
 
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
 from src.gate.metering import request_metadata
 
 
-ROOT = Path(__file__).resolve().parent.parent
 DEMO_QUERY = "Which change adds a check that rejects an empty bearer token?"
 DEMO_CANDIDATES = (
     "Add a validation check that rejects an empty bearer token before authentication.",
@@ -110,9 +113,6 @@ def _configured_model() -> str:
     model_id = (rules or {}).get("models", {}).get("rerank_cheap_alt")
     if not isinstance(model_id, str) or not model_id:
         raise ValueError("rules.yaml is missing models.rerank_cheap_alt")
-    repository_root = str(ROOT)
-    if repository_root not in sys.path:
-        sys.path.insert(0, repository_root)
     from src.gate.model_registry import assert_allowed
 
     assert_allowed(model_id)

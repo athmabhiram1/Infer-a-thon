@@ -1,6 +1,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import os
+from pathlib import Path
+import subprocess
+import sys
 
 import pytest
 
@@ -10,6 +14,9 @@ from scripts.sie_live_demo import (
     safe_error,
     score_demo,
 )
+
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 @dataclass(frozen=True)
@@ -26,6 +33,24 @@ class FakeClient:
     def score(self, model: str, query: FakeItem, items: list[FakeItem]) -> object:
         self.arguments = (model, query, items)
         return self.result
+
+
+def test_direct_script_invocation_reaches_missing_api_key_handling() -> None:
+    environment = os.environ.copy()
+    environment.pop("SIE_API_KEY", None)
+
+    result = subprocess.run(
+        [sys.executable, "scripts/sie_live_demo.py"],
+        cwd=ROOT,
+        env=environment,
+        capture_output=True,
+        check=False,
+        text=True,
+    )
+
+    assert result.returncode == 1
+    assert "FAIL: SIE_API_KEY missing or still placeholder" in result.stdout
+    assert "ModuleNotFoundError" not in result.stderr
 
 
 def test_score_demo_uses_configured_model_item_objects_and_sanitizes_metadata() -> None:
