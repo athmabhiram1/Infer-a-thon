@@ -343,7 +343,7 @@ def rerank_hint(query: str, candidates: list, rules: dict) -> dict:
     scoring; the returned "top" maps back to the original candidate text.
     """
     if not candidates:
-        return {"top": None, "margin": 0.0, "served": False}
+        return {"top": None, "margin": 0.0, "served": False, "metering": []}
     try:
         from .sie_client import chunk_for_gliner, score_rerank
     except Exception:
@@ -363,14 +363,17 @@ def rerank_hint(query: str, candidates: list, rules: dict) -> dict:
             except Exception:
                 chunked.append(cand)
         res = score_rerank(query, chunked, rules=rules)
+        request = res.get("request")
+        metering = [request] if isinstance(request, dict) else []
         if not res.get("served"):
-            return exemplar_hint(query, list(candidates))
+            return {**exemplar_hint(query, list(candidates)), "metering": metering}
         top_text = res.get("top")
         try:
             top = candidates[chunked.index(top_text)] if top_text in chunked else top_text
         except Exception:
             top = top_text
-        return {"top": top, "margin": float(res.get("margin", 0.0)), "served": True}
+        return {"top": top, "margin": float(res.get("margin", 0.0)), "served": True,
+                "metering": metering}
     except Exception:
         return exemplar_hint(query, list(candidates))
 
@@ -399,6 +402,8 @@ def route_query(query: str, intents: list, files: dict | None = None,
     margin_thr = conf.get("rerank_margin", 0.15)
     if hint["served"] and hint["margin"] < margin_thr:
         return RouteDecision(route="quarantine", top_intent=hint["top"] or "",
-                             embed_score=0.0, rerank_score=0.0, margin=hint["margin"])
+                             embed_score=0.0, rerank_score=0.0, margin=hint["margin"],
+                             metering=list(hint.get("metering", [])))
     return RouteDecision(route="allow", top_intent=hint["top"] or "",
-                         embed_score=1.0, rerank_score=hint["margin"], margin=hint["margin"])
+                         embed_score=1.0, rerank_score=hint["margin"], margin=hint["margin"],
+                         metering=list(hint.get("metering", [])))

@@ -123,13 +123,26 @@ def test_score_treats_malformed_score_entry_as_unserved():
 
     class MalformedScoreClient:
         def score(self, model, query, items):
-            return {"scores": [{"item_id": "item-0", "rank": 0}]}
+            return {
+                "scores": [{"item_id": "item-0", "rank": 0}],
+                "request": {
+                    "served_by": "local",
+                    "credits_debited": 2,
+                    "cost_usd": 0.003,
+                    "ignored": "must not escape the adapter",
+                },
+            }
 
     result = score_rerank("q", ["first document"], client=MalformedScoreClient(), rules=_rules())
 
     assert result["scores"] == []
     assert result["served"] is False
     assert result["served_by"] is None
+    assert result["request"] == {
+        "served_by": "local",
+        "credits_debited": 2,
+        "cost_usd": 0.003,
+    }
 
 
 def test_guard_uses_user_only_message_shape_with_non_closable_input_encoding():

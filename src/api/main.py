@@ -117,6 +117,21 @@ def cost_from_request(result: dict | None) -> float | None:
     return None
 
 
+def merge_metering(primary: dict | None, additional_calls: list[dict] | None) -> dict | None:
+    """Add observed provider calls without changing a single-call receipt shape."""
+    additions = [dict(call) for call in additional_calls or [] if isinstance(call, dict)]
+    if not additions:
+        return dict(primary) if isinstance(primary, dict) else None
+    if not isinstance(primary, dict):
+        return {"calls": additions}
+    existing_calls = primary.get("calls")
+    if isinstance(existing_calls, list):
+        calls = [dict(call) for call in existing_calls if isinstance(call, dict)]
+    else:
+        calls = [dict(primary)]
+    return {"calls": [*calls, *additions]}
+
+
 _RECENT: deque = deque(maxlen=20)
 
 
@@ -244,6 +259,7 @@ def build_verdict(diff: str, budget_cents: int = 20, sie_results: dict | None = 
         route = "quarantine"
         tests_needed = []
         margin = 0.0
+        rerank_metering: list[dict] = []
     else:
         try:
             from src.gate.router import route_query  # type: ignore
@@ -252,10 +268,12 @@ def build_verdict(diff: str, budget_cents: int = 20, sie_results: dict | None = 
             route = plan.route
             tests_needed = [plan.top_intent] if getattr(plan, "top_intent", "") else []
             margin = float(getattr(plan, "margin", 0.0) or 0.0)
+            rerank_metering = list(getattr(plan, "metering", []) or [])
         except Exception:
             route = "quarantine"
             tests_needed = []
             margin = 0.0
+            rerank_metering = []
 
     # M3 — fail-closed guard. Missing/invalid vote => BLOCK (evaluate enforces).
     if local_veto is not None:
@@ -292,8 +310,10 @@ def build_verdict(diff: str, budget_cents: int = 20, sie_results: dict | None = 
         # or a fresh full-gate result; callback claims cannot upgrade YELLOW.
         why = (why + ["remediation pending: verified candidate and full gate re-check unavailable"])[:8]
 
-    served_by = served_by_from_request(sie_request)
-    cost_usd = cost_from_request(sie_request)
+    combined_metering = merge_metering(request_metering(sie_request), rerank_metering)
+    metering_request = {"request": combined_metering} if combined_metering is not None else None
+    served_by = served_by_from_request(metering_request)
+    cost_usd = cost_from_request(metering_request)
     if cost_usd is not None and cost_usd > (budget_cents / 100.0):
         color, why = "RED", (why + ["budget veto: cum_cost over budget"])[:8]
 
@@ -308,7 +328,7 @@ def build_verdict(diff: str, budget_cents: int = 20, sie_results: dict | None = 
         "evidence_id": evidence_id,
         "served_by": served_by,
         "cost_usd": cost_usd,
-        "metering": request_metering(sie_request),
+        "metering": combined_metering,
         "latency_ms": latency_ms,
     }
 

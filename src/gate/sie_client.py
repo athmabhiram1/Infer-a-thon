@@ -102,6 +102,28 @@ def _served_by_from(res) -> str | None:
     return None
 
 
+_REQUEST_METADATA_FIELDS = (
+    "served_by",
+    "upstream",
+    "fallback_reason",
+    "usage",
+    "credits_debited",
+    "cost_usd",
+)
+
+
+def _request_metadata(res) -> dict | None:
+    """Copy only provider-returned metering fields from one SIE response."""
+    try:
+        request = res.get("request") if isinstance(res, dict) else getattr(res, "request", None)
+    except Exception:
+        return None
+    if not isinstance(request, dict):
+        return None
+    metadata = {key: request[key] for key in _REQUEST_METADATA_FIELDS if key in request}
+    return metadata or None
+
+
 def describe_endpoint() -> dict:
     """Env-selected endpoint description. No network, no SDK needed.
 
@@ -278,15 +300,17 @@ def score_rerank(query: str, docs: list, client=None, rules: dict | None = None,
     else:
         item_cls = Item
     res = client.score(model_id, item_cls(text=query), [item_cls(text=d) for d in docs])
+    request = _request_metadata(res)
     scores = _coerce_scores(res)
     if not scores:
         return {"scores": [], "top": None, "margin": 0.0, "served": False,
-                "served_by": None, "model": model_id}
+                "served_by": None, "model": model_id, "request": request}
     order = sorted(range(len(scores)), key=lambda i: scores[i], reverse=True)
     top = docs[order[0]] if order[0] < len(docs) else None
     margin = (scores[order[0]] - scores[order[1]]) if len(scores) >= 2 else 0.0
     return {"scores": scores, "top": top, "margin": float(margin),
-            "served": True, "served_by": _served_by_from(res), "model": model_id}
+            "served": True, "served_by": _served_by_from(res), "model": model_id,
+            "request": request}
 
 
 def _guard_text(res) -> str:

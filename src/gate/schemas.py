@@ -9,6 +9,7 @@ class RouteDecision:
     embed_score: float = 0.0
     rerank_score: float = 0.0
     margin: float = 0.0
+    metering: list[dict] = field(default_factory=list)
 
 
 @dataclass(frozen=True)

@@ -1,4 +1,5 @@
 """Lane B: /gate wiring + metering + debug feed. Helper-level only — no TestClient."""
+import json
 import os
 import re
 import sys
@@ -181,6 +182,111 @@ def test_gate_calls_injected_sie_guard_and_preserves_request_metering(
     assert body["cost_usd"] is None
     assert response.headers["x-batongate-route"]
     assert worm.verify(str(isolated_route_ledger))
+
+
+def test_gate_records_guard_and_rerank_provider_metering(
+    monkeypatch, isolated_route_ledger: Path
+):
+    def fake_guard(_diff: str) -> dict:
+        return {
+            "label": "safe",
+            "metering": [
+                {"served_by": "local", "credits_debited": 1, "cost_usd": 0.001},
+                {"served_by": "local", "credits_debited": 2, "cost_usd": 0.002},
+            ],
+        }
+
+    def fake_score(*_args, **_kwargs) -> dict:
+        return {
+            "scores": [0.9, 0.1],
+            "top": "display_count",
+            "margin": 0.8,
+            "served": True,
+            "served_by": "local",
+            "model": "Qwen/Qwen3-Reranker-4B",
+            "request": {"served_by": "local", "credits_debited": 3, "cost_usd": 0.003},
+        }
+
+    from src.gate import sie_client
+
+    monkeypatch.setattr(api, "sie_guard", fake_guard)
+    monkeypatch.setattr(sie_client, "score_rerank", fake_score)
+    diff = """\
+def clamp_count(value: int) -> int:
+    return max(0, value)
+
+def display_count(value: int) -> int:
+    return clamp_count(value) + 1
+"""
+    response = TestClient(app).post("/gate", json={"diff": diff, "budget_cents": 20})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["metering"] == {"calls": [
+        {"served_by": "local", "credits_debited": 1, "cost_usd": 0.001},
+        {"served_by": "local", "credits_debited": 2, "cost_usd": 0.002},
+        {"served_by": "local", "credits_debited": 3, "cost_usd": 0.003},
+    ]}
+    assert body["served_by"] == "local"
+    assert body["cost_usd"] == pytest.approx(0.006)
+    records = [json.loads(line) for line in isolated_route_ledger.read_text().splitlines()]
+    assert records[-1]["entry"]["metering"] == body["metering"]
+
+
+def test_mixed_provider_routes_are_unknown() -> None:
+    request = {"request": {"calls": [
+        {"served_by": "local", "cost_usd": 0.001},
+        {"served_by": "relay", "cost_usd": 0.002},
+    ]}}
+    assert served_by_from_request(request) is None
+    assert cost_from_request(request) == pytest.approx(0.003)
+
+
+def test_gate_preserves_score_metadata_when_score_payload_is_malformed(
+    monkeypatch, isolated_route_ledger: Path
+):
+    def fake_guard(_diff: str) -> dict:
+        return {
+            "label": "safe",
+            "metering": [
+                {"served_by": "local", "credits_debited": 1},
+                {"served_by": "local", "credits_debited": 2},
+            ],
+        }
+
+    def malformed_score(*_args, **_kwargs) -> dict:
+        return {
+            "scores": [],
+            "top": None,
+            "margin": 0.0,
+            "served": False,
+            "served_by": None,
+            "model": "Qwen/Qwen3-Reranker-4B",
+            "request": {"served_by": "local", "credits_debited": 3, "cost_usd": 0.003},
+        }
+
+    from src.gate import sie_client
+
+    monkeypatch.setattr(api, "sie_guard", fake_guard)
+    monkeypatch.setattr(sie_client, "score_rerank", malformed_score)
+    diff = """\
+def child() -> int:
+    return 1
+
+def parent() -> int:
+    return child()
+"""
+    response = TestClient(app).post("/gate", json={"diff": diff})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["metering"]["calls"][-1] == {
+        "served_by": "local", "credits_debited": 3, "cost_usd": 0.003
+    }
+    assert body["served_by"] == "local"
+    assert body["cost_usd"] is None
+    records = [json.loads(line) for line in isolated_route_ledger.read_text().splitlines()]
+    assert records[-1]["entry"]["metering"] == body["metering"]
 
 
 def test_gate_fails_closed_when_sie_adapter_errors(monkeypatch):
