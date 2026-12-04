@@ -188,6 +188,25 @@ def test_score_reads_attribute_backed_request_metadata_and_filters_invalid_cost(
     assert result["request"] == {"served_by": "dedicated", "credits_debited": 3}
 
 
+def test_score_drops_huge_integer_cost_without_raising():
+    huge_cost = 10 ** 10000
+
+    class HugeCostClient:
+        def score(self, model, query, items):
+            return {
+                "scores": [0.9, 0.1],
+                "request": {"served_by": "local", "cost_usd": huge_cost},
+            }
+
+    result = score_rerank(
+        "q", ["first document", "second document"],
+        client=HugeCostClient(), rules=_rules(),
+    )
+
+    assert result["served"] is True
+    assert result["request"] == {"served_by": "local"}
+
+
 def test_router_keeps_score_request_when_served_margin_is_malformed(monkeypatch):
     from gate import sie_client
 

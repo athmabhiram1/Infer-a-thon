@@ -136,12 +136,13 @@ def _request_metadata(res) -> dict | None:
 
 
 def _is_valid_cost(value: object) -> bool:
-    return (
-        isinstance(value, (int, float))
-        and not isinstance(value, bool)
-        and math.isfinite(float(value))
-        and float(value) >= 0
-    )
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        return False
+    try:
+        numeric_value = float(value)
+    except (OverflowError, TypeError, ValueError):
+        return False
+    return math.isfinite(numeric_value) and numeric_value >= 0
 
 
 def describe_endpoint() -> dict:

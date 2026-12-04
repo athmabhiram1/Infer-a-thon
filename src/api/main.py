@@ -1,5 +1,6 @@
 """BatonGate API — FastAPI. SIE senses, deterministic Python decides. Fail-closed."""
 from collections import deque
+from decimal import Decimal, InvalidOperation
 import math
 import time
 from fastapi import FastAPI, Response
@@ -78,12 +79,13 @@ _METERING_FIELDS = (
 
 
 def _is_valid_cost(value: object) -> bool:
-    return (
-        isinstance(value, (int, float))
-        and not isinstance(value, bool)
-        and math.isfinite(float(value))
-        and float(value) >= 0
-    )
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        return False
+    try:
+        numeric_value = float(value)
+    except (OverflowError, TypeError, ValueError):
+        return False
+    return math.isfinite(numeric_value) and numeric_value >= 0
 
 
 def _sanitize_metering_call(call: object) -> dict | None:
@@ -143,8 +145,8 @@ def served_by_from_request(result: dict | None) -> str | None:
     return None
 
 
-def cost_from_request(result: dict | None) -> float | None:
-    """Read an explicit USD cost only; never relabel credits as dollars."""
+def _known_costs(result: dict | None) -> list[float] | None:
+    """Read complete, validated USD values from one metering receipt."""
     try:
         req = request_metering(result) or {}
         calls = req.get("calls")
@@ -152,14 +154,47 @@ def cost_from_request(result: dict | None) -> float | None:
             costs = [call.get("cost_usd") for call in calls if isinstance(call, dict)]
             if not costs or len(costs) != len(calls) or any(not _is_valid_cost(cost) for cost in costs):
                 return None
-            return float(sum(costs))
+            return [float(cost) for cost in costs]
         if req.get("cost_usd") is not None:
             if not _is_valid_cost(req["cost_usd"]):
                 return None
-            return float(req["cost_usd"])
+            return [float(req["cost_usd"])]
     except Exception:
         return None
     return None
+
+
+def cost_from_request(result: dict | None) -> float | None:
+    """Read an explicit representable USD total; never relabel credits as dollars."""
+    costs = _known_costs(result)
+    if costs is None:
+        return None
+    total = 0.0
+    for cost in costs:
+        total += cost
+        if not math.isfinite(total):
+            return None
+    return total
+
+
+def cost_exceeds_budget(result: dict | None, budget_cents: int) -> bool:
+    """Compare known USD costs without requiring their float sum to be representable."""
+    costs = _known_costs(result)
+    if costs is None:
+        return False
+    try:
+        budget = Decimal(int(budget_cents)) / Decimal(100)
+    except (ArithmeticError, TypeError, ValueError):
+        return False
+    total = Decimal(0)
+    try:
+        for cost in costs:
+            total += Decimal(str(cost))
+            if total > budget:
+                return True
+    except (InvalidOperation, ValueError):
+        return False
+    return False
 
 
 def merge_metering(primary: dict | None, additional_calls: list[dict] | None) -> dict | None:
@@ -365,7 +400,7 @@ def build_verdict(diff: str, budget_cents: int = 20, sie_results: dict | None = 
     metering_request = {"request": combined_metering} if combined_metering is not None else None
     served_by = served_by_from_request(metering_request)
     cost_usd = cost_from_request(metering_request)
-    if cost_usd is not None and cost_usd > (budget_cents / 100.0):
+    if cost_exceeds_budget(metering_request, budget_cents):
         color, why = "RED", (why + ["budget veto: cum_cost over budget"])[:8]
 
     latency_ms = int((time.monotonic() - t0) * 1000)

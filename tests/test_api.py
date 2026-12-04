@@ -16,6 +16,7 @@ from src.api.main import (  # noqa: E402
     ACTION_TO_VERDICT,
     build_verdict,
     clear_recent,
+    cost_exceeds_budget,
     cost_from_request,
     get_recent,
     make_evidence_id,
@@ -117,6 +118,16 @@ def test_invalid_provider_cost_is_unknown_for_single_and_multiple_calls(invalid_
     multiple = {"request": {"calls": [{"cost_usd": invalid_cost}]}}
     assert cost_from_request(single) is None
     assert cost_from_request(multiple) is None
+
+
+def test_overflowed_cost_aggregate_is_unknown_but_still_over_budget() -> None:
+    request = {"request": {"calls": [
+        {"cost_usd": 1e308},
+        {"cost_usd": 1e308},
+    ]}}
+
+    assert cost_from_request(request) is None
+    assert cost_exceeds_budget(request, budget_cents=20) is True
 
 
 def test_build_verdict_fail_closed_offline():
@@ -318,6 +329,52 @@ def test_gate_drops_invalid_provider_cost_before_api_and_worm(
     entry = records[-1]["entry"]
     assert entry["cost_usd"] is None
     assert entry["metering"] == body["metering"]
+
+
+def test_gate_vetoes_overflowed_known_cost_and_records_unknown_total(
+    monkeypatch, isolated_route_ledger: Path
+):
+    def fake_guard(_diff: str) -> dict:
+        return {
+            "label": "safe",
+            "metering": [
+                {"served_by": "local", "cost_usd": 1e308},
+                {"served_by": "local", "cost_usd": 1e308},
+            ],
+        }
+
+    monkeypatch.setattr(api, "sie_guard", fake_guard)
+    response = TestClient(app).post("/gate", json={"diff": "def x(): pass", "budget_cents": 20})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["verdict"] == "RED"
+    assert "budget veto: cum_cost over budget" in body["why"]
+    assert body["cost_usd"] is None
+    records = [json.loads(line) for line in isolated_route_ledger.read_text().splitlines()]
+    assert records[-1]["entry"]["cost_usd"] is None
+
+
+def test_gate_drops_huge_integer_cost_before_api_and_worm(
+    monkeypatch, isolated_route_ledger: Path
+):
+    huge_cost = 10 ** 10000
+
+    def fake_guard(_diff: str) -> dict:
+        return {
+            "label": "safe",
+            "metering": [{"served_by": "local", "cost_usd": huge_cost}],
+        }
+
+    monkeypatch.setattr(api, "sie_guard", fake_guard)
+    response = TestClient(app).post("/gate", json={"diff": "def x(): pass"})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["cost_usd"] is None
+    assert body["metering"] == {"calls": [{"served_by": "local"}]}
+    records = [json.loads(line) for line in isolated_route_ledger.read_text().splitlines()]
+    assert records[-1]["entry"]["metering"] == body["metering"]
 
 
 def test_gate_fails_closed_when_sie_adapter_errors(monkeypatch):
