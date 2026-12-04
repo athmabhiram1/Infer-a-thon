@@ -7,7 +7,7 @@ from typing import Any
 
 from src.guard.policy import SECRET_RES, variants
 
-from .metering import request_metadata, sanitize_metering
+from .metering import MAX_METERING_CALLS, request_metadata, sanitize_metering
 from .model_registry import resolve_model
 from .schemas import FreezeDecision
 from .sie_client import Item, guard_check, load_thresholds, make_client
@@ -18,6 +18,7 @@ PII_LABELS = (
     "credit card number", "social security number", "api key", "password",
     "ip address", "date of birth",
 )
+DEFAULT_EXTRACT_TOKEN_CAP = 512
 _LOCAL_PII_PATTERNS = (
     ("email", re.compile(r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", re.I)),
     ("phone number", re.compile(r"(?<!\w)(?:\+?\d[\d .()-]{7,}\d)(?!\w)")),
@@ -113,8 +114,96 @@ def _mask_model_pii(
     return masked_text, list(dict.fromkeys(labels))
 
 
+def _extract_token_cap(rules: dict) -> int:
+    """Return a configured cap without ever exceeding the safe default."""
+    configured_cap = rules.get("thresholds", {}).get(
+        "extract_max_tokens", DEFAULT_EXTRACT_TOKEN_CAP
+    )
+    if isinstance(configured_cap, bool):
+        raise ValueError("extract token cap must be a positive integer")
+    cap = int(configured_cap)
+    if cap <= 0:
+        raise ValueError("extract token cap must be positive")
+    return min(cap, DEFAULT_EXTRACT_TOKEN_CAP)
+
+
+def _chunk_extract_text(text: str, token_cap: int) -> list[tuple[int, str]]:
+    """Split text into exact, contiguous whitespace-token-bounded chunks."""
+    words = list(re.finditer(r"\S+", text))
+    if not words:
+        return [(0, text)]
+
+    chunks: list[tuple[int, str]] = []
+    chunk_start = 0
+    for word_index, word in enumerate(words):
+        if word_index and word_index % token_cap == 0:
+            chunks.append((chunk_start, text[chunk_start:word.start()]))
+            chunk_start = word.start()
+    chunks.append((chunk_start, text[chunk_start:]))
+    return chunks
+
+
+def _globalize_chunk_entities(
+    result: Any, *, chunk_text: str, chunk_offset: int, threshold: float
+) -> list[dict[str, Any]] | None:
+    """Validate chunk results and translate accepted entity spans to source offsets."""
+    rows = _entity_rows(result)
+    if rows is None:
+        return None
+
+    global_rows: list[dict[str, Any]] = []
+    for row in rows:
+        label = row.get("label") or row.get("type")
+        score = row.get("score", row.get("confidence", 1.0))
+        if not isinstance(label, str) or label.strip().lower() not in PII_LABELS:
+            return None
+        if not isinstance(score, (int, float)) or isinstance(score, bool):
+            return None
+        if not math.isfinite(float(score)):
+            return None
+
+        global_row = dict(row)
+        if float(score) < threshold:
+            global_rows.append(global_row)
+            continue
+
+        start, end = row.get("start"), row.get("end")
+        if isinstance(start, int) and isinstance(end, int):
+            if start < 0 or end <= start or end > len(chunk_text):
+                return None
+            global_row["start"] = chunk_offset + start
+            global_row["end"] = chunk_offset + end
+            global_rows.append(global_row)
+            continue
+        if "start" in row or "end" in row:
+            return None
+
+        mention = row.get("text", row.get("span", row.get("value")))
+        if not isinstance(mention, str) or not mention or chunk_text.count(mention) != 1:
+            return None
+        local_start = chunk_text.index(mention)
+        global_row["start"] = chunk_offset + local_start
+        global_row["end"] = chunk_offset + local_start + len(mention)
+        global_rows.append(global_row)
+    return global_rows
+
+
 def _request_metadata(result: Any) -> dict[str, Any] | None:
     return request_metadata(result)
+
+
+def _append_request_metadata(
+    metering: list[dict[str, Any]], metadata: dict[str, Any] | None
+) -> bool:
+    """Merge one sanitized request record without exceeding receipt bounds."""
+    if metadata is None:
+        return True
+    receipt_calls = metadata.get("calls")
+    calls = receipt_calls if isinstance(receipt_calls, list) else [metadata]
+    if len(metering) + len(calls) > MAX_METERING_CALLS:
+        return False
+    metering.extend(calls)
+    return True
 
 
 def _safe_guard_vote(
@@ -149,18 +238,41 @@ def freeze_or_pass(text: str, *, client: Any = None, rules: dict | None = None) 
         threshold = float(active_rules["thresholds"]["gliner_threshold"])
         extract_client = client if client is not None else make_client("extract")
         sanitized_text, local_pii = _mask_local_pii(text)
-        extraction = extract_client.extract(
-            model, Item(text=sanitized_text), labels=list(PII_LABELS)
-        )
+        token_cap = _extract_token_cap(active_rules)
+        extract_chunks = _chunk_extract_text(sanitized_text, token_cap)
     except Exception:
         return _freeze("pii_error")
     metering: list[dict[str, Any]] = []
-    extract_metadata = _request_metadata(extraction)
-    if extract_metadata is not None:
-        metering.append(extract_metadata)
     models = [model]
 
-    model_result = _mask_model_pii(sanitized_text, extraction, threshold)
+    # One guard request follows extraction, so every request can be receipted.
+    if len(extract_chunks) > MAX_METERING_CALLS - 1:
+        return _freeze("pii_chunk_limit", redacted=True, models=models)
+
+    entities: list[dict[str, Any]] = []
+    for chunk_offset, chunk_text in extract_chunks:
+        try:
+            extraction = extract_client.extract(
+                model, Item(text=chunk_text), labels=list(PII_LABELS)
+            )
+        except Exception:
+            return _freeze("pii_error", metering=metering, models=models)
+        extract_metadata = _request_metadata(extraction)
+        if not _append_request_metadata(metering, extract_metadata):
+            return _freeze("metering_error", metering=[], models=models)
+        chunk_entities = _globalize_chunk_entities(
+            extraction,
+            chunk_text=chunk_text,
+            chunk_offset=chunk_offset,
+            threshold=threshold,
+        )
+        if chunk_entities is None:
+            return _freeze(
+                "pii_result_malformed", redacted=True, metering=metering, models=models
+            )
+        entities.extend(chunk_entities)
+
+    model_result = _mask_model_pii(sanitized_text, {"entities": entities}, threshold)
     if model_result is None:
         return _freeze("pii_result_malformed", redacted=True, metering=metering, models=models)
     sanitized_text, model_pii = model_result
@@ -173,8 +285,8 @@ def freeze_or_pass(text: str, *, client: Any = None, rules: dict | None = None) 
     if guard_vote is None:
         return _freeze("guard_error", metering=metering, models=models)
     guard_label, guard_metadata, guard_model = guard_vote
-    if guard_metadata is not None:
-        metering.append(guard_metadata)
+    if not _append_request_metadata(metering, guard_metadata):
+        return _freeze("metering_error", metering=[], models=models)
     if guard_model is not None:
         models.append(guard_model)
     if metering and sanitize_metering({"calls": metering}) is None:

@@ -215,3 +215,105 @@ def test_model_pii_without_a_locatable_span_freezes():
 
     assert decision.action == "freeze"
     assert decision.redacted_text == "[REDACTED]"
+
+
+def test_pii_extraction_chunks_all_sanitized_text_and_globalizes_spans():
+    class ChunkRecordingClient(SafeClient):
+        def __init__(self) -> None:
+            super().__init__()
+            self.extract_texts: list[str] = []
+
+        def extract(self, model, item, *, labels):
+            self.extract_texts.append(item.text)
+            if "Alice Smith" not in item.text:
+                return {"entities": [], "request": {"served_by": "local"}}
+            start = item.text.index("Alice Smith")
+            return {
+                "entities": [{
+                    "label": "person",
+                    "start": start,
+                    "end": start + len("Alice Smith"),
+                    "score": 0.99,
+                }],
+                "request": {"served_by": "local"},
+            }
+
+    client = ChunkRecordingClient()
+    prefix = " ".join(f"word{index}" for index in range(512))
+    original = f"{prefix} Alice Smith follows."
+
+    decision = freeze_or_pass(original, client=client, rules=RULES)
+
+    assert decision.action == "redact_and_pass"
+    assert "Alice Smith" not in decision.redacted_text
+    assert "Alice Smith" not in client.guard_text
+    assert len(client.extract_texts) == 2
+    assert all(len(chunk.split()) <= 512 for chunk in client.extract_texts)
+    assert "".join(client.extract_texts) == original
+    assert decision.metering == [
+        {"served_by": "local"},
+        {"served_by": "local"},
+    ]
+
+
+def test_malformed_later_chunk_result_freezes_closed():
+    class LaterMalformedClient(SafeClient):
+        def __init__(self) -> None:
+            super().__init__()
+            self.extract_calls = 0
+
+        def extract(self, model, item, *, labels):
+            self.extract_calls += 1
+            return {"entities": []} if self.extract_calls == 1 else {"bad": "shape"}
+
+        def chat_completions(self, *args, **kwargs):
+            raise AssertionError("guard must not run after malformed extraction")
+
+    client = LaterMalformedClient()
+    text = " ".join(f"word{index}" for index in range(513))
+
+    decision = freeze_or_pass(text, client=client, rules=RULES)
+
+    assert client.extract_calls == 2
+    assert decision.action == "freeze"
+    assert decision.reasons == ["pii_result_malformed"]
+
+
+def test_unrepresentable_chunk_receipt_freezes_before_extracting():
+    class MustNotExtract(SafeClient):
+        def extract(self, *args, **kwargs):
+            raise AssertionError("unrepresentable chunk count must fail before extraction")
+
+    constrained_rules = {
+        **RULES,
+        "thresholds": {
+            **RULES["thresholds"],
+            "extract_max_tokens": 1,
+        },
+    }
+    text = " ".join(f"word{index}" for index in range(20))
+
+    decision = freeze_or_pass(text, client=MustNotExtract(), rules=constrained_rules)
+
+    assert decision.action == "freeze"
+    assert decision.reasons == ["pii_chunk_limit"]
+
+
+def test_chunk_extraction_flattens_sanitized_receipt_metadata():
+    class ReceiptClient(SafeClient):
+        def __init__(self) -> None:
+            super().__init__()
+            self.extract_calls = 0
+
+        def extract(self, model, item, *, labels):
+            self.extract_calls += 1
+            return {"entities": [], "request": {"calls": [{"served_by": "local"}]}}
+
+    client = ReceiptClient()
+    text = " ".join(f"word{index}" for index in range(513))
+
+    decision = freeze_or_pass(text, client=client, rules=RULES)
+
+    assert decision.action == "pass"
+    assert client.extract_calls == 2
+    assert decision.metering == [{"served_by": "local"}, {"served_by": "local"}]
