@@ -6,4 +6,5 @@ ledger/
 evidence/*.json
 !evidence/.gitkeep
 sie-hf-cache/
+.worktrees/
 docs/context7-log.md
