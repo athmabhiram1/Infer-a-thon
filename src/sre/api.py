@@ -89,7 +89,8 @@ def approve_sre(
             },
         )
         raise HTTPException(status_code=403, detail="approval declined")
-    if not _is_approvable_evidence(request.evidence_id):
+    check_record = _approvable_check(request.evidence_id)
+    if check_record is None:
         append(
             str(AUDIT_LOG),
             {
@@ -102,7 +103,12 @@ def approve_sre(
         )
         raise HTTPException(status_code=409, detail="evidence is not an approvable SRE check")
     try:
-        token = issue_approval(request.evidence_id, APPROVAL_DB)
+        token = issue_approval(
+            request.evidence_id,
+            check_record["input_sha256"],
+            approver_id or "",
+            APPROVAL_DB,
+        )
     except ApprovalError as exc:
         append(
             str(AUDIT_LOG),
@@ -130,10 +136,15 @@ def regate_sre(
     request: SREReGateRequest,
     response: Response,
     approval_token: str | None = Header(default=None, alias="X-Approval-Token"),
+    approver_id: str | None = Header(default=None, alias="X-Approver-ID"),
+    approver_token: str | None = Header(default=None, alias="X-Approver-Token"),
 ) -> dict[str, Any]:
+    _require_distinct_approver(request.evidence_id, approver_id, approver_token)
     decision = consume_approval(
         approval_token,
         request.evidence_id,
+        _input_digest(request),
+        approver_id or "",
         APPROVAL_DB,
         AUDIT_LOG,
     )
@@ -229,10 +240,10 @@ def _evidence_id(request: SRECheckRequest) -> str:
     return f"ev_sre_{_input_digest(request)[:16]}"
 
 
-def _is_approvable_evidence(evidence_id: str) -> bool:
+def _approvable_check(evidence_id: str) -> dict[str, Any] | None:
     ledger_path = str(AUDIT_LOG)
     if not verify_worm(ledger_path):
-        return False
+        return None
     try:
         matching_check: dict[str, Any] | None = None
         with open(ledger_path, encoding="utf-8") as ledger:
@@ -242,10 +253,11 @@ def _is_approvable_evidence(evidence_id: str) -> bool:
                 if entry.get("action") == "sre.check" and entry.get("evidence_id") == evidence_id:
                     matching_check = entry
     except (json.JSONDecodeError, OSError, AttributeError):
-        return False
-    return bool(
+        return None
+    is_approvable = bool(
         matching_check
         and matching_check.get("verdict") in {"RED", "YELLOW"}
         and matching_check.get("builder_id")
         and matching_check.get("builder_id") != APPROVER_ID
     )
+    return matching_check if is_approvable else None

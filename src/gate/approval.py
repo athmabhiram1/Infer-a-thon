@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import secrets
 import sqlite3
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -27,38 +28,54 @@ class ApprovalError(ValueError):
 
 def issue_approval(
     evidence_id: str,
+    input_sha256: str,
+    approver_id: str,
     database: str | Path = DEFAULT_APPROVAL_DB,
     *,
     now: datetime | None = None,
 ) -> str:
-    """Issue the plan's SHA-256 evidence token for one 120-second execution."""
-    _validate_evidence_id(evidence_id)
+    """Issue a random bearer token bound to one input and authenticated reviewer."""
+    _validate_binding(evidence_id, input_sha256, approver_id)
     issued_at = _timestamp(now)
-    token = hashlib.sha256(evidence_id.encode("utf-8")).hexdigest()
+    token = secrets.token_urlsafe(32)
+    token_digest = _token_digest(token)
     path = Path(database)
     path.parent.mkdir(parents=True, exist_ok=True)
-    with sqlite3.connect(path, timeout=5) as connection:
+    with sqlite3.connect(path, timeout=5, isolation_level=None) as connection:
+        connection.execute("BEGIN IMMEDIATE")
         _create_table(connection)
-        try:
-            connection.execute(
-                "INSERT INTO approvals(token, evidence_id, expires_at, used_at) VALUES (?, ?, ?, NULL)",
-                (token, evidence_id, issued_at + APPROVAL_TTL_SECONDS),
-            )
-        except sqlite3.IntegrityError as exc:
-            raise ApprovalError("an approval was already issued for this evidence") from exc
+        _migrate_columns(connection)
+        active = connection.execute(
+            "SELECT 1 FROM approvals WHERE evidence_id = ? AND input_sha256 = ? "
+            "AND approver_id = ? AND expires_at > ? AND used_at IS NULL LIMIT 1",
+            (evidence_id, input_sha256, approver_id, issued_at),
+        ).fetchone()
+        if active:
+            connection.rollback()
+            raise ApprovalError("an active approval already exists for this evidence")
+        connection.execute(
+            "INSERT INTO approvals(token, evidence_id, input_sha256, approver_id, expires_at, used_at) "
+            "VALUES (?, ?, ?, ?, ?, NULL)",
+            (token_digest, evidence_id, input_sha256, approver_id, issued_at + APPROVAL_TTL_SECONDS),
+        )
+        connection.commit()
     return token
 
 
 def consume_approval(
     token: str | None,
     evidence_id: str,
+    input_sha256: str,
+    approver_id: str,
     database: str | Path = DEFAULT_APPROVAL_DB,
     audit_log: str | Path = DEFAULT_AUDIT_LOG,
     *,
     now: datetime | None = None,
 ) -> ApprovalDecision:
     """Atomically consume a token; every denial is written to the WORM ledger."""
-    reason = _consume_once(token, evidence_id, Path(database), _timestamp(now))
+    reason = _consume_once(
+        token, evidence_id, input_sha256, approver_id, Path(database), _timestamp(now)
+    )
     if reason is None:
         return ApprovalDecision(allowed=True, reason="approved")
     append(
@@ -68,45 +85,61 @@ def consume_approval(
             "verdict": "RED",
             "evidence_id": evidence_id,
             "reason": reason,
+            "approver_id": approver_id,
         },
     )
     return ApprovalDecision(allowed=False, reason=reason)
 
 
 def _consume_once(
-    token: str | None, evidence_id: str, database: Path, now: float
+    token: str | None,
+    evidence_id: str,
+    input_sha256: str,
+    approver_id: str,
+    database: Path,
+    now: float,
 ) -> str | None:
     if not isinstance(token, str) or not token:
         return "approval token is missing"
     if not isinstance(evidence_id, str) or not evidence_id.strip():
         return "evidence id is missing"
+    if not isinstance(input_sha256, str) or not input_sha256.strip():
+        return "input digest is missing"
+    if not isinstance(approver_id, str) or not approver_id.strip():
+        return "approver identity is missing"
     if not database.exists():
         return "approval token is unknown"
 
     with sqlite3.connect(database, timeout=5, isolation_level=None) as connection:
         connection.execute("BEGIN IMMEDIATE")
         _create_table(connection)
+        _migrate_columns(connection)
         row = connection.execute(
-            "SELECT evidence_id, expires_at, used_at FROM approvals WHERE token = ?",
-            (token,),
+            "SELECT evidence_id, input_sha256, approver_id, expires_at, used_at "
+            "FROM approvals WHERE token = ?",
+            (_token_digest(token),),
         ).fetchone()
         if row is None:
             connection.rollback()
             return "approval token is unknown"
-        stored_evidence, expires_at, used_at = row
-        if stored_evidence != evidence_id:
+        stored_evidence, stored_input, stored_approver, expires_at, used_at = row
+        if stored_input is None or stored_approver is None:
             connection.rollback()
-            return "approval token does not match evidence"
+            return "approval token is unknown"
+        if (stored_evidence, stored_input, stored_approver) != (
+            evidence_id, input_sha256, approver_id
+        ):
+            connection.rollback()
+            return "approval token binding does not match request"
         if now >= expires_at:
             connection.rollback()
             return "approval token expired"
         if used_at is not None:
             connection.rollback()
             return "approval token already used"
-
         connection.execute(
             "UPDATE approvals SET used_at = ? WHERE token = ? AND used_at IS NULL",
-            (now, token),
+            (now, _token_digest(token)),
         )
         connection.commit()
     return None
@@ -120,9 +153,29 @@ def _create_table(connection: sqlite3.Connection) -> None:
     )
 
 
-def _validate_evidence_id(evidence_id: str) -> None:
+def _migrate_columns(connection: sqlite3.Connection) -> None:
+    columns = {row[1] for row in connection.execute("PRAGMA table_info(approvals)")}
+    if "input_sha256" not in columns:
+        connection.execute("ALTER TABLE approvals ADD COLUMN input_sha256 TEXT")
+    if "approver_id" not in columns:
+        connection.execute("ALTER TABLE approvals ADD COLUMN approver_id TEXT")
+
+
+def _validate_binding(evidence_id: str, input_sha256: str, approver_id: str) -> None:
     if not isinstance(evidence_id, str) or not evidence_id.strip():
         raise ApprovalError("evidence id must be a non-empty string")
+    if not isinstance(input_sha256, str) or len(input_sha256) != 64:
+        raise ApprovalError("input digest must be a SHA-256 hex digest")
+    try:
+        bytes.fromhex(input_sha256)
+    except ValueError as exc:
+        raise ApprovalError("input digest must be a SHA-256 hex digest") from exc
+    if not isinstance(approver_id, str) or not approver_id.strip():
+        raise ApprovalError("approver identity must be a non-empty string")
+
+
+def _token_digest(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
 def _timestamp(now: datetime | None) -> float:

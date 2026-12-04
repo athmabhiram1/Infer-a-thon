@@ -95,33 +95,32 @@ def test_sre_check_approval_and_regate_require_matching_single_use_token(
         and row["entry"]["verdict"] == "RED"
         for row in audit_rows
     )
-    repaired = {
+    regate_payload = {
         **payload,
-        "services_yaml": yaml.safe_dump({"items": [{
-            "kind": "Service",
-            "metadata": {"namespace": "default", "name": "guard-svc"},
-            "spec": {},
-        }]}),
-        "endpointslices_yaml": yaml.safe_dump({"items": [{
-            "kind": "EndpointSlice",
-            "metadata": {"labels": {"kubernetes.io/service-name": "guard-svc"}},
-            "endpoints": [{"addresses": ["10.0.0.8"], "conditions": {"ready": True}}],
-        }]}),
         "evidence_id": evidence_id,
     }
     regated = client.post(
         "/sre/re-gate",
-        json=repaired,
-        headers={"X-Approval-Token": token},
+        json=regate_payload,
+        headers={
+            "X-Approval-Token": token,
+            "X-Approver-ID": "human-reviewer",
+            "X-Approver-Token": "approval-secret-for-test",
+        },
     )
     replay = client.post(
         "/sre/re-gate",
-        json=repaired,
-        headers={"X-Approval-Token": token},
+        json=regate_payload,
+        headers={
+            "X-Approval-Token": token,
+            "X-Approver-ID": "human-reviewer",
+            "X-Approver-Token": "approval-secret-for-test",
+        },
     )
     assert regated.status_code == 200
-    assert regated.json()["verdict"] == "GREEN"
+    assert regated.json()["verdict"] == "RED"
     assert replay.status_code == 403
+    assert token not in (tmp_path / "audit.jsonl").read_text(encoding="utf-8")
 
 
 def test_approval_rejects_evidence_not_recorded_by_sre_check(tmp_path, monkeypatch) -> None:
