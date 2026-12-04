@@ -56,6 +56,65 @@ def _git_sha() -> str:
         return "unknown"
 
 
+def _git_is_ancestor(older: str, newer: str) -> bool:
+    """Return whether ``older`` is reachable from ``newer``; errors fail closed."""
+    try:
+        result = subprocess.run(
+            ["git", "merge-base", "--is-ancestor", older, newer],
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return result.returncode == 0
+
+
+def _git_changed_paths_between(older: str, newer: str) -> set[str] | None:
+    """Return tracked paths changed between revisions, or ``None`` on failure."""
+    try:
+        result = subprocess.run(
+            ["git", "diff", "--name-only", "--diff-filter=ACDMRT", older, newer],
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if result.returncode != 0:
+        return None
+    return {
+        line.strip().replace("\\", "/")
+        for line in result.stdout.splitlines()
+        if line.strip()
+    }
+
+
+def _source_revision_matches(stored_revision: object) -> bool:
+    """Accept the frozen source or a descendant that changes only its manifest.
+
+    A manifest records the source revision used to build it. Committing that
+    manifest creates a new Git revision, so direct equality would make a valid
+    checked-in manifest fail immediately. The sole permitted descendant change
+    is ``freezer/manifest.json``; any source change fails closed.
+    """
+    if not isinstance(stored_revision, str) or not re.fullmatch(
+        r"[0-9a-f]{40}", stored_revision
+    ):
+        return False
+    current_revision = _git_sha()
+    if not re.fullmatch(r"[0-9a-f]{40}", current_revision):
+        return False
+    if current_revision == stored_revision:
+        return True
+    if not _git_is_ancestor(stored_revision, current_revision):
+        return False
+    changed_paths = _git_changed_paths_between(stored_revision, current_revision)
+    return changed_paths == {"freezer/manifest.json"}
+
+
 def _docker_image_digest(image: str = SIE_SERVER_IMAGE) -> str | None:
     """Return the local immutable image ID, or None when the image is unavailable."""
     try:
@@ -174,7 +233,7 @@ def verify_manifest(path: str, *, require_complete: bool = False) -> bool:
         return False
     if manifest.get("sdk_version") != _sdk_version():
         return False
-    if manifest.get("code_git_sha") != _git_sha():
+    if not _source_revision_matches(manifest.get("code_git_sha")):
         return False
     current_image_digest = _docker_image_digest()
     expected_image_digest = current_image_digest or "pending-prewarm"

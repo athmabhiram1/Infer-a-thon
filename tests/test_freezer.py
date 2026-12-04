@@ -65,3 +65,43 @@ def test_complete_verification_rejects_explicit_pending_pins(tmp_path, monkeypat
 
     assert freeze.verify_manifest(str(path))
     assert not freeze.verify_manifest(str(path), require_complete=True)
+
+
+def test_verify_manifest_accepts_a_manifest_only_commit_after_the_frozen_source(
+    tmp_path, monkeypatch
+) -> None:
+    """A tracked manifest must survive the commit that adds only itself."""
+    source_revision = "a" * 40
+    manifest_revision = "b" * 40
+    revisions = iter((source_revision, manifest_revision))
+    monkeypatch.setattr(freeze, "_git_sha", lambda: next(revisions))
+    monkeypatch.setattr(freeze, "_git_is_ancestor", lambda older, newer: True)
+    monkeypatch.setattr(
+        freeze,
+        "_git_changed_paths_between",
+        lambda older, newer: {"freezer/manifest.json"},
+        raising=False,
+    )
+    path = tmp_path / "manifest.json"
+    write_manifest(path, freeze.build_manifest())
+
+    assert freeze.verify_manifest(str(path))
+
+
+def test_verify_manifest_rejects_a_source_change_after_the_frozen_source(
+    tmp_path, monkeypatch
+) -> None:
+    source_revision = "a" * 40
+    changed_revision = "c" * 40
+    revisions = iter((source_revision, changed_revision))
+    monkeypatch.setattr(freeze, "_git_sha", lambda: next(revisions))
+    monkeypatch.setattr(freeze, "_git_is_ancestor", lambda older, newer: True)
+    monkeypatch.setattr(
+        freeze,
+        "_git_changed_paths_between",
+        lambda older, newer: {"src/gate/router.py"},
+    )
+    path = tmp_path / "manifest.json"
+    write_manifest(path, freeze.build_manifest())
+
+    assert not freeze.verify_manifest(str(path))
