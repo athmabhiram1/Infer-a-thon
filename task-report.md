@@ -21,3 +21,10 @@
 - GREEN: after removing `cost_usd` from `REQUEST_FIELDS`, `py -3.11 -m pytest tests/test_sie_live_demo.py -q` — 3 passed.
 - `git diff --check` — passed (only Git line-ending conversion warnings).
 - Retained `request.id` as request provenance metadata; it is not used to imply billing or cost.
+
+## Standards review round 2: map SIE scores by item ID
+- Reference checked: SDK `Item(id=...)`, `ScoreResult.scores` descending, `ScoreEntry(item_id, score, rank)` at https://superlinked.com/docs/reference/sdk; HTTP score response schema/examples at https://superlinked.com/docs/reference/api.
+- RED: `py -3.11 -m pytest tests/test_sie_live_demo.py -q` — 4 failed, 3 passed. The reverse-order score fixture found that candidate IDs were not sent; missing, duplicate, and unexpected response IDs were not rejected.
+- GREEN: after adding stable candidate IDs, exact ID-set validation, and ID-based score association/ranking, `py -3.11 -m pytest tests/test_sie_live_demo.py -q` — 7 passed.
+- `git diff --check` — passed (Git reported expected LF-to-CRLF conversion warnings only).
+- No live SIE request was run. `cost_usd` remains excluded.

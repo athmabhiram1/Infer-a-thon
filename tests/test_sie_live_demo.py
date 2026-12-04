@@ -15,6 +15,7 @@ from scripts.sie_live_demo import (
 @dataclass(frozen=True)
 class FakeItem:
     text: str
+    id: str | None = None
 
 
 class FakeClient:
@@ -30,7 +31,10 @@ class FakeClient:
 def test_score_demo_uses_configured_model_item_objects_and_sanitizes_metadata() -> None:
     client = FakeClient(
         {
-            "scores": [0.31, 0.92],
+            "scores": [
+                {"item_id": "candidate-2", "score": 0.92, "rank": 0},
+                {"item_id": "candidate-1", "score": 0.31, "rank": 1},
+            ],
             "request": {
                 "id": "req-7",
                 "served_by": "remote",
@@ -46,7 +50,10 @@ def test_score_demo_uses_configured_model_item_objects_and_sanitizes_metadata() 
     assert client.arguments == (
         "Qwen/Qwen3-Reranker-0.6B",
         FakeItem(text=DEMO_QUERY),
-        [FakeItem(text=text) for text in DEMO_CANDIDATES],
+        [
+            FakeItem(text=DEMO_CANDIDATES[0], id="candidate-1"),
+            FakeItem(text=DEMO_CANDIDATES[1], id="candidate-2"),
+        ],
     )
     assert result == {
         "model": "Qwen/Qwen3-Reranker-0.6B",
@@ -59,12 +66,51 @@ def test_score_demo_uses_configured_model_item_objects_and_sanitizes_metadata() 
     }
 
 
-def test_score_demo_omits_absent_metadata_and_rejects_malformed_scores() -> None:
-    result = score_demo(FakeClient({"scores": [0.5, 0.2]}), FakeItem, "model")
+def test_score_demo_omits_absent_metadata() -> None:
+    result = score_demo(
+        FakeClient({"scores": [
+            {"item_id": "candidate-1", "score": 0.5, "rank": 0},
+            {"item_id": "candidate-2", "score": 0.2, "rank": 1},
+        ]}),
+        FakeItem,
+        "model",
+    )
     assert "request" not in result
 
+
+@pytest.mark.parametrize(
+    "scores",
+    [
+        [
+            {"score": 0.8, "rank": 0},
+            {"item_id": "candidate-2", "score": 0.2, "rank": 1},
+        ],
+        [
+            {"item_id": "candidate-1", "score": 0.8, "rank": 0},
+            {"item_id": "candidate-1", "score": 0.2, "rank": 1},
+        ],
+        [
+            {"item_id": "unknown", "score": 0.8, "rank": 0},
+            {"item_id": "candidate-2", "score": 0.2, "rank": 1},
+        ],
+    ],
+    ids=["missing-id", "duplicate-id", "unexpected-id"],
+)
+def test_score_demo_rejects_incomplete_or_unexpected_item_ids(scores: list[dict[str, object]]) -> None:
+    with pytest.raises(ValueError, match="item IDs"):
+        score_demo(FakeClient({"scores": scores}), FakeItem, "model")
+
+
+def test_score_demo_rejects_malformed_score_value() -> None:
     with pytest.raises(ValueError, match="malformed"):
-        score_demo(FakeClient({"scores": [0.5]}), FakeItem, "model")
+        score_demo(
+            FakeClient({"scores": [
+                {"item_id": "candidate-1", "score": "bad", "rank": 0},
+                {"item_id": "candidate-2", "score": 0.2, "rank": 1},
+            ]}),
+            FakeItem,
+            "model",
+        )
 
 
 def test_safe_error_redacts_configured_api_key() -> None:

@@ -16,6 +16,7 @@ DEMO_CANDIDATES = (
     "Add a validation check that rejects an empty bearer token before authentication.",
     "Update the changelog formatting for the next release.",
 )
+DEMO_CANDIDATE_IDS = ("candidate-1", "candidate-2")
 REQUEST_FIELDS = (
     "id", "served_by", "upstream", "fallback_reason", "credits_debited",
     "usage",
@@ -27,7 +28,7 @@ class ScoreClient(Protocol):
 
 
 class ItemFactory(Protocol):
-    def __call__(self, *, text: str) -> object: ...
+    def __call__(self, *, text: str, id: str | None = None) -> object: ...
 
 
 def load_dotenv(path: Path) -> None:
@@ -47,13 +48,18 @@ def _value(container: object, name: str) -> object:
     return getattr(container, name, None)
 
 
-def _score_values(result: object) -> list[float]:
+def _scores_by_item_id(result: object) -> dict[str, float]:
     scores = _value(result, "scores")
     if not isinstance(scores, Sequence) or isinstance(scores, (str, bytes)):
         raise ValueError("malformed SIE score response: scores must be a sequence")
-    parsed: list[float] = []
+    parsed: dict[str, float] = {}
     for entry in scores:
-        value = _value(entry, "score") if isinstance(entry, Mapping) or hasattr(entry, "score") else entry
+        item_id = _value(entry, "item_id")
+        if not isinstance(item_id, str) or not item_id:
+            raise ValueError("malformed SIE score response: score entry is missing item IDs")
+        if item_id in parsed:
+            raise ValueError("malformed SIE score response: duplicate item IDs")
+        value = _value(entry, "score")
         if isinstance(value, bool):
             raise ValueError("malformed SIE score response: score is not numeric")
         try:
@@ -62,9 +68,11 @@ def _score_values(result: object) -> list[float]:
             raise ValueError("malformed SIE score response: score is not numeric") from exc
         if not math.isfinite(score):
             raise ValueError("malformed SIE score response: score is not finite")
-        parsed.append(score)
-    if len(parsed) != len(DEMO_CANDIDATES):
-        raise ValueError("malformed SIE score response: expected one score per candidate")
+        parsed[item_id] = score
+    expected_ids = set(DEMO_CANDIDATE_IDS)
+    received_ids = set(parsed)
+    if received_ids != expected_ids:
+        raise ValueError("malformed SIE score response: unexpected or missing item IDs")
     return parsed
 
 
@@ -84,16 +92,24 @@ def score_demo(client: ScoreClient, item_factory: ItemFactory, model_id: str) ->
     result = client.score(
         model_id,
         item_factory(text=DEMO_QUERY),
-        [item_factory(text=text) for text in DEMO_CANDIDATES],
+        [
+            item_factory(text=text, id=item_id)
+            for text, item_id in zip(DEMO_CANDIDATES, DEMO_CANDIDATE_IDS)
+        ],
     )
-    scores = _score_values(result)
-    ranked = sorted(enumerate(scores), key=lambda pair: pair[1], reverse=True)
+    scores_by_id = _scores_by_item_id(result)
+    scores = [scores_by_id[item_id] for item_id in DEMO_CANDIDATE_IDS]
+    ranked = sorted(
+        zip(DEMO_CANDIDATE_IDS, DEMO_CANDIDATES),
+        key=lambda pair: scores_by_id[pair[0]],
+        reverse=True,
+    )
     output: dict[str, object] = {
         "model": model_id,
         "scores": scores,
         "ranked_candidates": [
-            {"rank": rank, "candidate": DEMO_CANDIDATES[index], "score": score}
-            for rank, (index, score) in enumerate(ranked, start=1)
+            {"rank": rank, "candidate": text, "score": scores_by_id[item_id]}
+            for rank, (item_id, text) in enumerate(ranked, start=1)
         ],
     }
     metadata = _request_metadata(result)
