@@ -37,7 +37,7 @@ class FakeClient:
 
 def test_direct_script_invocation_reaches_missing_api_key_handling() -> None:
     environment = os.environ.copy()
-    environment.pop("SIE_API_KEY", None)
+    environment["SIE_API_KEY"] = "PASTE-TEST-KEY"
 
     result = subprocess.run(
         [sys.executable, "scripts/sie_live_demo.py"],
