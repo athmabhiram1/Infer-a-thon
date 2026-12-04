@@ -26,6 +26,7 @@ response exposed credits, not a USD cost, so the cost remains unknown.
 
 | Check | Result |
 |---|---|
+| Freezer integrity / strict completeness | Integrity PASS; strict FAIL because the SIE image digest and model revision SHAs are still pending (SDK `0.11.5` is present) |
 | `docker compose config -q` | PASS |
 | `scripts/verify_chain.py ledger/audit.jsonl` | PASS: chain valid |
 | Run evidence / evidence directory | FAIL: `evidence/evidence.json` absent; no bundles found |
