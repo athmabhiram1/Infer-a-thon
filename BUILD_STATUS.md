@@ -7,7 +7,7 @@
 - [x] Latest full `/gate` attempt is recorded honestly as `RED` / `guard:error`; sanitized call metadata reported `served_by=local`, with no upstream or USD cost evidence.
 - [x] Local WORM ledger has 14 structurally valid rows and a valid hash chain.
 - [x] Feature branch is synced with `origin/main` at `6bdac6d4`.
-- [x] Post-fix full suite under Python 3.11: 246 passed, 1 skipped, including the multi-token chunk-boundary PII regression.
+- [x] Post-fix full suite under Python 3.11: 252 passed, 1 skipped, including the multi-token chunk-boundary PII and startup-readiness regressions.
 - [x] Python 3.12 source compilation passes; this interpreter currently lacks pytest and FastAPI, so the full suite was not run there.
 - [x] API readiness uses an atomic receipt bound to the current API startup; `/gate` returns RED/503 before inference until it validates. `loaded:true` proves capacity waits only for `embed` (`BAAI/bge-m3`) and `rerank_cheap_alt` (`Qwen/Qwen3-Reranker-0.6B`).
 

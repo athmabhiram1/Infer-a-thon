@@ -34,7 +34,7 @@ remote service nor successful guard completion.
 | Run evidence / evidence directory | FAIL: `evidence/evidence.json` absent; no bundles found |
 | `scripts/verify_metering.py ledger/audit.jsonl` | FAIL: 14/14 rows structurally valid, 20 required |
 | `eval/eval_lane1.py --no-write` | PASS: 35 synthetic cases; precision 0.600, recall 1.000 |
-| Offline pytest suite | PASS: 246 passed, 1 skipped under Python 3.11 (2026-12-05); Python 3.12 compileall passes, but pytest/FastAPI are absent there |
+| Offline pytest suite | PASS: 252 passed, 1 skipped under Python 3.11 (2026-12-05); Python 3.12 compileall passes, but pytest/FastAPI are absent there |
 | Compliance assets and source scan | PASS: MIT license, notices, AI-use section present; no AGPL/trufflehog source in `src/` |
 | `make verify` | Not runnable: GNU Make is not installed; recipe commands were run individually |
 | Docker startup | Not run: Docker Desktop engine is unavailable |

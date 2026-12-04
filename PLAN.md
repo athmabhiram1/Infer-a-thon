@@ -6,8 +6,8 @@ Stack: Python + FastAPI + Docker + SQLite + `sie-sdk`. No k8s. No web UI beyond 
 
 ## Delivery status (2026-12-05)
 
-The integrated offline test suite passed (`246 passed, 1 skipped`) after the
-chunk-boundary regression fix. The approval token path, synchronous WORM append,
+The integrated offline test suite passed (`252 passed, 1 skipped`) after the
+chunk-boundary and startup-readiness fixes. The approval token path, synchronous WORM append,
 evidence verification, and CI verdict hook are implemented and covered by
 offline tests. Metering receipts keep only approved numeric counters across
 `/gate`, debug/WORM, and the standalone score demo. The `make up` health probe

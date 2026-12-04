@@ -129,7 +129,7 @@ Shared engine both lanes use: `policy.evaluate` (fail-closed) → `worm.append` 
 | `scripts/prewarm.py`, `verify_chain.py`, `build_evidence.py`, `check_evidence.py`, `verify_metering.py`, `calibrate.py`, `gate_ci.py` | Prewarm / chain verify / evidence pack / exact metering check / calibration / CI exit code | Prewarm writes and verifies a process-bound receipt for only the configured local roles; this is not a full gate-model readiness claim. Required live guard receipt and 20/20 metering sample are not recorded |
 | `policies/guard.yaml`, `policies/thresholds.lock.json`, `rules.yaml`, `freezer/manifest.json` | Policy-as-config, calibrated thresholds, model and image pins | Checked in; SDK `0.11.5` is recorded; image/model digests and prewarm receipt remain pending strict verification |
 | `evals/golden/` (32 curated cases) + `evals/sre/webhook_deleted.json` + fixture YAMLs | Synthetic replay corpus and SRE fixtures | BUILT; replay metrics do not establish upstream PR or production performance |
-| `tests/` | Offline regression suite across routing, safety, approvals, WORM, evidence, freezer, and CI CLI | Post-fix integrated run: 246 passed, 1 skipped |
+| `tests/` | Offline regression suite across routing, safety, approvals, WORM, evidence, freezer, readiness, and CI CLI | Post-fix integrated run under Python 3.11: 252 passed, 1 skipped |
 
 ## Lane 2 data contract (fixed — builder copies verbatim)
 
