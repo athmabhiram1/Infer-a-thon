@@ -1,0 +1,14 @@
+{
+  "case_id": "webhook_deleted",
+  "source": "synthetic checked-in fixture",
+  "input": {
+    "webhook_yaml": "fixtures/webhooks/validating-deleted.yaml",
+    "services_yaml": "fixtures/inventory/services.yaml",
+    "endpointslices_yaml": "fixtures/inventory/endpointslices.yaml"
+  },
+  "expected": {
+    "verdict": "RED",
+    "missing_backend": true,
+    "failure_policy": "Fail"
+  }
+}

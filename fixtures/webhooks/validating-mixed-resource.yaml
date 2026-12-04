@@ -1,0 +1,17 @@
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingWebhookConfiguration
+metadata:
+  name: mixed-resource-webhook
+webhooks:
+  - name: mixed.example.test
+    failurePolicy: Fail
+    clientConfig:
+      service:
+        name: guard-svc
+        namespace: default
+      caBundle: ""
+    rules:
+      - apiGroups: [authentication.k8s.io]
+        resources: [tokenreviews]
+      - apiGroups: [""]
+        resources: [pods]

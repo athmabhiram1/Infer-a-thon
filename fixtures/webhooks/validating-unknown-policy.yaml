@@ -1,0 +1,15 @@
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingWebhookConfiguration
+metadata:
+  name: guard-webhook
+webhooks:
+  - name: guard.example.test
+    failurePolicy: Sometimes
+    clientConfig:
+      service:
+        name: guard-svc
+        namespace: default
+      caBundle: LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUJKVENCMktBREFnRUNBaFFYcThvSmpRVnJFS0NHU3J1Vk9oQUxOcFJoa2pBRkJnTXJaWEF3SURFZU1Cd0cKQTFVRUF3d1ZaM1ZoY21RdGMzWmpMbVJsWm1GMWJIUXVjM1pqTUI0WERUSTJNREV3TVRBd01EQXdNRm9YRFRNMQpNREV3TVRBd01EQXdNRm93SURFZU1Cd0dBMVVFQXd3VlozVmhjbVF0YzNaakxtUmxabUYxYkhRdWMzWmpNQ293CkJRWURLMlZ3QXlFQVNBYmlLZW5RUU9kNlFhNEJNaWdhZWVJajFML1VUSWcyYmNONmJ1Vy9XU0tqSkRBaU1DQUcKQTFVZEVRUVpNQmVDRldkMVlYSmtMWE4yWXk1a1pXWmhkV3gwTG5OMll6QUZCZ01yWlhBRFFRRFYzWHc2YUx3RgpxNG9kMmRYY3VEMkdvcTQ0cGdSK0t3Z001K2FzVGYreG9MWi9QcHgzeFV4b0w1NDV5N2xlOExmSDRoSzFlaWwwCkE3ME9hVjg3TFFZRAotLS0tLUVORCBDRVJUSUZJQ0FURS0tLS0tCg==
+    rules:
+      - apiGroups: [""]
+        resources: [pods]

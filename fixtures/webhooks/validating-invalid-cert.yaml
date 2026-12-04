@@ -1,0 +1,16 @@
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingWebhookConfiguration
+metadata:
+  name: guard-webhook
+webhooks:
+  - name: guard.example.test
+    failurePolicy: Fail
+    clientConfig:
+      service:
+        name: guard-svc
+        namespace: default
+      caBundle: not-a-pem-certificate
+    rules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        resources: ["pods"]

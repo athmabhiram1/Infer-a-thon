@@ -19,6 +19,9 @@ services:
       - "8000:8000"
     environment:
       - SIE_BASE_URL=http://sie:8080
+      - BATONGATE_BUILDER_ID=${BATONGATE_BUILDER_ID:-batongate-builder}
+      - BATONGATE_APPROVER_ID=${BATONGATE_APPROVER_ID:-}
+      - BATONGATE_APPROVER_TOKEN=${BATONGATE_APPROVER_TOKEN:-}
     depends_on:
       sie:
         condition: service_healthy

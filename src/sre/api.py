@@ -1,0 +1,251 @@
+"""HTTP routes for read-only SRE analysis and approved re-gating."""
+from __future__ import annotations
+
+import hashlib
+import hmac
+import json
+import os
+from pathlib import Path
+from typing import Any
+
+from fastapi import APIRouter, Header, HTTPException, Response
+from pydantic import BaseModel, Field
+
+from src.gate.approval import (
+    APPROVAL_TTL_SECONDS,
+    ApprovalError,
+    consume_approval,
+    issue_approval,
+)
+from src.ledger.worm import append, verify as verify_worm
+from src.sre.dangling import analyze_webhooks
+
+
+router = APIRouter(prefix="/sre", tags=["sre"])
+APPROVAL_DB = Path(os.environ.get("BATONGATE_APPROVAL_DB", "ledger/approvals.sqlite3"))
+AUDIT_LOG = Path(os.environ.get("BATONGATE_AUDIT_LOG", "ledger/audit.jsonl"))
+OWN_NAMESPACE = os.environ.get("BATONGATE_NAMESPACE", "default")
+BUILDER_ID = os.environ.get("BATONGATE_BUILDER_ID")
+APPROVER_ID = os.environ.get("BATONGATE_APPROVER_ID")
+APPROVER_TOKEN = os.environ.get("BATONGATE_APPROVER_TOKEN")
+
+
+class SRECheckRequest(BaseModel):
+    webhook_yaml: str = Field(min_length=1)
+    services_yaml: str = Field(min_length=1)
+    endpointslices_yaml: str = Field(min_length=1)
+
+
+class ApprovalRequest(BaseModel):
+    evidence_id: str = Field(min_length=1)
+    approved: bool
+
+
+class SREReGateRequest(SRECheckRequest):
+    evidence_id: str = Field(min_length=1)
+
+
+@router.post("/check")
+def check_sre(request: SRECheckRequest, response: Response) -> dict[str, Any]:
+    findings = _findings(request)
+    verdict = _overall_verdict(findings)
+    evidence_id = _evidence_id(request)
+    response.headers["X-BatonGate-Route"] = "sre"
+    append(
+        str(AUDIT_LOG),
+        {
+            "action": "sre.check",
+            "verdict": verdict,
+            "evidence_id": evidence_id,
+            "input_sha256": _input_digest(request),
+            "builder_id": BUILDER_ID,
+        },
+    )
+    return {
+        "evidence_id": evidence_id,
+        "verdict": verdict,
+        "findings": findings,
+        "dry_run": _dry_run(findings),
+    }
+
+
+@router.post("/approve")
+def approve_sre(
+    request: ApprovalRequest,
+    response: Response,
+    approver_id: str | None = Header(default=None, alias="X-Approver-ID"),
+    approver_token: str | None = Header(default=None, alias="X-Approver-Token"),
+) -> dict[str, Any]:
+    _require_distinct_approver(request.evidence_id, approver_id, approver_token)
+    if not request.approved:
+        append(
+            str(AUDIT_LOG),
+            {
+                "action": "approval.denied",
+                "verdict": "RED",
+                "evidence_id": request.evidence_id,
+                "reason": "human approval declined",
+                "approver_id": approver_id,
+            },
+        )
+        raise HTTPException(status_code=403, detail="approval declined")
+    if not _is_approvable_evidence(request.evidence_id):
+        append(
+            str(AUDIT_LOG),
+            {
+                "action": "approval.denied",
+                "verdict": "RED",
+                "evidence_id": request.evidence_id,
+                "reason": "no verified RED or YELLOW SRE check for evidence",
+                "approver_id": approver_id,
+            },
+        )
+        raise HTTPException(status_code=409, detail="evidence is not an approvable SRE check")
+    try:
+        token = issue_approval(request.evidence_id, APPROVAL_DB)
+    except ApprovalError as exc:
+        append(
+            str(AUDIT_LOG),
+            {
+                "action": "approval.denied",
+                "verdict": "RED",
+                "evidence_id": request.evidence_id,
+                "reason": f"approval issuance denied: {exc}",
+                "approver_id": approver_id,
+            },
+        )
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    response.headers["X-BatonGate-Route"] = "sre-approval"
+    response.headers["X-Approval-Token"] = token
+    return {
+        "evidence_id": request.evidence_id,
+        "approver_id": approver_id,
+        "approval_token": token,
+        "expires_in_seconds": APPROVAL_TTL_SECONDS,
+    }
+
+
+@router.post("/re-gate")
+def regate_sre(
+    request: SREReGateRequest,
+    response: Response,
+    approval_token: str | None = Header(default=None, alias="X-Approval-Token"),
+) -> dict[str, Any]:
+    decision = consume_approval(
+        approval_token,
+        request.evidence_id,
+        APPROVAL_DB,
+        AUDIT_LOG,
+    )
+    if not decision.allowed:
+        raise HTTPException(status_code=403, detail=decision.reason)
+
+    findings = _findings(request)
+    verdict = _overall_verdict(findings)
+    response.headers["X-BatonGate-Route"] = "sre-regate"
+    append(
+        str(AUDIT_LOG),
+        {
+            "action": "sre.re-gate",
+            "verdict": verdict,
+            "evidence_id": request.evidence_id,
+            "input_sha256": _input_digest(request),
+        },
+    )
+    return {"evidence_id": request.evidence_id, "verdict": verdict, "findings": findings}
+
+
+def _findings(request: SRECheckRequest) -> list[dict[str, Any]]:
+    return analyze_webhooks(
+        request.webhook_yaml,
+        request.services_yaml,
+        request.endpointslices_yaml,
+        own_namespace=OWN_NAMESPACE,
+    )
+
+
+def _overall_verdict(findings: list[dict[str, Any]]) -> str:
+    verdicts = {finding.get("verdict") for finding in findings}
+    if not verdicts or verdicts.issubset({"SKIP"}):
+        return "PARK"
+    if "RED" in verdicts:
+        return "RED"
+    if "YELLOW" in verdicts:
+        return "YELLOW"
+    if verdicts.issubset({"GREEN", "SKIP"}):
+        return "GREEN"
+    return "PARK"
+
+
+def _require_distinct_approver(
+    evidence_id: str,
+    approver_id: str | None,
+    approver_token: str | None,
+) -> None:
+    reason = None
+    if not BUILDER_ID or not APPROVER_ID or not APPROVER_TOKEN:
+        reason = "approval identities and credential are not configured"
+    elif BUILDER_ID == APPROVER_ID:
+        reason = "builder and reviewer must be different identities"
+    elif approver_id != APPROVER_ID or not hmac.compare_digest(
+        approver_token or "", APPROVER_TOKEN
+    ):
+        reason = "reviewer authentication failed"
+    if reason is None:
+        return
+    append(
+        str(AUDIT_LOG),
+        {
+            "action": "approval.denied",
+            "verdict": "RED",
+            "evidence_id": evidence_id,
+            "reason": reason,
+            "approver_id": approver_id,
+        },
+    )
+    status_code = 503 if "not configured" in reason else 403
+    raise HTTPException(status_code=status_code, detail=reason)
+
+
+def _dry_run(findings: list[dict[str, Any]]) -> dict[str, Any]:
+    missing = [finding for finding in findings if finding.get("missing_backend")]
+    actions = []
+    if missing:
+        actions = [
+            {"action": "set_failurePolicy", "value": "Ignore"},
+            {"action": "remove_webhook_after_replacement", "applied": False},
+        ]
+    return {"applied": False, "actions": actions}
+
+
+def _input_digest(request: SRECheckRequest) -> str:
+    value = "\0".join(
+        (request.webhook_yaml, request.services_yaml, request.endpointslices_yaml)
+    )
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+
+def _evidence_id(request: SRECheckRequest) -> str:
+    return f"ev_sre_{_input_digest(request)[:16]}"
+
+
+def _is_approvable_evidence(evidence_id: str) -> bool:
+    ledger_path = str(AUDIT_LOG)
+    if not verify_worm(ledger_path):
+        return False
+    try:
+        matching_check: dict[str, Any] | None = None
+        with open(ledger_path, encoding="utf-8") as ledger:
+            for line in ledger:
+                record = json.loads(line)
+                entry = record.get("entry") or {}
+                if entry.get("action") == "sre.check" and entry.get("evidence_id") == evidence_id:
+                    matching_check = entry
+    except (json.JSONDecodeError, OSError, AttributeError):
+        return False
+    return bool(
+        matching_check
+        and matching_check.get("verdict") in {"RED", "YELLOW"}
+        and matching_check.get("builder_id")
+        and matching_check.get("builder_id") != APPROVER_ID
+    )

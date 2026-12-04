@@ -21,6 +21,9 @@ if any license below has changed, update this file before submitting.
 - `uvicorn` — https://github.com/encode/uvicorn — BSD-3-Clause
 - `httpx` — https://github.com/encode/httpx — BSD-3-Clause
 
+## Dual licensed: Apache-2.0 OR BSD-3-Clause
+- `cryptography` — https://github.com/pyca/cryptography — Apache-2.0 OR BSD-3-Clause (installed package metadata: 50.0.1)
+
 ## MIT (keep copyright notices)
 - `FastAPI` — https://github.com/fastapi/fastapi — MIT
 - `PyYAML` — https://github.com/yaml/pyyaml — MIT

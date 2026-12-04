@@ -1,0 +1,15 @@
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingWebhookConfiguration
+metadata:
+  name: virtual-resource-webhook
+webhooks:
+  - name: token-review.example.test
+    failurePolicy: Fail
+    clientConfig:
+      service:
+        name: absent-svc
+        namespace: default
+      caBundle: ""
+    rules:
+      - apiGroups: [authentication.k8s.io]
+        resources: [tokenreviews]

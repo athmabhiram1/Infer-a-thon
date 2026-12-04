@@ -1,0 +1,11 @@
+apiVersion: discovery.k8s.io/v1
+kind: List
+items:
+  - kind: EndpointSlice
+    metadata:
+      namespace: default
+      labels:
+        kubernetes.io/service-name: guard-svc
+    endpoints:
+      - addresses: [10.0.0.8]
+        conditions: {}
