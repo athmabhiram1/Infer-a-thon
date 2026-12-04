@@ -59,7 +59,7 @@
 - Test: `tests/test_sre_api.py`
 
 **Interfaces:**
-- Produces: `issue_approval(evidence_id, input_sha256, approver_id, ...) -> str` and matching consume arguments. Generate a random 256-bit URL-safe bearer token, store only its SHA-256 digest, bind it to the evidence/input/reviewer, permit a fresh issuance after an earlier token expires, and preserve atomic single-use consumption and RED denial logging. A token is valid on `[issued_at, expires_at)`; reject at `now >= expires_at` with `expires_at = issued_at + 120 seconds`.
+- Produces: `issue_approval(evidence_id, input_sha256, approver_id, ...) -> str` and matching consume arguments. Require `input_sha256` to be exactly 64 lowercase hexadecimal characters. Generate a random 256-bit URL-safe bearer token, store only its SHA-256 digest, bind it to the evidence/input/reviewer, permit a fresh issuance after an earlier token expires, and preserve atomic single-use consumption and RED denial logging. A token is valid on `[issued_at, expires_at)`; reject at `now >= expires_at` with `expires_at = issued_at + 120 seconds`.
 
 - [ ] Replace the test that expects `SHA256(evidence_id)` with tests for random tokens, input/reviewer binding, reuse, expiry boundary, and safe re-issuance.
 - [ ] Run the focused approval tests and confirm the predictable-token behavior fails the new expectations.
