@@ -249,7 +249,12 @@ def test_pii_extraction_chunks_all_sanitized_text_and_globalizes_spans():
     assert "Alice Smith" not in client.guard_text
     assert len(client.extract_texts) == 2
     assert all(len(chunk.split()) <= 512 for chunk in client.extract_texts)
-    assert "".join(client.extract_texts) == original
+    covered_through = 0
+    for chunk in client.extract_texts:
+        chunk_start = original.index(chunk)
+        assert chunk_start <= covered_through
+        covered_through = max(covered_through, chunk_start + len(chunk))
+    assert covered_through == len(original)
     assert decision.metering == [
         {"served_by": "local"},
         {"served_by": "local"},
@@ -317,3 +322,61 @@ def test_chunk_extraction_flattens_sanitized_receipt_metadata():
     assert decision.action == "pass"
     assert client.extract_calls == 2
     assert decision.metering == [{"served_by": "local"}, {"served_by": "local"}]
+
+
+def test_pii_entity_across_chunk_boundary_is_detected_and_redacted():
+    class BoundaryAwareClient(SafeClient):
+        def __init__(self) -> None:
+            super().__init__()
+            self.extract_texts: list[str] = []
+
+        def extract(self, model, item, *, labels):
+            self.extract_texts.append(item.text)
+            if "Alice Boundary" not in item.text:
+                return {"entities": []}
+            start = item.text.index("Alice Boundary")
+            return {"entities": [{
+                "label": "person",
+                "start": start,
+                "end": start + len("Alice Boundary"),
+                "score": 0.99,
+            }]}
+
+    client = BoundaryAwareClient()
+    prefix = " ".join(f"word{index}" for index in range(511))
+    original = f"{prefix} Alice Boundary follows."
+
+    decision = freeze_or_pass(original, client=client, rules=RULES)
+
+    assert decision.action == "redact_and_pass"
+    assert "Alice Boundary" not in decision.redacted_text
+    assert any("Alice Boundary" in chunk for chunk in client.extract_texts)
+
+
+def test_overlapping_chunk_findings_for_same_span_are_deduplicated():
+    class DuplicateFindingClient(SafeClient):
+        def __init__(self) -> None:
+            super().__init__()
+            self.alice_chunks = 0
+
+        def extract(self, model, item, *, labels):
+            if "Alice" not in item.text:
+                return {"entities": []}
+            self.alice_chunks += 1
+            start = item.text.index("Alice")
+            return {"entities": [{
+                "label": "person",
+                "start": start,
+                "end": start + len("Alice"),
+                "score": 0.99,
+            }]}
+
+    client = DuplicateFindingClient()
+    prefix = " ".join(f"word{index}" for index in range(511))
+    original = f"{prefix} Alice follows."
+
+    decision = freeze_or_pass(original, client=client, rules=RULES)
+
+    assert decision.action == "redact_and_pass"
+    assert client.alice_chunks == 2
+    assert "Alice" not in decision.redacted_text

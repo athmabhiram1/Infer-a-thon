@@ -128,18 +128,26 @@ def _extract_token_cap(rules: dict) -> int:
 
 
 def _chunk_extract_text(text: str, token_cap: int) -> list[tuple[int, str]]:
-    """Split text into exact, contiguous whitespace-token-bounded chunks."""
+    """Split text into bounded chunks with one-token boundary overlap."""
     words = list(re.finditer(r"\S+", text))
     if not words:
         return [(0, text)]
 
     chunks: list[tuple[int, str]] = []
-    chunk_start = 0
-    for word_index, word in enumerate(words):
-        if word_index and word_index % token_cap == 0:
-            chunks.append((chunk_start, text[chunk_start:word.start()]))
-            chunk_start = word.start()
-    chunks.append((chunk_start, text[chunk_start:]))
+    overlap_tokens = 1 if token_cap > 1 else 0
+    first_word_index = 0
+    while first_word_index < len(words):
+        first_character = 0 if first_word_index == 0 else words[first_word_index].start()
+        after_last_word = min(first_word_index + token_cap, len(words))
+        final_character = (
+            len(text)
+            if after_last_word == len(words)
+            else words[after_last_word].start()
+        )
+        chunks.append((first_character, text[first_character:final_character]))
+        if after_last_word == len(words):
+            break
+        first_word_index = after_last_word - overlap_tokens
     return chunks
 
 
@@ -186,6 +194,23 @@ def _globalize_chunk_entities(
         global_row["end"] = chunk_offset + local_start + len(mention)
         global_rows.append(global_row)
     return global_rows
+
+
+def _deduplicate_entity_spans(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Remove only identical label/span findings introduced by chunk overlap."""
+    unique_rows: list[dict[str, Any]] = []
+    seen_spans: set[tuple[str, int, int]] = set()
+    for row in rows:
+        start, end = row.get("start"), row.get("end")
+        label = row.get("label") or row.get("type")
+        if not isinstance(start, int) or not isinstance(end, int) or not isinstance(label, str):
+            unique_rows.append(row)
+            continue
+        span_key = (label.strip().lower(), start, end)
+        if span_key not in seen_spans:
+            seen_spans.add(span_key)
+            unique_rows.append(row)
+    return unique_rows
 
 
 def _request_metadata(result: Any) -> dict[str, Any] | None:
@@ -272,7 +297,11 @@ def freeze_or_pass(text: str, *, client: Any = None, rules: dict | None = None) 
             )
         entities.extend(chunk_entities)
 
-    model_result = _mask_model_pii(sanitized_text, {"entities": entities}, threshold)
+    model_result = _mask_model_pii(
+        sanitized_text,
+        {"entities": _deduplicate_entity_spans(entities)},
+        threshold,
+    )
     if model_result is None:
         return _freeze("pii_result_malformed", redacted=True, metering=metering, models=models)
     sanitized_text, model_pii = model_result
