@@ -1,54 +1,54 @@
 {
-  "code_git_sha": "6425ea0490acde886f088b9fd316bec9f6c673a7",
-  "created_at": "2026-12-03T07:05:40.395817+00:00",
+  "code_git_sha": "d5e37a214b783262c3cb74666a089134e592e0c4",
+  "created_at": "2026-12-04T05:00:27.299060+00:00",
   "image_digest": "sha256:ce1b38b858d31c11b0f364eef49696fad811e80c1acbe98dc4b16807252e5088",
-  "manifest_digest": "1fdbbc85ef0d6e938f3715e6f3f09d9832a9f0452632b660ebd67b72ffc17d52",
+  "manifest_digest": "f17cbc1978108a0069cbea631ca42dede1b9614a7170fc07286d9ba849b3814f",
   "models": [
     {
       "id": "BAAI/bge-m3",
-      "sha256": "d790e737453c38959ca181c43431c25924a5340160b90e5884404377ef08dd49"
-    },
-    {
-      "id": "Qwen/Qwen3-Reranker-4B",
-      "sha256": "REGENERATE-via-make-freeze"
+      "sha256": "pending-prewarm"
     },
     {
       "id": "Qwen/Qwen3-Reranker-0.6B",
-      "sha256": "b848663c50f907ef5df3df2ec08bb6cbd27ebf1d111ff8522ee6d03d10e9cd54"
+      "sha256": "pending-prewarm"
+    },
+    {
+      "id": "Qwen/Qwen3-Reranker-4B",
+      "sha256": "pending-prewarm"
     },
     {
       "id": "Qwen/Qwen3.5-4B",
-      "sha256": "227fdbeb5bbe769a016a8dcae9fc2f5e849d148a32a294a1407ffc14b7e9088e"
-    },
-    {
-      "id": "Qwen/Qwen3Guard-Gen-4B",
-      "sha256": "0a6c3b215c2b9f5cc51635fc4922dabb14b7bd5a17ceb20318a0b8b63c22b81c"
-    },
-    {
-      "id": "fastino/GLiNER2.5-Decide",
-      "sha256": "3c36f967b5a5a1861820ef62c7b769900049a7aba6c13602447817335cf38772"
-    },
-    {
-      "id": "ibm-granite/granite-guardian-3.0-2b",
-      "sha256": "95329b8fe48f662dc8fcda18a5dcec50713ac45d20621b79436b309dd30514aa"
-    },
-    {
-      "id": "knowledgator/gliclass-instruct-large-v1.0",
-      "sha256": "48cb053cb70e74d6ebe59eb667b96d832537b33c2131809b64effcdf968c54ef"
-    },
-    {
-      "id": "fastino/gliner2-large-v1",
-      "sha256": "REGENERATE-via-make-freeze"
+      "sha256": "pending-prewarm"
     },
     {
       "id": "Qwen/Qwen3.8-27B-FP8",
-      "sha256": "REGENERATE-via-make-freeze"
+      "sha256": "pending-prewarm"
+    },
+    {
+      "id": "Qwen/Qwen3Guard-Gen-4B",
+      "sha256": "pending-prewarm"
+    },
+    {
+      "id": "fastino/GLiNER2.5-Decide",
+      "sha256": "pending-prewarm"
+    },
+    {
+      "id": "fastino/gliner2-large-v1",
+      "sha256": "pending-prewarm"
+    },
+    {
+      "id": "ibm-granite/granite-guardian-3.0-2b",
+      "sha256": "pending-prewarm"
+    },
+    {
+      "id": "knowledgator/gliclass-instruct-large-v1.0",
+      "sha256": "pending-prewarm"
     }
   ],
   "policies_sha256": "9ddf68f66a38ecfbe392e958f1c35f1a65c60f61d4e4aecd8bdb56d2c1f40074",
-  "rules_sha256": "c4faae63b6da7ec4e9db8c2c466c0ec3b25d0293b5693be34995b606da8b5122",
+  "rules_sha256": "fec6ea0560b60e56a34f3e3111df879ec86a3c037783b3a4c4302918b4790ace",
   "schema": "freezer/v1",
   "sdk_version": "unknown",
-  "seed_dataset_sha256": "8e2e9388c4ebde1c77f59af5217c8aeb076bcbcdbd3a3b8184c1616e2d85f16b",
+  "seed_dataset_sha256": "3b748ab46a71da5a63aca7bf000d4838d9e94db5df1341a2721c45cd43d6d692",
   "sie_server_image": "ghcr.io/superlinked/sie-server:latest-cpu-default"
 }
