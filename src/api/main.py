@@ -1,5 +1,6 @@
 """BatonGate API — FastAPI. SIE senses, deterministic Python decides. Fail-closed."""
 from collections import deque
+import math
 import time
 from fastapi import FastAPI, Response
 from pydantic import BaseModel, Field, model_validator
@@ -66,13 +67,60 @@ def make_evidence_id(diff: str, verdict: str) -> str:
     return f"ev_{digest}"
 
 
+_METERING_FIELDS = (
+    "served_by",
+    "upstream",
+    "fallback_reason",
+    "usage",
+    "credits_debited",
+    "cost_usd",
+)
+
+
+def _is_valid_cost(value: object) -> bool:
+    return (
+        isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and math.isfinite(float(value))
+        and float(value) >= 0
+    )
+
+
+def _sanitize_metering_call(call: object) -> dict | None:
+    if not isinstance(call, dict):
+        return None
+    sanitized = {}
+    for key in _METERING_FIELDS:
+        if key not in call:
+            continue
+        value = call[key]
+        if key == "cost_usd" and not _is_valid_cost(value):
+            continue
+        sanitized[key] = value
+    return sanitized or None
+
+
+def sanitize_metering(metering: object) -> dict | None:
+    """Keep only safe, provider-returned fields for one call or a call list."""
+    if not isinstance(metering, dict):
+        return None
+    calls = metering.get("calls")
+    if isinstance(calls, list):
+        sanitized_calls = [
+            call for raw_call in calls
+            if (call := _sanitize_metering_call(raw_call)) is not None
+        ]
+        return {"calls": sanitized_calls} if sanitized_calls else None
+    return _sanitize_metering_call(metering)
+
+
 def request_metering(result: dict | None) -> dict | None:
-    """Return the exact provider metering map, or ``None`` when absent/malformed."""
+    """Return safe provider metering, or ``None`` when absent/malformed."""
     try:
         request = (result or {}).get("request")
     except AttributeError:
         return None
-    return dict(request) if isinstance(request, dict) else None
+    return sanitize_metering(request)
 
 
 def served_by_from_request(result: dict | None) -> str | None:
@@ -102,14 +150,11 @@ def cost_from_request(result: dict | None) -> float | None:
         calls = req.get("calls")
         if isinstance(calls, list):
             costs = [call.get("cost_usd") for call in calls if isinstance(call, dict)]
-            if not costs or len(costs) != len(calls) or any(
-                not isinstance(cost, (int, float)) or isinstance(cost, bool)
-                for cost in costs
-            ):
+            if not costs or len(costs) != len(calls) or any(not _is_valid_cost(cost) for cost in costs):
                 return None
             return float(sum(costs))
         if req.get("cost_usd") is not None:
-            if isinstance(req["cost_usd"], bool):
+            if not _is_valid_cost(req["cost_usd"]):
                 return None
             return float(req["cost_usd"])
     except Exception:
@@ -119,14 +164,20 @@ def cost_from_request(result: dict | None) -> float | None:
 
 def merge_metering(primary: dict | None, additional_calls: list[dict] | None) -> dict | None:
     """Add observed provider calls without changing a single-call receipt shape."""
-    additions = [dict(call) for call in additional_calls or [] if isinstance(call, dict)]
+    additions = [
+        call for raw_call in additional_calls or []
+        if (call := _sanitize_metering_call(raw_call)) is not None
+    ]
     if not additions:
         return dict(primary) if isinstance(primary, dict) else None
     if not isinstance(primary, dict):
         return {"calls": additions}
     existing_calls = primary.get("calls")
     if isinstance(existing_calls, list):
-        calls = [dict(call) for call in existing_calls if isinstance(call, dict)]
+        calls = [
+            call for raw_call in existing_calls
+            if (call := _sanitize_metering_call(raw_call)) is not None
+        ]
     else:
         calls = [dict(primary)]
     return {"calls": [*calls, *additions]}
@@ -210,9 +261,9 @@ def _run_guard(diff: str, guard_fn) -> tuple[dict, dict | None]:
         raw_metering = response.get("metering")
         if isinstance(raw_metering, list):
             calls = [call for call in raw_metering if isinstance(call, dict)]
-            metering = {"calls": calls} if calls else None
+            metering = sanitize_metering({"calls": calls})
         elif isinstance(raw_metering, dict):
-            metering = raw_metering
+            metering = sanitize_metering(raw_metering)
         else:
             metering = request_metering(raw) if isinstance(raw, dict) else None
         model = response.get("model")

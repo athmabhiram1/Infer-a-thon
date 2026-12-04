@@ -111,6 +111,14 @@ def test_cost_is_unknown_without_an_explicit_usd_value():
     assert cost_from_request({"request": {"cost_usd": 0.018}}) == 0.018
 
 
+@pytest.mark.parametrize("invalid_cost", [float("nan"), float("inf"), float("-inf"), -0.01, "0.01"])
+def test_invalid_provider_cost_is_unknown_for_single_and_multiple_calls(invalid_cost):
+    single = {"request": {"cost_usd": invalid_cost}}
+    multiple = {"request": {"calls": [{"cost_usd": invalid_cost}]}}
+    assert cost_from_request(single) is None
+    assert cost_from_request(multiple) is None
+
+
 def test_build_verdict_fail_closed_offline():
     clear_recent()
     res = build_verdict("def foo():\n    return 1\n", remediate_fn=None,
@@ -287,6 +295,29 @@ def parent() -> int:
     assert body["cost_usd"] is None
     records = [json.loads(line) for line in isolated_route_ledger.read_text().splitlines()]
     assert records[-1]["entry"]["metering"] == body["metering"]
+
+
+@pytest.mark.parametrize("invalid_cost", [float("nan"), float("inf"), float("-inf"), -0.01, "0.01"])
+def test_gate_drops_invalid_provider_cost_before_api_and_worm(
+    monkeypatch, isolated_route_ledger: Path, invalid_cost
+):
+    def fake_guard(_diff: str) -> dict:
+        return {
+            "label": "safe",
+            "metering": [{"served_by": "local", "cost_usd": invalid_cost}],
+        }
+
+    monkeypatch.setattr(api, "sie_guard", fake_guard)
+    response = TestClient(app).post("/gate", json={"diff": "def x(): pass"})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["cost_usd"] is None
+    assert body["metering"] == {"calls": [{"served_by": "local"}]}
+    records = [json.loads(line) for line in isolated_route_ledger.read_text().splitlines()]
+    entry = records[-1]["entry"]
+    assert entry["cost_usd"] is None
+    assert entry["metering"] == body["metering"]
 
 
 def test_gate_fails_closed_when_sie_adapter_errors(monkeypatch):

@@ -348,6 +348,7 @@ def rerank_hint(query: str, candidates: list, rules: dict) -> dict:
         from .sie_client import chunk_for_gliner, score_rerank
     except Exception:
         return exemplar_hint(query, list(candidates))
+    metering: list[dict] = []
     try:
         cap = rules.get("thresholds", {}).get("rerank_chunk_tokens", 512)
         try:
@@ -375,7 +376,7 @@ def rerank_hint(query: str, candidates: list, rules: dict) -> dict:
         return {"top": top, "margin": float(res.get("margin", 0.0)), "served": True,
                 "metering": metering}
     except Exception:
-        return exemplar_hint(query, list(candidates))
+        return {**exemplar_hint(query, list(candidates)), "metering": metering}
 
 
 def route_query(query: str, intents: list, files: dict | None = None,

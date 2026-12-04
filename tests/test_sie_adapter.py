@@ -145,6 +145,66 @@ def test_score_treats_malformed_score_entry_as_unserved():
     }
 
 
+def test_score_rejects_incomplete_score_array_but_keeps_request_metadata():
+    class IncompleteScoreClient:
+        def score(self, model, query, items):
+            return {
+                "scores": [0.9],
+                "request": {"served_by": "local", "credits_debited": 2},
+            }
+
+    result = score_rerank(
+        "q", ["first document", "second document"],
+        client=IncompleteScoreClient(), rules=_rules(),
+    )
+
+    assert result["scores"] == []
+    assert result["served"] is False
+    assert result["request"] == {"served_by": "local", "credits_debited": 2}
+
+
+def test_score_reads_attribute_backed_request_metadata_and_filters_invalid_cost():
+    class RequestMetadata:
+        served_by = "dedicated"
+        credits_debited = 3
+        cost_usd = float("nan")
+        unapproved = "must not escape"
+
+    class ScoreResponse:
+        request = RequestMetadata()
+        scores = [0.9, 0.1]
+
+    class AttributeScoreClient:
+        def score(self, model, query, items):
+            return ScoreResponse()
+
+    result = score_rerank(
+        "q", ["first document", "second document"],
+        client=AttributeScoreClient(), rules=_rules(),
+    )
+
+    assert result["served"] is True
+    assert result["served_by"] == "dedicated"
+    assert result["request"] == {"served_by": "dedicated", "credits_debited": 3}
+
+
+def test_router_keeps_score_request_when_served_margin_is_malformed(monkeypatch):
+    from gate import sie_client
+
+    monkeypatch.setattr(sie_client, "score_rerank", lambda *_args, **_kwargs: {
+        "scores": [0.9, 0.1],
+        "top": "first document",
+        "margin": "not-a-number",
+        "served": True,
+        "request": {"served_by": "local", "credits_debited": 3},
+    })
+
+    result = rerank_hint("q", ["first document", "second document"], _rules())
+
+    assert result["served"] is False
+    assert result["metering"] == [{"served_by": "local", "credits_debited": 3}]
+
+
 def test_guard_uses_user_only_message_shape_with_non_closable_input_encoding():
     seen = {}
 

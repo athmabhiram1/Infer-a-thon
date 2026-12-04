@@ -118,10 +118,30 @@ def _request_metadata(res) -> dict | None:
         request = res.get("request") if isinstance(res, dict) else getattr(res, "request", None)
     except Exception:
         return None
-    if not isinstance(request, dict):
+    if request is None:
         return None
-    metadata = {key: request[key] for key in _REQUEST_METADATA_FIELDS if key in request}
+    metadata = {}
+    missing = object()
+    for key in _REQUEST_METADATA_FIELDS:
+        try:
+            value = request.get(key, missing) if isinstance(request, dict) else getattr(request, key, missing)
+        except Exception:
+            continue
+        if value is missing:
+            continue
+        if key == "cost_usd" and not _is_valid_cost(value):
+            continue
+        metadata[key] = value
     return metadata or None
+
+
+def _is_valid_cost(value: object) -> bool:
+    return (
+        isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and math.isfinite(float(value))
+        and float(value) >= 0
+    )
 
 
 def describe_endpoint() -> dict:
@@ -302,7 +322,7 @@ def score_rerank(query: str, docs: list, client=None, rules: dict | None = None,
     res = client.score(model_id, item_cls(text=query), [item_cls(text=d) for d in docs])
     request = _request_metadata(res)
     scores = _coerce_scores(res)
-    if not scores:
+    if not scores or len(scores) != len(docs):
         return {"scores": [], "top": None, "margin": 0.0, "served": False,
                 "served_by": None, "model": model_id, "request": request}
     order = sorted(range(len(scores)), key=lambda i: scores[i], reverse=True)
