@@ -2,7 +2,7 @@
 
 up:
 	docker compose up -d --wait
-	curl --retry 30 --retry-delay 5 --fail http://localhost:8080/healthz
+	curl --retry 30 --retry-delay 5 --fail http://localhost:8000/healthz
 	python scripts/prewarm.py
 
 demo:

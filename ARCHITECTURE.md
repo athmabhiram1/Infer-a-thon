@@ -116,22 +116,22 @@ Shared engine both lanes use: `policy.evaluate` (fail-closed) → `worm.append` 
 | File | Owns | Status |
 |---|---|---|
 | `src/gate/router.py` | M1 AST blast-radius + rerank hint (advisory until exemplar n≥300) | BUILT, tested |
-| `src/gate/sie_client.py` | SIEClient factory + `score_rerank` + `guard_check` + chunking + `wait_for_capacity` | BUILT, offline-safe |
+| `src/gate/sie_client.py` | SIEClient factory + `score_rerank` + `guard_check` + chunking + `wait_for_capacity` | ScoreEntry parsing fixed; one live reranker smoke passed; full `/gate` metering run pending |
 | `src/gate/model_registry.py` | Pinned IDs (assert_allowed) | BUILT |
-| `src/gate/approval.py` | **NEW — single-use approval tokens** `sha256(evidence_id)`, 120s expiry, one execution; deny path logs RED | TO BUILD D2 |
-| `src/gate/freeze_leak.py` | M2: regex secret scan + freeze on hit, else pass (stub today) | MINIMAL FIX D2 |
-| `src/sre/dangling.py` | **NEW — Lane 2 core (~80 lines, pure Python, no k8s dep):** parse webhook YAML → join `clientConfig.service` vs `service_inventory.json` (Service exists + ≥1 ready EndpointSlice address) → caBundle expiry check (>now+30d) → selector exclusions → Fail+dangling=RED, Ignore+dangling=YELLOW, healthy=GREEN | TO BUILD D2 |
+| `src/gate/approval.py` | Single-use 256-bit random bearer tokens; SHA-256 digest at rest; bound to evidence ID, reviewed input digest, and authenticated approver; atomic consumption; 120s TTL | BUILT, tested; live use needs distinct reviewer credentials |
+| `src/gate/freeze_leak.py` | M2 deterministic secret/PII checks plus SIE-backed guard; unknown or unavailable guard results fail closed | BUILT, offline-tested; live provider result still pending |
+| `src/sre/dangling.py` | Pure-Python webhook inventory join, ready EndpointSlice check, certificate validity, selector exclusions; Fail+dangling=RED, Ignore+dangling=YELLOW, healthy=GREEN | BUILT, tested against checked-in synthetic fixtures; no live cluster integration |
 | `src/guard/policy.py` | Deterministic veto chain (NFKC→secrets→injection→SIE vote→budget) | BUILT, tested |
 | `src/ledger/worm.py` | Append-only hash chain (`O_APPEND`, `chmod 444`) | BUILT |
-| `src/ledger/evidence.py` | `pack()` + cosign `sign()` (bundles `.sigstore`, falls back to ed25519 if no network) | PARTIAL (stub) → REAL D2 |
+| `src/ledger/evidence.py` | Evidence pack, digest, parent-chain validation, cosign signing when available; unsigned state is explicit | BUILT and offline round-trip tested; live run bundle and signed receipt pending |
 | `src/freezer/freeze.py` | Manifest build + `verify_manifest` drift check | BUILT, tested |
-| `src/agent/remediate.py` | Bounded loop (evaluate → plan via Qwen3.8-27B-FP8 or frontier LLM → sandbox write → pytest 60s → re-gate; deny path stays RED) | EXISTS, wire LLM D3 |
-| `src/api/main.py` | `/gate`, `/healthz`, own `/v1/models/{id}/status`, `/v1/_debug/recent` ring, `/metrics`, X-BatonGate-Route + X-Approval-Token headers | PARTIAL → headers D2 |
+| `src/agent/remediate.py` | Deterministic vetoes return RED; otherwise remediation parks at YELLOW until a real target tree, patch contract, non-placeholder test provenance, and independent full re-gate exist | FAIL-CLOSED; autonomous GREEN promotion intentionally unavailable |
+| `src/api/main.py` | `/gate`, `/healthz`, model status, recent-request ring, metrics, route header; WORM append completes before response and write failure returns RED/503 | BUILT and tested offline; live SIE/metering evidence pending |
 | `ui/cockpit.html` | 5 proof zones (readiness strip, rerank OFF/ON flip, calibration PNG, WORM ticker, evidence card) | BUILT (static) |
-| `scripts/prewarm.py`, `verify_chain.py`, `build_evidence.py`, `check_evidence.py`, `verify_metering.py`, `calibrate.py` | Prewarm / chain verify / pack / evidence check / metering 20/20 / threshold sweep | EXISTS (calibrate TODO→real D3) |
-| `policies/guard.yaml`, `policies/thresholds.lock.json`, `rules.yaml`, `freezer/manifest.json` | Policy-as-config, calibrated thresholds, pins | EXISTS (thresholds.lock TODO D3) |
-| `evals/golden/` (20 PR traps) + `evals/sre/webhook_deleted.json` + fixture YAMLs | Eval corpora | GOLDEN EXISTS; SRE FIXTURE TODO D2 |
-| `tests/` | 43 green + SRE trap tests (≥20 new) + approval-token tests | EXTEND D2–D3 |
+| `scripts/prewarm.py`, `verify_chain.py`, `build_evidence.py`, `check_evidence.py`, `verify_metering.py`, `calibrate.py`, `gate_ci.py` | Prewarm / chain verify / evidence pack / exact metering check / calibration / CI exit code | BUILT; required live receipt and 20/20 metering sample are not recorded |
+| `policies/guard.yaml`, `policies/thresholds.lock.json`, `rules.yaml`, `freezer/manifest.json` | Policy-as-config, calibrated thresholds, model and image pins | Checked in; complete live digests and prewarm receipt pending strict verification |
+| `evals/golden/` (32 curated cases) + `evals/sre/webhook_deleted.json` + fixture YAMLs | Synthetic replay corpus and SRE fixtures | BUILT; replay metrics do not establish upstream PR or production performance |
+| `tests/` | Offline regression suite across routing, safety, approvals, WORM, evidence, and CI CLI | 182 passed, 1 skipped in the 2026-12-04 integrated run |
 
 ## Lane 2 data contract (fixed — builder copies verbatim)
 
@@ -140,7 +140,7 @@ Shared engine both lanes use: `policy.evaluate` (fail-closed) → `worm.append` 
 - Cert: `caBundle` non-empty, PEM-decodable, `notAfter > now+30d`, SAN covers `<svc>.<ns>.svc`; else `cert_bad`.
 - Exclusions: skip if `namespaceSelector` excludes `kube-system` + own namespace; skip TokenReview/SubjectAccessReview virtual resources.
 - Finding: `{webhook, missing_backend: bool, failure_policy, cert_ok, blast_radius_rules[], excluded}` → Fail+dangling=RED (block, suggest dry-run `failurePolicy→Ignore` then `delete` config), Ignore+dangling=YELLOW, healthy=GREEN, parse-error=RED (fail-closed).
-- Demo beat (15s): `webhook_deleted.yaml` → RED `policy-guard → svc/guard-svc MISSING, failurePolicy: Fail` → dry-run fix shown → one human approval → re-gate GREEN.
+- Demo beat (15s, conditional): `webhook_deleted.yaml` → RED `policy-guard → svc/guard-svc MISSING, failurePolicy: Fail` → show a dry-run fix and approval only when distinct reviewer credentials and linked WORM entries are visible; otherwise keep the result RED and skip the success claim.
 
 ## Daytona/TrueForge posture (free-tier verified 2026-12-03)
 

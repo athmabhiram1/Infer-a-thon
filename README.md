@@ -20,8 +20,9 @@ SIE supplies model signals; deterministic Python decides. LLM only narrates. Fai
 
 Built with AI pair-programming (code assistant + research agents) under human direction.
 Human decisions (defensible live): staged SIE policy plane per Superlinked #1044;
-SIE-senses/Python-decides split; fail-closed veto chain; cost-vs-random ledger;
-all thresholds calibrated on own-traffic, never copied. AI drafted code and ran
+SIE-senses/Python-decides split; fail-closed veto chain; thresholds calibrated
+against the checked-in labeled replay corpus. Cost-vs-random comparison and
+production-traffic calibration remain unmeasured. AI drafted code and ran
 literature sweeps; every architectural claim survived falsification review
 (see `contradictions-map.md`, hypotheses H1–H4) and is enforced by tests
 (`make verify` runs the offline trap corpus and validates recorded gate metering). Team: 1 solo builder, Dec 3–7 sprint.
@@ -33,7 +34,7 @@ in `THIRD-PARTY-NOTICES.md` (licenses verified 2026-12-03; AGPL tools used as
 unmodified CI binaries only, never vendored). Model weights are never distributed
 (API calls only).
 
-## Quickstart (fresh laptop <5min)
+## Quickstart
 
 ```bash
 cp .env.example .env   # add SIE_API_KEY for Serverless, or leave empty for local
@@ -45,6 +46,20 @@ make verify  # freezer, evidence, WORM, metering, eval, and full tests
 make down    # stop, keeps sie-hf-cache volume
 ```
 
+## CI verdict hook
+
+Run the local gate as an exit-code check. It prints the verdict and evidence ID,
+not the submitted diff. Set `BATONGATE_URL` to override the default endpoint.
+
+```bash
+git diff origin/main...HEAD | python scripts/gate_ci.py -
+python scripts/gate_ci.py changes.diff
+```
+
+GREEN exits 0; RED, YELLOW, malformed responses, HTTP errors, and transport
+errors use distinct nonzero exit codes. The hook does not make an offline API
+available; start the API with `make up` first.
+
 The SRE approval endpoint is disabled until `.env` has distinct builder and
 reviewer IDs plus a reviewer token. `POST /sre/approve` also requires the
 matching `X-Approver-ID` and `X-Approver-Token` headers. The token is never
@@ -52,6 +67,7 @@ written to the WORM ledger.
 
 The release verifier intentionally stays red while image/SDK/model pins are
 pending, run evidence is absent, or fewer than 20 gate verdicts are recorded.
+Fresh-clone startup time has not yet been measured.
 
 - Local SIE: `http://localhost:8080` (`SIEClient("http://localhost:8080")`)
 - Serverless: `SIEClient()` with `SIE_API_KEY` (`https://api.superlinked.com`)
