@@ -94,7 +94,8 @@ def request_metadata(response: object) -> dict | None:
         return None
     if isinstance(request, Mapping) and isinstance(request.get("calls"), list):
         return sanitize_metering(request)
-    return sanitize_metering_call(request)
+    call = sanitize_metering_call(request)
+    return sanitize_metering(call) if call is not None else None
 
 
 _MISSING = object()

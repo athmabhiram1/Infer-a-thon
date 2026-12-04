@@ -86,6 +86,60 @@ def test_typed_guard_request_metadata_reaches_freeze_metering():
     }]
 
 
+def test_typed_extract_and_guard_request_metadata_reach_freeze_metering():
+    class TypedRequest:
+        served_by = "local"
+        credits_debited = 2
+        usage = {"input_tokens": 4}
+
+    class TypedGuardResponse:
+        content = "safe"
+        request = TypedRequest()
+
+    class TypedMetadataClient(SafeClient):
+        def extract(self, model, item, *, labels):
+            return {"entities": [], "request": TypedRequest()}
+
+        def chat_completions(self, model, messages, **kwargs):
+            return TypedGuardResponse()
+
+    decision = freeze_or_pass("Refactor the parser.", client=TypedMetadataClient(), rules=RULES)
+
+    assert decision.action == "pass"
+    assert decision.metering == [
+        {"served_by": "local", "credits_debited": 2, "usage": {"input_tokens": 4}},
+        {"served_by": "local", "credits_debited": 2, "usage": {"input_tokens": 4}},
+    ]
+
+
+def test_freeze_fails_closed_when_combined_provider_receipt_exceeds_limit():
+    from gate.metering import MAX_METERING_RECEIPT_BYTES
+
+    usage_text = "x" * ((MAX_METERING_RECEIPT_BYTES // 2) - 1)
+
+    class TypedRequest:
+        served_by = "local"
+        usage = {"detail": usage_text}
+
+    class TypedGuardResponse:
+        content = "safe"
+        request = TypedRequest()
+
+    class LargeMetadataClient(SafeClient):
+        def extract(self, model, item, *, labels):
+            return {"entities": [], "request": TypedRequest()}
+
+        def chat_completions(self, model, messages, **kwargs):
+            return TypedGuardResponse()
+
+    decision = freeze_or_pass("Refactor the parser.", client=LargeMetadataClient(), rules=RULES)
+
+    assert decision.action == "freeze"
+    assert decision.guard_label == "error"
+    assert decision.reasons == ["metering_error"]
+    assert decision.metering == []
+
+
 def test_malformed_sie_result_freezes_closed():
     class MalformedClient(SafeClient):
         def extract(self, model, item, *, labels):

@@ -7,7 +7,7 @@ from typing import Any
 
 from src.guard.policy import SECRET_RES, variants
 
-from .metering import request_metadata
+from .metering import request_metadata, sanitize_metering
 from .model_registry import resolve_model
 from .schemas import FreezeDecision
 from .sie_client import Item, guard_check, load_thresholds, make_client
@@ -177,6 +177,8 @@ def freeze_or_pass(text: str, *, client: Any = None, rules: dict | None = None) 
         metering.append(guard_metadata)
     if guard_model is not None:
         models.append(guard_model)
+    if metering and sanitize_metering({"calls": metering}) is None:
+        return _freeze("metering_error", metering=[], models=models)
     if guard_label != "safe":
         return _freeze("guard_error", metering=metering, models=models)
 

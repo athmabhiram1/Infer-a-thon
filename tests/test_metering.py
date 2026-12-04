@@ -10,6 +10,7 @@ from gate.metering import (  # noqa: E402
     MAX_METERING_CALLS,
     MAX_METERING_RECEIPT_BYTES,
     json_safe_copy,
+    request_metadata,
     sanitize_metering,
 )
 
@@ -79,3 +80,14 @@ def test_sanitize_metering_drops_huge_credits_without_dropping_valid_fields():
     huge_credits = 10 ** 10000
     receipt = {"served_by": "local", "credits_debited": huge_credits}
     assert sanitize_metering(receipt) == {"served_by": "local"}
+
+
+def test_request_metadata_rejects_single_call_over_combined_receipt_limit():
+    value = "x" * ((MAX_METERING_RECEIPT_BYTES // 2) - 1)
+    response = {"request": {
+        "served_by": "local",
+        "upstream": value,
+        "fallback_reason": value,
+    }}
+
+    assert request_metadata(response) is None
