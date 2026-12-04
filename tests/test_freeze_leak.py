@@ -353,6 +353,38 @@ def test_pii_entity_across_chunk_boundary_is_detected_and_redacted():
     assert any("Alice Boundary" in chunk for chunk in client.extract_texts)
 
 
+def test_multi_token_pii_crossing_chunk_boundary_is_detected_and_redacted():
+    class MultiTokenBoundaryAwareClient(SafeClient):
+        def __init__(self) -> None:
+            super().__init__()
+            self.extract_texts: list[str] = []
+
+        def extract(self, model, item, *, labels):
+            self.extract_texts.append(item.text)
+            mention = "Alice Boundary Name"
+            if mention not in item.text:
+                return {"entities": []}
+            start = item.text.index(mention)
+            return {"entities": [{
+                "label": "person",
+                "start": start,
+                "end": start + len(mention),
+                "score": 0.99,
+            }]}
+
+    client = MultiTokenBoundaryAwareClient()
+    prefix = " ".join(f"word{index}" for index in range(510))
+    mention = "Alice Boundary Name"
+    original = f"{prefix} {mention} follows."
+
+    decision = freeze_or_pass(original, client=client, rules=RULES)
+
+    assert decision.action == "redact_and_pass"
+    assert mention not in decision.redacted_text
+    assert mention not in client.guard_text
+    assert any(mention in chunk for chunk in client.extract_texts)
+
+
 def test_overlapping_chunk_findings_for_same_span_are_deduplicated():
     class DuplicateFindingClient(SafeClient):
         def __init__(self) -> None:

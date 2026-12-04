@@ -19,6 +19,7 @@ PII_LABELS = (
     "ip address", "date of birth",
 )
 DEFAULT_EXTRACT_TOKEN_CAP = 512
+DEFAULT_EXTRACT_OVERLAP_TOKENS = DEFAULT_EXTRACT_TOKEN_CAP // 2
 _LOCAL_PII_PATTERNS = (
     ("email", re.compile(r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", re.I)),
     ("phone number", re.compile(r"(?<!\w)(?:\+?\d[\d .()-]{7,}\d)(?!\w)")),
@@ -128,13 +129,13 @@ def _extract_token_cap(rules: dict) -> int:
 
 
 def _chunk_extract_text(text: str, token_cap: int) -> list[tuple[int, str]]:
-    """Split text into bounded chunks with one-token boundary overlap."""
+    """Split text into bounded chunks with enough overlap for multiword entities."""
     words = list(re.finditer(r"\S+", text))
     if not words:
         return [(0, text)]
 
     chunks: list[tuple[int, str]] = []
-    overlap_tokens = 1 if token_cap > 1 else 0
+    overlap_tokens = min(DEFAULT_EXTRACT_OVERLAP_TOKENS, token_cap - 1)
     first_word_index = 0
     while first_word_index < len(words):
         first_character = 0 if first_word_index == 0 else words[first_word_index].start()
