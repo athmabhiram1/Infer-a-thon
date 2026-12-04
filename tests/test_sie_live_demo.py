@@ -35,6 +35,7 @@ def test_score_demo_uses_configured_model_item_objects_and_sanitizes_metadata() 
                 "id": "req-7",
                 "served_by": "remote",
                 "credits_debited": 1,
+                "cost_usd": 0.0,
                 "untrusted_secret": "must not print",
             },
         }

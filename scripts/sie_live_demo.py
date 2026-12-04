@@ -18,7 +18,7 @@ DEMO_CANDIDATES = (
 )
 REQUEST_FIELDS = (
     "id", "served_by", "upstream", "fallback_reason", "credits_debited",
-    "cost_usd", "usage",
+    "usage",
 )
 
 
