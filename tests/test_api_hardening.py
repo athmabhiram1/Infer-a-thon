@@ -39,6 +39,25 @@ def test_secret_is_blocked_before_any_sie_request(monkeypatch) -> None:
     assert calls == []
 
 
+def test_ledger_failure_returns_red_503_before_gate_response(monkeypatch) -> None:
+    def fail_append(_entry: dict) -> None:
+        raise OSError("ledger unavailable")
+
+    monkeypatch.setattr(api, "sie_guard", lambda _text: {"label": "safe"})
+    monkeypatch.setattr(api, "_append_ledger", fail_append)
+    monkeypatch.setattr(api, "_METRICS", False)
+    monkeypatch.setattr(api, "_maybe_remediate", lambda *_args: None)
+
+    response = TestClient(api.app, raise_server_exceptions=False).post(
+        "/gate", json={"diff": "def add(a, b): return a + b"}
+    )
+
+    assert response.status_code == 503
+    assert response.json()["verdict"] == "RED"
+    assert any("evidence" in reason.lower() and "write" in reason.lower()
+               for reason in response.json()["why"])
+
+
 def test_secret_veto_skips_router_rerank_call(monkeypatch) -> None:
     import src.gate.router as router
 

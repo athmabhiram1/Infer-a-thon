@@ -1,7 +1,7 @@
 """BatonGate API — FastAPI. SIE senses, deterministic Python decides. Fail-closed."""
 from collections import deque
 import time
-from fastapi import BackgroundTasks, FastAPI, Response
+from fastapi import FastAPI, Response
 from pydantic import BaseModel, Field, model_validator
 
 from src.guard.policy import deterministic_veto
@@ -374,9 +374,15 @@ def recent():
 
 
 @app.post("/gate", response_model=GateVerdict)
-def gate(req: GateRequest, background_tasks: BackgroundTasks, response: Response):
+def gate(req: GateRequest, response: Response):
     result = build_verdict(req.diff or "", req.budget_cents, guard_fn=sie_guard)
     response.headers["X-BatonGate-Route"] = result["route_source"]
+    try:
+        _append_ledger({**result, "diff": req.diff or ""})
+    except Exception:
+        result["verdict"] = "RED"
+        result["why"] = (result["why"] + ["evidence write failed"])[:8]
+        response.status_code = 503
     record_recent({
         "id": result["evidence_id"],
         "verdict": result["verdict"],
@@ -386,7 +392,6 @@ def gate(req: GateRequest, background_tasks: BackgroundTasks, response: Response
         "metering": result["metering"],
         "latency": result["latency_ms"],
     })
-    background_tasks.add_task(_append_ledger, {**result, "diff": req.diff or ""})
     if _METRICS:
         _ROUTES.labels(result["verdict"]).inc()
         _LAT.observe(result["latency_ms"])
