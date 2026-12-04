@@ -10,10 +10,12 @@ from gate.model_registry import ALLOWED_MODELS  # noqa: E402
 from gate.router import rerank_hint  # noqa: E402
 from gate.sie_client import (  # noqa: E402
     chunk_for_gliner,
+    describe_endpoint,
     guard_check,
     load_thresholds,
     make_client,
     score_rerank,
+    wait_for_capacity,
 )
 
 RERANK = "Qwen/Qwen3-Reranker-0.6B"
@@ -156,3 +158,91 @@ def test_load_thresholds_reads_rules_yaml():
     rules = load_thresholds("rules.yaml")
     assert rules["models"]["rerank"]
     assert "rerank_margin" in rules["thresholds"]
+
+
+def test_describe_endpoint_modes(monkeypatch):
+    monkeypatch.delenv("SIE_BASE_URL", raising=False)
+    monkeypatch.delenv("SIE_API_KEY", raising=False)
+    out = describe_endpoint()
+    assert out == {"mode": "local-default", "base_url": "http://localhost:8080"}
+    monkeypatch.setenv("SIE_API_KEY", "test-key")
+    out = describe_endpoint()
+    assert out == {"mode": "serverless", "base_url": None}
+    monkeypatch.setenv("SIE_BASE_URL", "http://custom:8080")
+    out = describe_endpoint()
+    assert out == {"mode": "explicit", "base_url": "http://custom:8080"}
+
+
+def test_wait_for_capacity_honors_rules_timeout():
+    seen = {}
+
+    class FakeCap:
+        def wait_for_capacity(self, provision_timeout_s=None):
+            seen["timeout"] = provision_timeout_s
+
+    rules = {"demo": {"provision_timeout_s": 123}}
+    out = wait_for_capacity(FakeCap(), rules=rules)
+    assert out == {"ok": True, "timeout_s": 123, "reason": None, "served_by": None}
+    assert seen["timeout"] == 123
+    # Explicit arg beats rules.
+    out = wait_for_capacity(FakeCap(), rules=rules, timeout_s=7)
+    assert out["timeout_s"] == 7 and out["ok"] is True
+
+
+def test_wait_for_capacity_offline_safe():
+    assert wait_for_capacity(object(), rules={"demo": {"provision_timeout_s": 5}}) == {
+        "ok": False, "timeout_s": 5, "reason": "unsupported", "served_by": None}
+
+    class Flaky:
+        def wait_for_capacity(self, provision_timeout_s=None):
+            raise RuntimeError("cold 503")
+
+    out = wait_for_capacity(Flaky(), rules={"demo": {"provision_timeout_s": 5}})
+    assert out["ok"] is False and out["served_by"] is None
+
+
+def test_score_served_by_null_when_absent():
+    class NoRequest:
+        def score(self, model, query, items):
+            return {"scores": [0.9, 0.7]}
+
+    res = score_rerank("q", ["d1", "d2"], client=NoRequest(), rules=_rules())
+    assert res["served"] is True and res["served_by"] is None
+
+    class WithRequest:
+        def score(self, model, query, items):
+            return {"scores": [0.9, 0.7], "request": {"served_by": "dedicated"}}
+
+    res = score_rerank("q", ["d1", "d2"], client=WithRequest(), rules=_rules())
+    assert res["served_by"] == "dedicated"
+
+
+def test_guard_served_by_null_when_absent():
+    class NoRequest:
+        def chat_completions(self, model, messages, **kwargs):
+            return {"label": "Safe"}
+
+    res = guard_check("hi", client=NoRequest(), rules=_rules())
+    assert res["served"] is True and res["served_by"] is None
+
+    class WithRequest:
+        def chat_completions(self, model, messages, **kwargs):
+            return {"label": "Safe", "request": {"served_by": "relay"}}
+
+    res = guard_check("hi", client=WithRequest(), rules=_rules())
+    assert res["served_by"] == "relay"
+
+
+def test_exemplar_fallback_stays_advisory(tmp_path):
+    from gate.router import exemplar_hint, load_exemplars
+
+    assert load_exemplars(str(tmp_path / "nope.jsonl")) == []
+    corpus = tmp_path / "exemplars.jsonl"
+    corpus.write_text('{"text": "auth throttle"}\nnot-json\n', encoding="utf-8")
+    rows = load_exemplars(str(corpus))
+    assert rows == [{"text": "auth throttle"}]
+    out = exemplar_hint("auth throttle", ["auth throttle now", "unrelated cart"],
+                        path=str(corpus))
+    assert out["served"] is False
+    assert out["exemplar_count"] == 1
+    assert out["top"] == "auth throttle now"

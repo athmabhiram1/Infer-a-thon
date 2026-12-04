@@ -75,6 +75,88 @@ def _default_base_url() -> str | None:
     return LOCAL_DEFAULT_URL
 
 
+def _served_by_from(res) -> str | None:
+    """Extract routing observability only when the SDK provides it.
+
+    Reads ``result["request"]["served_by"]``; absent/malformed ==> None.
+    Never fabricate a value — offline or mock results report null.
+    """
+    try:
+        if isinstance(res, dict):
+            req = res.get("request")
+            if isinstance(req, dict):
+                val = req.get("served_by")
+                return val if isinstance(val, str) and val else None
+        req = getattr(res, "request", None)
+        if isinstance(req, dict):
+            val = req.get("served_by")
+            return val if isinstance(val, str) and val else None
+        if req is not None:
+            val = getattr(req, "served_by", None)
+            return val if isinstance(val, str) and val else None
+    except Exception:
+        return None
+    return None
+
+
+def describe_endpoint() -> dict:
+    """Env-selected endpoint description. No network, no SDK needed.
+
+    Returns ``{"mode", "base_url"}`` where mode is one of
+    ``explicit`` (SIE_BASE_URL set), ``serverless`` (API key default),
+    ``local-default`` (localhost fallback).
+    """
+    explicit = os.environ.get("SIE_BASE_URL")
+    if explicit:
+        return {"mode": "explicit", "base_url": explicit}
+    if os.environ.get("SIE_API_KEY"):
+        return {"mode": "serverless", "base_url": None}
+    return {"mode": "local-default", "base_url": LOCAL_DEFAULT_URL}
+
+
+def wait_for_capacity(client, rules: dict | None = None,
+                      timeout_s: int | None = None) -> dict:
+    """Wait via the SDK's own ``wait_for_capacity`` only. Offline-safe.
+
+    Timeout resolves: explicit arg > ``rules["demo"]["provision_timeout_s"]``
+    > bundled fallback. Returns ``{"ok", "timeout_s", "reason", "served_by"}``
+    with ``served_by`` always None (a wait emits no routing). Never raises
+    for a missing method/unreachable server — reports ``ok: False``.
+    Only ever calls ``client.wait_for_capacity``; no other SIE method.
+    """
+    if timeout_s is None:
+        try:
+            if rules is None:
+                rules = load_thresholds()
+            timeout_s = int((rules or {}).get("demo", {}).get(
+                "provision_timeout_s", 900))
+        except Exception:
+            timeout_s = 900
+    try:
+        timeout_s = int(timeout_s)
+    except Exception:
+        timeout_s = 900
+    if timeout_s <= 0:
+        timeout_s = 900
+    fn = getattr(client, "wait_for_capacity", None) if client is not None else None
+    if not callable(fn):
+        return {"ok": False, "timeout_s": timeout_s,
+                "reason": "unsupported", "served_by": None}
+    try:
+        try:
+            fn(provision_timeout_s=timeout_s)
+        except TypeError:
+            try:
+                fn(timeout_s=timeout_s)
+            except TypeError:
+                fn()
+    except Exception as exc:
+        return {"ok": False, "timeout_s": timeout_s,
+                "reason": f"{type(exc).__name__}: {exc}", "served_by": None}
+    return {"ok": True, "timeout_s": timeout_s,
+            "reason": None, "served_by": None}
+
+
 def _require_sdk():
     if _RealSIEClient is None or not _SIE_AVAILABLE:
         raise RuntimeError(
@@ -146,8 +228,10 @@ def score_rerank(query: str, docs: list, client=None, rules: dict | None = None,
                  model: str | None = None) -> dict:
     """Rerank docs for query via score(). Advisory signal; caller decides.
 
-    Returns ``{"scores", "top", "margin", "served", "model"}``.
-    Requires the SDK unless an injected client is supplied (tests).
+    Returns ``{"scores", "top", "margin", "served", "served_by", "model"}``.
+    ``served_by`` mirrors ``result["request"]["served_by"]`` when the SDK
+    provides it, else None — never fabricated. Requires the SDK unless an
+    injected client is supplied (tests).
     """
     docs = list(docs or [])
     if rules is None:
@@ -155,7 +239,8 @@ def score_rerank(query: str, docs: list, client=None, rules: dict | None = None,
     model_id = model or _resolve_model(rules, "rerank")
     assert_allowed(model_id)
     if not docs:
-        return {"scores": [], "top": None, "margin": 0.0, "served": False, "model": model_id}
+        return {"scores": [], "top": None, "margin": 0.0, "served": False,
+                "served_by": None, "model": model_id}
     if client is None:
         cls = _require_sdk()
         client = make_client("rerank")
@@ -166,12 +251,13 @@ def score_rerank(query: str, docs: list, client=None, rules: dict | None = None,
     res = client.score(model_id, item_cls(text=query), [item_cls(text=d) for d in docs])
     scores = _coerce_scores(res)
     if not scores:
-        return {"scores": [], "top": None, "margin": 0.0, "served": False, "model": model_id}
+        return {"scores": [], "top": None, "margin": 0.0, "served": False,
+                "served_by": None, "model": model_id}
     order = sorted(range(len(scores)), key=lambda i: scores[i], reverse=True)
     top = docs[order[0]] if order[0] < len(docs) else None
     margin = (scores[order[0]] - scores[order[1]]) if len(scores) >= 2 else 0.0
     return {"scores": scores, "top": top, "margin": float(margin),
-            "served": True, "model": model_id}
+            "served": True, "served_by": _served_by_from(res), "model": model_id}
 
 
 def _guard_text(res) -> str:
@@ -201,7 +287,8 @@ def guard_check(text: str, client=None, rules: dict | None = None,
     """Generative guard vote via chat_completions. User message ONLY.
 
     Fixed call shape: single user message, ``max_completion_tokens=64``,
-    ``temperature=0``. Returns ``{"label", "raw", "served", "model"}``.
+    ``temperature=0``. Returns ``{"label", "raw", "served", "served_by",
+    "model"}`` with ``served_by`` from ``result["request"]`` or None.
     Requires the SDK unless an injected client is supplied (tests).
     """
     if rules is None:
@@ -224,4 +311,5 @@ def guard_check(text: str, client=None, rules: dict | None = None,
         label = "safe"
     else:
         label = "unparsed"
-    return {"label": label, "raw": res, "served": True, "model": model_id}
+    return {"label": label, "raw": res, "served": True,
+            "served_by": _served_by_from(res), "model": model_id}
