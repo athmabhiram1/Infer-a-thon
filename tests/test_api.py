@@ -2,7 +2,9 @@
 import os
 import re
 import sys
+from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -21,6 +23,26 @@ from src.api.main import (  # noqa: E402
     served_by_from_request,
     app,
 )
+import src.api.main as api  # noqa: E402
+import src.ledger.worm as worm  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def isolated_route_ledger(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    """Keep route tests on a temporary WORM ledger, never the repository receipt."""
+    repository_ledger = Path(ROOT) / "ledger" / "audit.jsonl"
+    before = repository_ledger.read_bytes() if repository_ledger.exists() else None
+    test_ledger = tmp_path / "audit.jsonl"
+    original_append = worm.append
+
+    def append_to_test_ledger(_path: str, entry: dict) -> dict:
+        return original_append(str(test_ledger), entry)
+
+    monkeypatch.setattr(worm, "append", append_to_test_ledger)
+    yield test_ledger
+
+    after = repository_ledger.read_bytes() if repository_ledger.exists() else None
+    assert after == before, "API tests must not modify ledger/audit.jsonl"
 
 
 def test_policy_action_to_verdict_color():
@@ -135,8 +157,9 @@ def test_no_new_third_party_imports_in_api():
     assert "import httpx" not in src
 
 
-def test_gate_calls_injected_sie_guard_and_preserves_request_metering(monkeypatch):
-    import src.api.main as api
+def test_gate_calls_injected_sie_guard_and_preserves_request_metering(
+    monkeypatch, isolated_route_ledger: Path
+):
 
     calls = []
 
@@ -157,11 +180,10 @@ def test_gate_calls_injected_sie_guard_and_preserves_request_metering(monkeypatc
                                  "usage": {"input_tokens": 12}}
     assert body["cost_usd"] is None
     assert response.headers["x-batongate-route"]
+    assert worm.verify(str(isolated_route_ledger))
 
 
 def test_gate_fails_closed_when_sie_adapter_errors(monkeypatch):
-    import src.api.main as api
-
     def failed_guard(_diff):
         raise RuntimeError("offline")
 
