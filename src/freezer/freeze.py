@@ -92,6 +92,32 @@ def _git_changed_paths_between(older: str, newer: str) -> set[str] | None:
     }
 
 
+def _git_worktree_paths() -> set[str] | None:
+    """Return all staged, unstaged, and untracked paths; errors fail closed."""
+    try:
+        result = subprocess.run(
+            ["git", "status", "--porcelain=v1", "--untracked-files=all", "-z"],
+            capture_output=True,
+            timeout=15,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if result.returncode != 0:
+        return None
+    entries = result.stdout.decode("utf-8", errors="surrogateescape").split("\0")
+    paths: set[str] = set()
+    for entry in entries:
+        if not entry:
+            continue
+        if len(entry) >= 4 and entry[2] == " ":
+            paths.add(entry[3:].replace("\\", "/"))
+        else:
+            # The second pathname of a rename/copy record has no XY prefix.
+            paths.add(entry.replace("\\", "/"))
+    return paths
+
+
 def _source_revision_matches(stored_revision: object) -> bool:
     """Accept the frozen source or a descendant that changes only its manifest.
 
@@ -103,6 +129,9 @@ def _source_revision_matches(stored_revision: object) -> bool:
     if not isinstance(stored_revision, str) or not re.fullmatch(
         r"[0-9a-f]{40}", stored_revision
     ):
+        return False
+    worktree_paths = _git_worktree_paths()
+    if worktree_paths is None or not worktree_paths.issubset({"freezer/manifest.json"}):
         return False
     current_revision = _git_sha()
     if not re.fullmatch(r"[0-9a-f]{40}", current_revision):

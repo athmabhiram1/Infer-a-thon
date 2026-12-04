@@ -139,6 +139,44 @@ def test_source_revision_allows_only_the_manifest_commit(tmp_path, monkeypatch) 
     assert not freeze._source_revision_matches(source_revision)
 
 
+def test_source_revision_rejects_dirty_source_worktrees(tmp_path, monkeypatch) -> None:
+    """Only the in-progress tracked manifest may differ from the frozen tree."""
+    repository = tmp_path / "repository"
+    repository.mkdir()
+    _git(repository, "init")
+    _git(repository, "config", "user.email", "test@example.invalid")
+    _git(repository, "config", "user.name", "BatonGate test")
+
+    source_file = repository / "src" / "gate.py"
+    source_file.parent.mkdir()
+    source_file.write_text("SOURCE_REVISION = 1\n", encoding="utf-8")
+    manifest_file = repository / "freezer" / "manifest.json"
+    manifest_file.parent.mkdir()
+    manifest_file.write_text("{}\n", encoding="utf-8")
+    _git(repository, "add", "src/gate.py", "freezer/manifest.json")
+    _git(repository, "commit", "-m", "freeze source")
+    source_revision = _git(repository, "rev-parse", "HEAD").stdout.strip()
+
+    monkeypatch.chdir(repository)
+    assert freeze._source_revision_matches(source_revision)
+
+    source_file.write_text("SOURCE_REVISION = 2\n", encoding="utf-8")
+    assert not freeze._source_revision_matches(source_revision)
+
+    _git(repository, "add", "src/gate.py")
+    assert not freeze._source_revision_matches(source_revision)
+
+    source_file.write_text("SOURCE_REVISION = 1\n", encoding="utf-8")
+    _git(repository, "add", "src/gate.py")
+    untracked_source = repository / "src" / "untracked.py"
+    untracked_source.write_text("UNTRACKED = True\n", encoding="utf-8")
+    assert not freeze._source_revision_matches(source_revision)
+
+    untracked_source.unlink()
+    manifest_file.write_text('{"generated": true}\n', encoding="utf-8")
+    assert freeze._source_revision_matches(source_revision)
+
+
 def _git(repository, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         ["git", *args],
