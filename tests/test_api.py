@@ -377,6 +377,59 @@ def test_gate_drops_huge_integer_cost_before_api_and_worm(
     assert records[-1]["entry"]["metering"] == body["metering"]
 
 
+@pytest.mark.parametrize("invalid_usage", [
+    {"input_tokens": float("nan")},
+    {"nested": {"opaque": object()}},
+])
+def test_gate_drops_non_json_provider_metadata_before_api_and_worm(
+    monkeypatch, isolated_route_ledger: Path, invalid_usage
+):
+    huge_credits = 10 ** 10000
+
+    def fake_guard(_diff: str) -> dict:
+        return {
+            "label": "safe",
+            "metering": [{
+                "served_by": "local",
+                "credits_debited": huge_credits,
+                "usage": invalid_usage,
+                "upstream": object(),
+                "fallback_reason": {"opaque": object()},
+            }],
+        }
+
+    monkeypatch.setattr(api, "sie_guard", fake_guard)
+    response = TestClient(app).post("/gate", json={"diff": "def x(): pass"})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["metering"] == {"calls": [{"served_by": "local"}]}
+    records = [json.loads(line) for line in isolated_route_ledger.read_text().splitlines()]
+    assert records[-1]["entry"]["metering"] == body["metering"]
+
+
+def test_gate_preserves_normal_json_provider_usage(monkeypatch, isolated_route_ledger: Path):
+    usage = {"input_tokens": 12, "breakdown": {"cached": 2}, "modes": ["guard"]}
+
+    def fake_guard(_diff: str) -> dict:
+        return {
+            "label": "safe",
+            "metering": [{
+                "served_by": "local",
+                "credits_debited": 3,
+                "usage": usage,
+            }],
+        }
+
+    monkeypatch.setattr(api, "sie_guard", fake_guard)
+    response = TestClient(app).post("/gate", json={"diff": "def x(): pass"})
+
+    assert response.status_code == 200
+    assert response.json()["metering"] == {"calls": [{
+        "served_by": "local", "credits_debited": 3, "usage": usage,
+    }]}
+
+
 def test_gate_fails_closed_when_sie_adapter_errors(monkeypatch):
     def failed_guard(_diff):
         raise RuntimeError("offline")

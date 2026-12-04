@@ -1,6 +1,7 @@
 """BatonGate API — FastAPI. SIE senses, deterministic Python decides. Fail-closed."""
 from collections import deque
 from decimal import Decimal, InvalidOperation
+import json
 import math
 import time
 from fastapi import FastAPI, Response
@@ -76,6 +77,8 @@ _METERING_FIELDS = (
     "credits_debited",
     "cost_usd",
 )
+_MAX_METADATA_JSON_BYTES = 16 * 1024
+_UNSAFE_METADATA = object()
 
 
 def _is_valid_cost(value: object) -> bool:
@@ -88,6 +91,20 @@ def _is_valid_cost(value: object) -> bool:
     return math.isfinite(numeric_value) and numeric_value >= 0
 
 
+def _json_safe_metadata_value(value: object) -> object:
+    """Return a bounded JSON-safe copy, or a sentinel when it cannot be retained."""
+    try:
+        encoded = json.dumps(value, allow_nan=False, ensure_ascii=True, separators=(",", ":"))
+    except (OverflowError, RecursionError, TypeError, ValueError):
+        return _UNSAFE_METADATA
+    if len(encoded.encode("utf-8")) > _MAX_METADATA_JSON_BYTES:
+        return _UNSAFE_METADATA
+    try:
+        return json.loads(encoded)
+    except (RecursionError, TypeError, ValueError):
+        return _UNSAFE_METADATA
+
+
 def _sanitize_metering_call(call: object) -> dict | None:
     if not isinstance(call, dict):
         return None
@@ -98,7 +115,10 @@ def _sanitize_metering_call(call: object) -> dict | None:
         value = call[key]
         if key == "cost_usd" and not _is_valid_cost(value):
             continue
-        sanitized[key] = value
+        safe_value = _json_safe_metadata_value(value)
+        if safe_value is _UNSAFE_METADATA:
+            continue
+        sanitized[key] = safe_value
     return sanitized or None
 
 

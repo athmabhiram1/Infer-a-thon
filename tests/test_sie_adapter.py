@@ -207,6 +207,43 @@ def test_score_drops_huge_integer_cost_without_raising():
     assert result["request"] == {"served_by": "local"}
 
 
+def test_score_filters_non_json_metadata_and_preserves_normal_usage():
+    huge_credits = 10 ** 10000
+    usage = {"input_tokens": 8, "breakdown": {"cached": 1}}
+
+    class NonJsonMetadataClient:
+        def score(self, model, query, items):
+            return {
+                "scores": [0.9, 0.1],
+                "request": {
+                    "served_by": "local",
+                    "credits_debited": huge_credits,
+                    "usage": {"nested": {"opaque": object()}},
+                    "upstream": object(),
+                    "fallback_reason": {"nested": float("nan")},
+                },
+            }
+
+    class ValidMetadataClient:
+        def score(self, model, query, items):
+            return {
+                "scores": [0.9, 0.1],
+                "request": {"served_by": "local", "credits_debited": 3, "usage": usage},
+            }
+
+    invalid = score_rerank(
+        "q", ["first document", "second document"],
+        client=NonJsonMetadataClient(), rules=_rules(),
+    )
+    valid = score_rerank(
+        "q", ["first document", "second document"],
+        client=ValidMetadataClient(), rules=_rules(),
+    )
+
+    assert invalid["request"] == {"served_by": "local"}
+    assert valid["request"] == {"served_by": "local", "credits_debited": 3, "usage": usage}
+
+
 def test_router_keeps_score_request_when_served_margin_is_malformed(monkeypatch):
     from gate import sie_client
 

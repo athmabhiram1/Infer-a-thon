@@ -110,6 +110,8 @@ _REQUEST_METADATA_FIELDS = (
     "credits_debited",
     "cost_usd",
 )
+_MAX_METADATA_JSON_BYTES = 16 * 1024
+_UNSAFE_METADATA = object()
 
 
 def _request_metadata(res) -> dict | None:
@@ -131,7 +133,10 @@ def _request_metadata(res) -> dict | None:
             continue
         if key == "cost_usd" and not _is_valid_cost(value):
             continue
-        metadata[key] = value
+        safe_value = _json_safe_metadata_value(value)
+        if safe_value is _UNSAFE_METADATA:
+            continue
+        metadata[key] = safe_value
     return metadata or None
 
 
@@ -143,6 +148,20 @@ def _is_valid_cost(value: object) -> bool:
     except (OverflowError, TypeError, ValueError):
         return False
     return math.isfinite(numeric_value) and numeric_value >= 0
+
+
+def _json_safe_metadata_value(value: object) -> object:
+    """Return a bounded JSON-safe copy, or a sentinel when it cannot be retained."""
+    try:
+        encoded = json.dumps(value, allow_nan=False, ensure_ascii=True, separators=(",", ":"))
+    except (OverflowError, RecursionError, TypeError, ValueError):
+        return _UNSAFE_METADATA
+    if len(encoded.encode("utf-8")) > _MAX_METADATA_JSON_BYTES:
+        return _UNSAFE_METADATA
+    try:
+        return json.loads(encoded)
+    except (RecursionError, TypeError, ValueError):
+        return _UNSAFE_METADATA
 
 
 def describe_endpoint() -> dict:
