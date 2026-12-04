@@ -15,6 +15,19 @@ scripted)` and fails instead of inventing a result.
 
 ## Beats
 
+### Live SIE score proof (capture separately from the 90-second gate demo)
+
+With `.env` configured, run `make sie-demo` and capture the command and its
+sanitized JSON output in the recording. The output demonstrates one live
+`client.score()` call using `Qwen/Qwen3-Reranker-0.6B` from
+`rules.yaml:models.rerank_cheap_alt` over two fixed benign candidates. Explain
+that the cheap alternate is a smoke/demo model, while `/gate` uses the
+configured 4B reranker. Capture only the printed JSON; do not show `.env`, an
+API key, or the submitted diff. State that this is an isolated reranker proof,
+not a full `/gate` run, and do not infer USD cost or provider when those fields
+are absent. The video and full `/gate` receipt remain pending until actually
+recorded and preserved in `EVIDENCE.md`.
+
 | Time | Screen and narration | Provenance rule |
 |---|---|---|
 | 0:00-0:15 | Run `demo/90sec.sh`. The clean-candidate replay payload is explicitly synthetic/injected. Read the returned verdict; do not preannounce GREEN. | The checked-in plan records `fastapi#16802` as a verified showcase reference, but the runner does not fetch or replay its upstream patch. |

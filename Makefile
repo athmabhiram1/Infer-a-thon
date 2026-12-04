@@ -1,4 +1,4 @@
-.PHONY: up demo verify evidence down freeze
+.PHONY: up demo sie-demo verify evidence down freeze
 
 up:
 	docker compose up -d --wait
@@ -7,6 +7,9 @@ up:
 
 demo:
 	python scripts/demo.py
+
+sie-demo:
+	python scripts/sie_live_demo.py
 
 verify:
 	python src/freezer/freeze.py --verify freezer/manifest.json --require-complete

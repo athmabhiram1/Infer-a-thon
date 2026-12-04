@@ -41,6 +41,7 @@ cp .env.example .env   # add SIE_API_KEY for Serverless, or leave empty for loca
 python3.12 -m pip install -r requirements.txt  # SIE SDK requires Python 3.12
 make up      # SIE + API + HUD, healthcheck-gated
 make demo    # 3 cases: secret BLOCK, injection BLOCK, risky-dep BLOCK/REDACT
+make sie-demo  # live score() call using rules.yaml rerank_cheap_alt; needs SIE_API_KEY
 make evidence  # set RUN_ID and measured WARM_MS first
 make verify  # freezer, evidence, WORM, metering, eval, and full tests
 make down    # stop, keeps sie-hf-cache volume
@@ -73,6 +74,29 @@ Fresh-clone startup time has not yet been measured.
 - Serverless: `SIEClient()` with `SIE_API_KEY` (`https://api.superlinked.com`)
 - HUD: `ui/cockpit.html` (static, polls `/v1/_debug/recent`)
 - Evidence: `EVIDENCE.md` (80-line cap) + `evidence/evidence.json`
+
+## SIE model use
+
+The model IDs below come from `rules.yaml`. `/gate` calls are the live gate
+path; the smoke/demo call proves only that model's isolated SDK path.
+
+| `rules.yaml` role | Model | Task and code path |
+|---|---|---|
+| `rerank` | `Qwen/Qwen3-Reranker-4B` | Active `/gate` advisory rerank via `src/gate/router.py` and `src/gate/sie_client.py`; Python determines the verdict. |
+| `extract_ner` | `fastino/gliner2-large-v1` | Configured general extraction role; current `/gate` uses the same model through `pii_ner`. |
+| `pii_ner` | `fastino/gliner2-large-v1` | Active `/gate` PII extraction via `src/gate/freeze_leak.py`. |
+| `guard_qwen` | `Qwen/Qwen3Guard-Gen-4B` | Active `/gate` guard via `src/gate/freeze_leak.py` and `src/gate/sie_client.py`. |
+| `embed` | `BAAI/bge-m3` | Configured for prewarm/smoke; not called by the current `/gate` inference path. |
+| `rerank_cheap_alt` | `Qwen/Qwen3-Reranker-0.6B` | Prewarm plus isolated live `score()` proof via `scripts/sie_live_demo.py`; not the `/gate` reranker. |
+| `guard_granite` | `ibm-granite/granite-guardian-3.0-2b` | Configured fallback; not called by the current `/gate` path. |
+| `classify` | `knowledgator/gliclass-instruct-large-v1.0` | Configured classification role; not called by the current `/gate` path. |
+| `decide` | `fastino/GLiNER2.5-Decide` | Configured typed-decision role; not called by the current `/gate` path. |
+| `narrate` | `Qwen/Qwen3.5-4B` | Configured narration role; not called by the current `/gate` path. |
+| `remediate` | `Qwen/Qwen3.8-27B-FP8` | Configured remediation role; current remediation is pending and does not call it. |
+
+`make sie-demo` prints scores and ranked fixed demo candidates as sanitized
+JSON. Request metadata appears only when SIE actually returns an allowlisted
+field. This isolated call does not establish a full live `/gate` receipt.
 
 ## Repo map
 
