@@ -20,6 +20,7 @@ MAX_METERING_CALLS = 20
 MAX_METADATA_DEPTH = 8
 MAX_METADATA_ITEMS = 128
 MAX_METADATA_INTEGER_BITS = 1024
+USAGE_COUNTER_FIELDS = frozenset({"input_tokens"})
 
 
 def is_valid_cost(value: object) -> bool:
@@ -57,6 +58,11 @@ def sanitize_metering_call(call: object) -> dict | None:
         if value is _MISSING:
             continue
         if not _is_valid_field_value(key, value):
+            continue
+        if key == "usage":
+            copied_usage = _sanitize_usage(value)
+            if copied_usage:
+                sanitized[key] = copied_usage
             continue
         copied = json_safe_copy(value)
         if copied is None and value is not None:
@@ -191,6 +197,15 @@ def _is_valid_field_value(key: str, value: object) -> bool:
     if key == "usage":
         return isinstance(value, Mapping)
     return False
+
+
+def _sanitize_usage(usage: Mapping[object, object]) -> dict[str, int | float]:
+    """Retain only numeric usage counters required for metering evidence."""
+    return {
+        key: value
+        for key, value in usage.items()
+        if key in USAGE_COUNTER_FIELDS and is_valid_cost(value)
+    }
 
 
 def _encode_json(value: object) -> bytes | None:

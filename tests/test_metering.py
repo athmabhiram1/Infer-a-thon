@@ -28,14 +28,16 @@ def test_sanitize_metering_rejects_too_many_calls():
     assert sanitize_metering(receipt) is None
 
 
-def test_sanitize_metering_rejects_combined_receipt_over_limit():
+def test_sanitize_metering_drops_unapproved_usage_before_receipt_size_check():
     usage_text = "x" * ((MAX_METERING_RECEIPT_BYTES // 2) - 1)
     receipt = {"calls": [
         {"served_by": "local", "usage": {"detail": usage_text}},
         {"served_by": "local", "usage": {"detail": usage_text}},
     ]}
 
-    assert sanitize_metering(receipt) is None
+    assert sanitize_metering(receipt) == {
+        "calls": [{"served_by": "local"}, {"served_by": "local"}]
+    }
 
 
 def test_json_safe_copy_rejects_excessive_depth_and_nonfinite_values():
@@ -51,7 +53,31 @@ def test_sanitize_metering_preserves_normal_usage():
     usage = {"input_tokens": 8, "breakdown": {"cached": 1}, "modes": ["guard"]}
     receipt = {"calls": [{"served_by": "local", "credits_debited": 3, "usage": usage}]}
 
-    assert sanitize_metering(receipt) == receipt
+    assert sanitize_metering(receipt) == {
+        "calls": [{
+            "served_by": "local",
+            "credits_debited": 3,
+            "usage": {"input_tokens": 8},
+        }]
+    }
+
+
+def test_sanitize_metering_drops_unapproved_usage_metadata_but_keeps_counters():
+    receipt = {
+        "served_by": "local",
+        "credits_debited": 2,
+        "usage": {
+            "input_tokens": 8,
+            "debug_echo": "provider diagnostic text",
+            "nested": {"detail": "must not persist"},
+        },
+    }
+
+    assert sanitize_metering(receipt) == {
+        "served_by": "local",
+        "credits_debited": 2,
+        "usage": {"input_tokens": 8},
+    }
 
 
 def test_sanitize_metering_drops_json_safe_but_semantically_invalid_fields():
