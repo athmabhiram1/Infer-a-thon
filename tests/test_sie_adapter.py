@@ -90,6 +90,48 @@ def test_score_uses_item_shape_with_mock_client():
     assert res["model"] == RERANK
 
 
+def test_score_parses_documented_score_entries_and_request_served_by():
+    """A scalar-only parser must not reject the SDK's ScoreEntry response."""
+
+    class DocumentedScoreClient:
+        def score(self, model, query, items):
+            return {
+                "model": model,
+                "query_id": None,
+                "scores": [
+                    {"item_id": "item-0", "score": 0.91, "rank": 0},
+                    {"item_id": "item-1", "score": 0.14, "rank": 1},
+                ],
+                "request": {"id": "req-123", "served_by": "remote"},
+            }
+
+    result = score_rerank(
+        "authentication tests",
+        ["add empty token coverage", "format changelog"],
+        client=DocumentedScoreClient(),
+        rules=_rules(),
+    )
+
+    assert result["scores"] == [0.91, 0.14]
+    assert result["top"] == "add empty token coverage"
+    assert result["served"] is True
+    assert result["served_by"] == "remote"
+
+
+def test_score_treats_malformed_score_entry_as_unserved():
+    """A malformed ScoreEntry must fail closed instead of raising or guessing."""
+
+    class MalformedScoreClient:
+        def score(self, model, query, items):
+            return {"scores": [{"item_id": "item-0", "rank": 0}]}
+
+    result = score_rerank("q", ["first document"], client=MalformedScoreClient(), rules=_rules())
+
+    assert result["scores"] == []
+    assert result["served"] is False
+    assert result["served_by"] is None
+
+
 def test_guard_uses_user_only_message_shape():
     seen = {}
 

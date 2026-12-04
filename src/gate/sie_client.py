@@ -16,6 +16,7 @@ Client roles (BUILD_RULES binding):
 
 from __future__ import annotations
 
+import math
 import os
 import re
 from dataclasses import dataclass
@@ -208,20 +209,46 @@ def chunk_for_gliner(text: str, max_tokens: int = 512) -> dict:
             "original_tokens": len(words), "max_tokens": cap}
 
 
-def _coerce_scores(res) -> list:
+def _coerce_score_value(value: object) -> float | None:
+    """Read one finite score from a scalar or documented ScoreEntry mapping."""
+    if isinstance(value, dict):
+        value = value.get("score")
+    if isinstance(value, bool):
+        return None
+    try:
+        score = float(value)
+    except (TypeError, ValueError):
+        return None
+    return score if math.isfinite(score) else None
+
+
+def _coerce_score_sequence(values: object) -> list[float]:
+    """Return a complete finite score sequence, or no scores when malformed."""
+    if not isinstance(values, (list, tuple)):
+        return []
+    scores: list[float] = []
+    for value in values:
+        score = _coerce_score_value(value)
+        if score is None:
+            return []
+        scores.append(score)
+    return scores
+
+
+def _coerce_scores(res) -> list[float]:
     if res is None:
         return []
     if isinstance(res, dict):
         for key in ("scores", "data", "values"):
             vals = res.get(key)
             if isinstance(vals, (list, tuple)):
-                return [float(v) for v in vals]
+                return _coerce_score_sequence(vals)
         return []
     if isinstance(res, (list, tuple)):
-        return [float(v) for v in res]
+        return _coerce_score_sequence(res)
     vals = getattr(res, "scores", None)
     if isinstance(vals, (list, tuple)):
-        return [float(v) for v in vals]
+        return _coerce_score_sequence(vals)
     return []
 
 
