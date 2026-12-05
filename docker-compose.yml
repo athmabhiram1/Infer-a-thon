@@ -1,5 +1,36 @@
+# Default stack = API only, calling SIE Serverless (https://api.superlinked.com)
+# with SIE_API_KEY from .env. The local CPU sie-server cannot run the 4B+
+# guard/rerank/GLiNER2 models, so it is opt-in: docker compose --profile local-sie up
 services:
+  api:
+    build: .
+    ports:
+      - "${BATONGATE_API_PORT:-8000}:8000"
+    env_file:
+      - .env
+    environment:
+      # Empty => sie_client._default_base_url() returns None => Serverless SDK defaults
+      # (requires SIE_API_KEY). Overrides any SIE_BASE_URL in .env. For the local
+      # profile set BATONGATE_SIE_BASE_URL=http://sie:8080 in the shell.
+      SIE_BASE_URL: ${BATONGATE_SIE_BASE_URL:-}
+      BATONGATE_BUILDER_ID: ${BATONGATE_BUILDER_ID:-batongate-builder}
+      BATONGATE_APPROVER_ID: ${BATONGATE_APPROVER_ID:-}
+      BATONGATE_APPROVER_TOKEN: ${BATONGATE_APPROVER_TOKEN:-}
+      BATONGATE_NAMESPACE: ${BATONGATE_NAMESPACE:-default}
+    volumes:
+      - ./ledger:/app/ledger
+      - ./evidence:/app/evidence
+      - ./logs:/app/logs
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/healthz',timeout=4).status==200 else 1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+    restart: unless-stopped
+
   sie:
+    profiles: ["local-sie"]
     image: ghcr.io/superlinked/sie-server:latest-cpu-default
     ports:
       - "8080:8080"
@@ -12,23 +43,6 @@ services:
       retries: 60
       start_period: 60s
     init: true
-
-  api:
-    build: .
-    ports:
-      - "8000:8000"
-    environment:
-      - SIE_BASE_URL=http://sie:8080
-      - BATONGATE_BUILDER_ID=${BATONGATE_BUILDER_ID:-batongate-builder}
-      - BATONGATE_APPROVER_ID=${BATONGATE_APPROVER_ID:-}
-      - BATONGATE_APPROVER_TOKEN=${BATONGATE_APPROVER_TOKEN:-}
-    depends_on:
-      sie:
-        condition: service_healthy
-    volumes:
-      - ./ledger:/app/ledger
-      - ./evidence:/app/evidence
-      - ./logs:/app/logs
 
 volumes:
   sie-hf-cache:

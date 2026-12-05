@@ -1,8 +1,13 @@
-.PHONY: up demo sie-demo verify evidence down freeze
+.PHONY: up logs ps prewarm demo sie-demo verify evidence down freeze
 
 up:
-	docker compose up -d --wait
+	docker compose up -d --build --wait
 	curl --retry 30 --retry-delay 5 --fail http://localhost:8000/healthz
+logs:
+	docker compose logs -f --tail=100 api
+ps:
+	docker compose ps
+prewarm:
 	python scripts/prewarm.py
 
 demo:
