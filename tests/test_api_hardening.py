@@ -10,15 +10,16 @@ from src.api.readiness import PrewarmModel, write_prewarm_receipt
 
 @pytest.fixture(autouse=True)
 def current_startup_prewarm_receipt(monkeypatch, tmp_path: Path) -> None:
+    # Hermetic: production leak/narrate/decide would call live SIE.
+    monkeypatch.setattr(api, "sie_leak", lambda _text: {"verdict": "clean", "metering": []})
+    monkeypatch.setattr(api, "sie_narrate", lambda *_a: {"text": None, "error": "offline"})
+    monkeypatch.setattr(api, "sie_decide", lambda _s: {"decision": None, "error": "offline"})
     receipt_path = tmp_path / "prewarm.json"
     monkeypatch.setattr(api, "PREWARM_RECEIPT_PATH", receipt_path)
     write_prewarm_receipt(
         receipt_path,
         startup_id=api._API_STARTUP_ID,
-        models=(
-            PrewarmModel("embed", "BAAI/bge-m3"),
-            PrewarmModel("rerank_cheap_alt", "Qwen/Qwen3-Reranker-0.6B"),
-        ),
+        models=tuple(api._PREWARM_MODELS),
         warm_ms=1,
     )
 
@@ -165,8 +166,9 @@ def test_gate_redacts_model_detected_pii_before_guard_and_debug_feed(monkeypatch
         extract_text = ""
 
         def extract(self, _model, item, *, labels):
-            self.extract_text = item.text
-            start = item.text.index("Alice Smith")
+            text = item["text"] if isinstance(item, dict) else item.text
+            self.extract_text = text
+            start = text.index("Alice Smith")
             return {"entities": [{
                 "label": "person",
                 "text": "Alice Smith",
@@ -190,7 +192,7 @@ def test_gate_redacts_model_detected_pii_before_guard_and_debug_feed(monkeypatch
 
     assert response.status_code == 200
     assert client.extract_text == "Contact Alice Smith about parser."
-    assert 'diff_json="Contact [REDACTED] about parser."' in client.guard_text
+    assert "Contact [REDACTED] about parser." in client.guard_text
     assert "Alice Smith" not in client.guard_text
     assert "Alice Smith" not in response.text
     recent = TestClient(api.app).get("/v1/_debug/recent").json()

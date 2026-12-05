@@ -3,9 +3,13 @@ from collections import deque
 from collections.abc import Mapping
 from decimal import Decimal, InvalidOperation
 import math
+import os
 import secrets
 import time
-from fastapi import FastAPI, Response
+from pathlib import Path
+from fastapi import FastAPI, HTTPException, Response
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, model_validator
 
 from src.guard.policy import deterministic_veto
@@ -16,6 +20,7 @@ from src.gate.metering import (
     sanitize_metering,
     sanitize_metering_call,
 )
+from src.gate import pipeline_extras as extras
 from src.sre.api import router as sre_router
 from src.api.readiness import (
     DEFAULT_PREWARM_RECEIPT_PATH,
@@ -35,6 +40,22 @@ except Exception:
 
 app = FastAPI(title="BatonGate")
 app.include_router(sre_router)
+
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+_DEFAULT_CORS = "http://localhost:3000,http://127.0.0.1:3000"
+CORS_ORIGINS = [
+    origin.strip()
+    for origin in os.environ.get("BATONGATE_CORS_ORIGINS", _DEFAULT_CORS).split(",")
+    if origin.strip() and origin.strip() != "*"
+]
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=CORS_ORIGINS,
+    allow_credentials=False,
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type", "X-Approver-ID", "X-Approver-Token", "X-Approval-Token"],
+    expose_headers=["X-BatonGate-Route"],
+)
 
 
 class GateRequest(BaseModel):
@@ -61,6 +82,15 @@ class GateVerdict(BaseModel):
     cost_usd: float | None = None
     metering: dict | None = None
     latency_ms: int = 0
+    summary: str | None = None
+    advisory: dict | None = None
+    remediation: dict | None = None
+
+
+class RecheckRequest(BaseModel):
+    diff: str = Field(min_length=1)
+    proposal_id: str = Field(min_length=1, max_length=64)
+    budget_cents: int = Field(default=20, ge=0)
 
 
 # ---------------------------------------------------------------------------
@@ -238,6 +268,10 @@ def record_recent(entry: dict) -> dict:
         "metering": entry.get("metering"),
         "latency": entry.get("latency", 0),
     }
+    # Optional keys only when present, so the original 7-key row is unchanged.
+    for key in ("summary", "advisory"):
+        if entry.get(key) is not None:
+            row[key] = entry[key]
     _RECENT.append(row)
     return row
 
@@ -250,11 +284,23 @@ def clear_recent() -> None:
     _RECENT.clear()
 
 
-def _maybe_remediate(diff: str, tests_needed: list, remediate_fn) -> dict | None:
-    """Run the YELLOW remediation agent. Guarded import; stub if missing.
+def _remediate_in_sandbox(fn, diff: str, tests_needed: list):
+    import tempfile
+    try:
+        from src.gate.router import load_thresholds  # type: ignore
+        rules = load_thresholds()
+    except Exception:
+        rules = {}
+    with tempfile.TemporaryDirectory(prefix="gate_remediate_") as sandbox:
+        return fn(diff, tests_needed, sandbox, rules)
 
-    remediate_fn: "auto" (lazy-import src.agent.remediate), a callable, or
-    None (skip — used by fast hermetic tests). Never raises.
+
+def _maybe_remediate(diff: str, tests_needed: list, remediate_fn) -> dict | None:
+    """Run the YELLOW remediation agent and return a PROPOSAL (never a verdict).
+
+    remediate_fn: "auto" (lazy-import src.agent.remediate), a callable, or None
+    (skip, used by hermetic tests). Bounded by ``extras.REMEDIATE_TIMEOUT_S`` on
+    a worker thread; timeout/error => an ``unavailable`` proposal. Never raises.
     """
     if remediate_fn is None:
         return None
@@ -263,16 +309,26 @@ def _maybe_remediate(diff: str, tests_needed: list, remediate_fn) -> dict | None
             from src.agent.remediate import remediate as fn  # type: ignore
         else:
             fn = remediate_fn
-        import tempfile
-        try:
-            from src.gate.router import load_thresholds  # type: ignore
-            rules = load_thresholds()
-        except Exception:
-            rules = {}
-        with tempfile.TemporaryDirectory(prefix="gate_remediate_") as sandbox:
-            return fn(diff, tests_needed, sandbox, rules)
+        ok, raw = extras.call_with_timeout(
+            _remediate_in_sandbox, extras.REMEDIATE_TIMEOUT_S, fn, diff, tests_needed)
+        if not ok:
+            return extras.unavailable_proposal("remediation timed out or failed")
+        return extras.public_proposal(raw, diff)
     except Exception:
-        return None
+        return extras.unavailable_proposal("remediation unavailable")
+
+
+def sie_leak(text: str) -> dict:
+    """Production leak scan (M2). Tests inject ``leak_fn`` or patch this name."""
+    return extras.default_leak(text)
+
+
+def sie_narrate(verdict: str, reasons: list, context: dict) -> dict:
+    return extras.default_narrate(verdict, reasons, context)
+
+
+def sie_decide(summary: dict) -> dict:
+    return extras.default_decide(summary)
 
 
 def sie_guard(diff: str) -> dict:
@@ -346,12 +402,21 @@ def _run_guard(diff: str, guard_fn) -> tuple[dict, dict | None]:
 
 
 def build_verdict(diff: str, budget_cents: int = 20, sie_results: dict | None = None,
-                  sie_request: dict | None = None, remediate_fn="auto", guard_fn=None) -> dict:
+                  sie_request: dict | None = None, remediate_fn="auto", guard_fn=None,
+                  leak_fn=None, narrate_fn=None, decide_fn=None) -> dict:
     """Real pipeline: route_query (AST blast radius) -> policy.evaluate
     (fail-closed) -> remediate when YELLOW. Stamps served_by / cost / latency.
 
     ``guard_fn`` is the offline test seam. Production uses ``sie_guard``.
     Absent/error/malformed output blocks; missing metering remains unknown.
+
+    ``leak_fn`` (M2 leak scan), ``narrate_fn`` and ``decide_fn`` (advisory
+    lanes) default to ``None`` = skipped, like ``remediate_fn=None``; the /gate
+    routes always pass the production functions. The leak scan runs on the
+    redacted text after the deterministic veto and the guard vote, and only when
+    the guard has not already blocked (RED regardless, so the embed call would
+    add nothing). ``leak_scan`` itself short-circuits patches with no added
+    lines. Advisory lanes can never change ``verdict``.
     """
     t0 = time.monotonic()
     local_veto = deterministic_veto(diff)
@@ -403,6 +468,18 @@ def build_verdict(diff: str, budget_cents: int = 20, sie_results: dict | None = 
     action = guard.get("action", "block")
     reasons = list(guard.get("reasons", []))
 
+    # M2 - leak scan on the REDACTED text. Contaminated/error => RED (fail closed).
+    leak_metering: list[dict] = []
+    if local_veto is None and leak_fn is not None and action != "block":
+        leak_text = sie_results.get("redacted_text") if isinstance(sie_results, dict) else None
+        if not isinstance(leak_text, str) or not leak_text:
+            leak_text = diff or ""
+        leak_code, leak_metering = extras.run_leak(leak_text, leak_fn)
+        if leak_code is not None:
+            action = "block"
+            reasons.append(leak_code)
+
+    remediation = None
     color = map_verdict(action)
     why = list(reasons) or [f"route:{route} margin:{margin:.2f}"]
 
@@ -413,30 +490,39 @@ def build_verdict(diff: str, budget_cents: int = 20, sie_results: dict | None = 
 
     # YELLOW -> bounded remediation agent (proposes; gate disposes).
     if color == "YELLOW":
-        _maybe_remediate(diff or "", tests_needed or ["uncovered-change"], remediate_fn)
-        # The current runtime cannot verify patch application, test provenance,
-        # or a fresh full-gate result; callback claims cannot upgrade YELLOW.
-        why = (why + ["remediation pending: verified candidate and full gate re-check unavailable"])[:8]
+        remediation = _maybe_remediate(diff or "", tests_needed or ["uncovered-change"], remediate_fn)
+        # Callback claims cannot upgrade YELLOW. Only POST /gate/recheck can,
+        # and only for a server-recorded verified proposal on the same diff.
+        if remediation and remediation.get("status") == "verified":
+            note = "remediation proposal verified in sandbox: POST /gate/recheck to confirm"
+        else:
+            note = "remediation pending: verified candidate and full gate re-check unavailable"
+        why = (why + [note])[:8]
 
     raw_primary_calls = _raw_request_calls(sie_request)
-    complete_calls = [*(raw_primary_calls or []), *rerank_metering]
-    combined_metering = merge_metering(request_metering(sie_request), rerank_metering)
-    metering_request = {"request": combined_metering} if combined_metering is not None else None
-    served_by = served_by_from_request(metering_request)
-    if len(complete_calls) > MAX_METERING_CALLS:
-        complete_costs = _complete_call_costs(complete_calls)
-        cost_usd = _sum_costs(complete_costs) if complete_costs is not None else None
-        if cost_usd is None:
-            color, why = "RED", (why + [
-                "metering error: complete cost accounting unavailable"
-            ])[:8]
-        elif _costs_exceed_budget(complete_costs, budget_cents):
-            color, why = "RED", (why + ["budget veto: cum_cost over budget"])[:8]
-    else:
-        cost_usd = cost_from_request(metering_request)
-        exceeds_budget = cost_exceeds_budget(metering_request, budget_cents)
-        if exceeds_budget:
-            color, why = "RED", (why + ["budget veto: cum_cost over budget"])[:8]
+    extra_calls = [*rerank_metering, *leak_metering]
+    complete_calls = [*(raw_primary_calls or []), *extra_calls]
+    combined_metering = merge_metering(request_metering(sie_request), extra_calls)
+    cost_usd, accounting_veto = _account_cost(complete_calls, combined_metering, budget_cents)
+    if accounting_veto == "metering":
+        color, why = "RED", (why + ["metering error: complete cost accounting unavailable"])[:8]
+    elif accounting_veto == "budget":
+        color, why = "RED", (why + ["budget veto: cum_cost over budget"])[:8]
+    served_by = served_by_from_request({"request": combined_metering} if combined_metering is not None else None)
+
+    # Advisory lanes: verdict is final here. They get reason codes and counts only.
+    summary = None
+    advisory = None
+    if narrate_fn is not None or decide_fn is not None:
+        guard_label = sie_results.get("guard_label") if isinstance(sie_results, dict) else None
+        context = extras.diff_context(
+            diff or "", route, guard_label, bool(guard.get("fail_closed", color == "RED")))
+        summary, advisory, advisory_calls = extras.run_advisory(
+            color, why, context, narrate_fn, decide_fn)
+        if advisory_calls:
+            complete_calls = [*complete_calls, *advisory_calls]
+            combined_metering = merge_metering(combined_metering, advisory_calls)
+            cost_usd, _ = _account_cost(complete_calls, combined_metering, budget_cents)
 
     latency_ms = int((time.monotonic() - t0) * 1000)
     evidence_id = make_evidence_id(diff or "", color)
@@ -451,7 +537,24 @@ def build_verdict(diff: str, budget_cents: int = 20, sie_results: dict | None = 
         "cost_usd": cost_usd,
         "metering": combined_metering,
         "latency_ms": latency_ms,
+        "summary": summary,
+        "advisory": advisory,
+        "remediation": remediation,
     }
+
+
+def _account_cost(complete_calls: list, combined: dict | None,
+                  budget_cents: int) -> tuple[float | None, str | None]:
+    """Return ``(cost_usd, veto)`` with veto in {None, "metering", "budget"}."""
+    metering_request = {"request": combined} if combined is not None else None
+    if len(complete_calls) > MAX_METERING_CALLS:
+        costs = _complete_call_costs(complete_calls)
+        cost = _sum_costs(costs) if costs is not None else None
+        if cost is None:
+            return None, "metering"
+        return cost, "budget" if _costs_exceed_budget(costs, budget_cents) else None
+    cost = cost_from_request(metering_request)
+    return cost, "budget" if cost_exceeds_budget(metering_request, budget_cents) else None
 
 
 def _append_ledger(entry: dict) -> None:
@@ -513,9 +616,49 @@ def metrics():
     }
 
 
+@app.get("/")
+def index():
+    return {
+        "service": "BatonGate",
+        "endpoints": {
+            "POST /gate": "gate a diff (GREEN/YELLOW/RED)",
+            "POST /gate/recheck": "confirm a verified remediation proposal",
+            "GET /ui": "cockpit",
+            "GET /healthz": "readiness",
+            "GET /routing": "routing thresholds from rules.yaml",
+            "GET /metrics": "prometheus metrics",
+            "GET /v1/models/{id}/status": "model probe state",
+            "GET /v1/_debug/recent": "last 20 verdicts",
+        },
+    }
+
+
+@app.get("/ui", include_in_schema=False)
+def ui():
+    """Serve the cockpit same-origin so its relative fetches reach this API."""
+    page = _REPO_ROOT / "ui" / "cockpit.html"
+    if not page.is_file():
+        raise HTTPException(status_code=404, detail="cockpit.html not found")
+    return FileResponse(page, media_type="text/html")
+
+
 @app.get("/routing")
 def routing():
-    return {"policy": "staged #1044", "cutoff": 0.72, "pools": "guard-isolated"}
+    try:
+        from src.gate.router import load_thresholds  # type: ignore
+        rules = load_thresholds(str(_REPO_ROOT / "rules.yaml"))
+        thresholds = rules["thresholds"]
+        routing_cfg = rules["routing"]
+        return {
+            "policy": "staged #1044",
+            "cutoff": routing_cfg["shed_cutoff_normal"],
+            "burst_cutoff": routing_cfg["shed_cutoff_burst"],
+            "route_threshold": thresholds["route_threshold"],
+            "rerank_margin": thresholds["rerank_margin"],
+            "pools": "guard-isolated",
+        }
+    except Exception:
+        raise HTTPException(status_code=503, detail="rules.yaml unavailable or incomplete")
 
 
 @app.get("/v1/_debug/recent")
@@ -523,32 +666,14 @@ def recent():
     return {"requests": get_recent()}
 
 
-@app.post("/gate", response_model=GateVerdict)
-def gate(req: GateRequest, response: Response):
-    status = _current_prewarm_status()
-    if not status or not status.loaded:
-        diff = req.diff or ""
-        result = {
-            "verdict": "RED",
-            "route_source": "prewarm-readiness",
-            "why": ["prewarm readiness receipt missing, stale, or invalid"],
-            "tests_to_run": [],
-            "owner_to_tag": "",
-            "evidence_id": make_evidence_id(diff, "RED"),
-            "served_by": None,
-            "cost_usd": None,
-            "metering": None,
-            "latency_ms": 0,
-        }
-        response.status_code = 503
-    else:
-        result = build_verdict(req.diff or "", req.budget_cents, guard_fn=sie_guard)
+def _finish(result: dict, diff: str, response: Response) -> GateVerdict:
+    """Ledger, recent ring, metrics and response shaping shared by gate routes."""
     response.headers["X-BatonGate-Route"] = result["route_source"]
     try:
-        _append_ledger({**result, "diff": req.diff or ""})
+        _append_ledger({**result, "diff": diff})
     except Exception:
         result["verdict"] = "RED"
-        result["evidence_id"] = make_evidence_id(req.diff or "", "RED")
+        result["evidence_id"] = make_evidence_id(diff, "RED")
         result["why"] = (result["why"] + ["evidence write failed"])[:8]
         response.status_code = 503
     record_recent({
@@ -559,6 +684,8 @@ def gate(req: GateRequest, response: Response):
         "cost": result["cost_usd"],
         "metering": result["metering"],
         "latency": result["latency_ms"],
+        "summary": result.get("summary"),
+        "advisory": result.get("advisory"),
     })
     if _METRICS:
         _ROUTES.labels(result["verdict"]).inc()
@@ -575,4 +702,66 @@ def gate(req: GateRequest, response: Response):
         cost_usd=result["cost_usd"],
         metering=result["metering"],
         latency_ms=result["latency_ms"],
+        summary=result.get("summary"),
+        advisory=result.get("advisory"),
+        remediation=result.get("remediation"),
     )
+
+
+def _not_ready_result(diff: str) -> dict:
+    return {
+        "verdict": "RED",
+        "route_source": "prewarm-readiness",
+        "why": ["prewarm readiness receipt missing, stale, or invalid"],
+        "tests_to_run": [],
+        "owner_to_tag": "",
+        "evidence_id": make_evidence_id(diff, "RED"),
+        "served_by": None,
+        "cost_usd": None,
+        "metering": None,
+        "latency_ms": 0,
+    }
+
+
+@app.post("/gate", response_model=GateVerdict)
+def gate(req: GateRequest, response: Response):
+    status = _current_prewarm_status()
+    if not status or not status.loaded:
+        result = _not_ready_result(req.diff or "")
+        response.status_code = 503
+    else:
+        result = build_verdict(
+            req.diff or "", req.budget_cents, guard_fn=sie_guard,
+            leak_fn=sie_leak, narrate_fn=sie_narrate, decide_fn=sie_decide)
+    return _finish(result, req.diff or "", response)
+
+
+@app.post("/gate/recheck", response_model=GateVerdict)
+def gate_recheck(req: RecheckRequest, response: Response):
+    """Upgrade to GREEN only with server-side proof, else report the real gate verdict.
+
+    Requires (all): readiness, a proposal id this server recorded as ``verified``,
+    its patch_sha256 equal to sha256(diff), and a fresh full gate on the same diff
+    that is not RED. Anything else keeps the fresh gate result (never upgrades).
+    """
+    status = _current_prewarm_status()
+    if not status or not status.loaded:
+        response.status_code = 503
+        return _finish(_not_ready_result(req.diff), req.diff, response)
+    result = build_verdict(
+        req.diff, req.budget_cents, guard_fn=sie_guard, remediate_fn=None,
+        leak_fn=sie_leak, narrate_fn=sie_narrate, decide_fn=sie_decide)
+    proposal = extras.PROPOSALS.get(req.proposal_id)
+    trusted = (
+        proposal is not None
+        and proposal.get("status") == "verified"
+        and proposal.get("patch_sha256") == extras.sha256_text(req.diff)
+    )
+    if result["verdict"] == "YELLOW" and trusted:
+        result["verdict"] = "GREEN"
+        result["why"] = (result["why"] + ["recheck: verified remediation + full gate not RED"])[:8]
+        result["evidence_id"] = make_evidence_id(req.diff, "GREEN")
+        result["summary"] = result["advisory"] = None  # they described the YELLOW result
+    elif result["verdict"] != "RED" and not trusted:
+        result["why"] = (result["why"] + ["recheck: proposal unknown, unverified, or for a different diff"])[:8]
+    return _finish(result, req.diff, response)

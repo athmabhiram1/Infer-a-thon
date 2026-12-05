@@ -42,15 +42,16 @@ def isolated_route_ledger(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
 
     monkeypatch.setattr(worm, "append", append_to_test_ledger)
     from src.api.readiness import PrewarmModel, write_prewarm_receipt
+    # Hermetic: production leak/narrate/decide would call live SIE.
+    monkeypatch.setattr(api, "sie_leak", lambda _text: {"verdict": "clean", "metering": []})
+    monkeypatch.setattr(api, "sie_narrate", lambda *_a: {"text": None, "error": "offline"})
+    monkeypatch.setattr(api, "sie_decide", lambda _s: {"decision": None, "error": "offline"})
     receipt_path = tmp_path / "prewarm.json"
     monkeypatch.setattr(api, "PREWARM_RECEIPT_PATH", receipt_path)
     write_prewarm_receipt(
         receipt_path,
         startup_id=api._API_STARTUP_ID,
-        models=(
-            PrewarmModel("embed", "BAAI/bge-m3"),
-            PrewarmModel("rerank_cheap_alt", "Qwen/Qwen3-Reranker-0.6B"),
-        ),
+        models=tuple(api._PREWARM_MODELS),
         warm_ms=1,
     )
     yield test_ledger
