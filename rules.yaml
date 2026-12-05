@@ -23,6 +23,7 @@ thresholds:
   gliner_threshold: 0.50
   guard_injection_block: 0.72
   guard_pii_redact: 0.55
+  leak_cosine: 0.92  # M2 leak scan: max cosine(patch, eval prompt/golden) above this = contaminated
 routing:
   top_k_retrieve: 100
   top_k_rerank: 10

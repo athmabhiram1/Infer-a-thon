@@ -30,7 +30,7 @@ def check_file(path: str, evidence_dir: str) -> bool:
         print(f"PASS {path}: run evidence verified")
         return True
     if "run_id" in bundle:
-        print(f"FAIL {path}: invalid run evidence")
+        why = "evidence verdict is FAIL (invalid chain, missing GREEN/RED/SRE demo actions, or no warm_ms)" if bundle.get("verdict") == "FAIL" else "malformed or tampered run evidence"; print(f"FAIL {path}: {why}")
         return False
     ok, reason = verify_bundle(bundle, evidence_dir)
     unsigned = isinstance(bundle.get("signature"), dict) and bundle["signature"].get("unsigned")
@@ -51,7 +51,7 @@ def main() -> int:
             if n.endswith(".json")
         )
         if not files:
-            print(f"FAIL {target}: no bundles found")
+            print(f"FAIL {target}: no evidence bundles found (build them with scripts/build_evidence.py after the gate has produced ledger verdicts; nothing is fabricated)")
             return 1
         results = [check_file(p, target) for p in files]
         print("EVIDENCE PASS" if all(results) else "EVIDENCE FAIL")

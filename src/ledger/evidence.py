@@ -256,6 +256,115 @@ def build_run_evidence(
     }
 
 
+class EvidenceSourceError(RuntimeError):
+    """A real source (ledger, prewarm receipt) is missing/invalid. Never papered over."""
+
+
+def _read_json(path: str) -> dict | None:
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, json.JSONDecodeError, UnicodeError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def _ledger_entries(worm_path: str) -> list[dict]:
+    """Records of a verified chain; raises EvidenceSourceError otherwise."""
+    if not os.path.exists(worm_path):
+        raise EvidenceSourceError(
+            f"ledger not found: {worm_path} (run the gate first; evidence is never fabricated)"
+        )
+    if not verify_worm(worm_path):
+        raise EvidenceSourceError(f"ledger chain is invalid: {worm_path}")
+    records = []
+    with open(worm_path, encoding="utf-8") as f:
+        for line in f:
+            if line.strip():
+                rec = json.loads(line)
+                if isinstance(rec, dict) and isinstance(rec.get("entry"), dict):
+                    records.append(rec)
+    return records
+
+
+def _demo_action_of(entry: dict) -> str | None:
+    action = entry.get("action")
+    if action == "gate.verdict":
+        v = entry.get("verdict")
+        return v if isinstance(v, str) and v else None
+    if isinstance(action, str) and action.startswith("sre."):
+        return "SRE"
+    return None
+
+
+def collect_run_evidence(
+    *,
+    run_id: str,
+    worm_path: str = "ledger/audit.jsonl",
+    prewarm_path: str = "logs/prewarm.json",
+    prewarm_detail_path: str = "logs/prewarm_detail.json",
+    manifest_path: str = "freezer/manifest.json",
+    base_url: str | None = None,
+) -> dict:
+    """Build run evidence ONLY from real artifacts.
+
+    - demo[]: one item per real ledger entry that is a gate verdict or SRE
+      action (with seq + entry_hash so it traces to the chain).
+    - warm_ms/models/guards: from the prewarm receipt (written by prewarm.py
+      after a full successful warm). Missing receipt => warm_ms None => FAIL.
+    - metering_sample: latest gate.verdict entry carrying metering, else None.
+    Raises EvidenceSourceError when there are no gate verdicts or the ledger is bad.
+    """
+    records = _ledger_entries(worm_path)
+    if not any(rec["entry"].get("action") == "gate.verdict" for rec in records):
+        raise EvidenceSourceError(
+            f"no gate.verdict entries in {worm_path}: run /gate before building run evidence"
+        )
+    demo, metering_sample = [], None
+    for rec in records:
+        entry = rec["entry"]
+        act = _demo_action_of(entry)
+        if act is None:
+            continue
+        item = {"action": act, "seq": rec.get("seq"), "entry_hash": rec.get("entry_hash"),
+                "ledger_action": entry.get("action")}
+        if entry.get("evidence_id"):
+            item["evidence_id"] = entry["evidence_id"]
+        demo.append(item)
+        if entry.get("action") == "gate.verdict" and isinstance(entry.get("metering"), dict):
+            metering_sample = entry["metering"]
+    receipt = _read_json(prewarm_path)
+    warm_ms, models, guards = None, [], []
+    if receipt is not None:
+        wm = receipt.get("warm_ms")
+        warm_ms = wm if isinstance(wm, int) and not isinstance(wm, bool) and wm >= 0 else None
+        detail = {d.get("model_id"): d for d in (_read_json(prewarm_detail_path) or {}).get("models", [])
+                  if isinstance(d, dict)}
+        for m in receipt.get("models") or []:
+            if not isinstance(m, dict) or not m.get("model_id"):
+                continue
+            row = {"role": m.get("role"), "model_id": m["model_id"]}
+            d = detail.get(m["model_id"])
+            if d and isinstance(d.get("warm_ms"), int):
+                row["warm_ms"] = d["warm_ms"]
+            models.append(row)
+            if "guard" in str(m.get("role", "")):
+                guards.append(row)
+    manifest = _read_json(manifest_path) or {}
+    sie_server = {
+        "base_url": base_url,
+        "reachable": True if receipt is not None else None,
+        "image": manifest.get("sie_server_image"),
+        "image_digest": manifest.get("image_digest"),
+        "sdk_version": manifest.get("sdk_version"),
+        "manifest_digest": manifest.get("manifest_digest"),
+    }
+    return build_run_evidence(
+        run_id=run_id, sie_server=sie_server, models=models, guards=guards,
+        metering_sample=metering_sample, worm_path=worm_path, demo=demo, warm_ms=warm_ms,
+    )
+
+
 def validate_run_evidence(evidence: object) -> bool:
     """Validate the mandatory run-evidence shape and its internally honest verdict."""
     if not isinstance(evidence, dict) or any(key not in evidence for key in RUN_REQUIRED_KEYS):

@@ -21,6 +21,12 @@ RULES_PATH = "rules.yaml"
 POLICIES_PATH = "policies/guard.yaml"
 SEED_PATHS = ["tests/vectors_lane1.jsonl", "evals/golden/lane1_golden.jsonl"]
 SCHEMA = "freezer/v1"
+PENDING = "pending-prewarm"
+REV_UNKNOWN = "unknown-not-exposed-by-api"
+SRC_LOCAL = "local-image-id"
+SRC_REGISTRY = "registry-manifest-list"
+_SHA256_REF = re.compile(r"sha256:[0-9a-f]{64}")
+_GIT_REV = re.compile(r"[0-9a-f]{40}")
 
 
 def digest_manifest(manifest: dict) -> str:
@@ -162,6 +168,64 @@ def _docker_image_digest(image: str = SIE_SERVER_IMAGE) -> str | None:
     return digest
 
 
+def _registry_image_digest(image: str = SIE_SERVER_IMAGE) -> str | None:
+    """Registry manifest-list digest of ``image`` (immutable), else None.
+
+    Uses ``docker buildx imagetools inspect``; returns None when Docker or the
+    registry is unreachable (callers then record an explicit pending pin).
+    """
+    try:
+        result = subprocess.run(
+            ["docker", "buildx", "imagetools", "inspect", image, "--format", "{{.Manifest.Digest}}"],
+            capture_output=True, text=True, timeout=60, check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    digest = result.stdout.strip()
+    if result.returncode != 0 or not _SHA256_REF.fullmatch(digest):
+        return None
+    return digest
+def _resolve_image_pin() -> tuple[str, str]:
+    """(digest, source). Local image ID wins (what actually runs); else registry digest."""
+    local = _docker_image_digest()
+    if local:
+        return local, SRC_LOCAL
+    registry = _registry_image_digest()
+    if registry:
+        return registry, SRC_REGISTRY
+    return PENDING, PENDING
+def _load_dotenv(path: str = ".env") -> None:
+    """Fill missing env vars from .env (never printed, never written)."""
+    import os
+    try:
+        with open(path, encoding="utf-8") as f:
+            for raw in f:
+                line = raw.strip()
+                if line and not line.startswith("#") and "=" in line:
+                    k, v = line.split("=", 1)
+                    os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
+    except OSError:
+        pass
+def _model_revisions(ids: list[str]) -> dict[str, str]:
+    """Revisions the SIE catalog actually exposes (``list_models()[i]['revision']``).
+
+    Only 40-hex values returned by the live API are used. Anything else, and
+    any connection failure, yields no entry (caller records REV_UNKNOWN).
+    """
+    try:
+        from src.gate.sie_client import make_client
+        models = make_client("embed").list_models()
+    except Exception:
+        return {}
+    found: dict[str, str] = {}
+    for m in models or []:
+        try:
+            name, rev = m.get("name"), m.get("revision")
+        except AttributeError:
+            continue
+        if name in ids and isinstance(rev, str) and _GIT_REV.fullmatch(rev):
+            found[name] = rev
+    return found
 def _model_ids(rules_path: str = RULES_PATH) -> list[str]:
     """Model IDs from rules.yaml (single source of truth). Sorted, deduped."""
     if yaml is None:
@@ -194,6 +258,8 @@ def _seed_sha(seed_paths: list[str] | None = None) -> str:
 
 def build_manifest() -> dict:
     model_ids = _model_ids()
+    revisions = _model_revisions(model_ids)
+    image_digest, image_source = _resolve_image_pin()
     try:
         policies_sha = _sha_file(POLICIES_PATH)
     except FileNotFoundError:
@@ -206,11 +272,13 @@ def build_manifest() -> dict:
         "schema": SCHEMA,
         "created_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
         "sie_server_image": SIE_SERVER_IMAGE,
-        "image_digest": _docker_image_digest() or "pending-prewarm",
+        "image_digest": image_digest,
+        "image_digest_source": image_source,
         "models": [
-            # The current SIE catalog exposes model IDs but no immutable
-            # weight revision. Keep that gap explicit; prewarm does not pin SHAs.
-            {"id": mid, "sha256": "pending-prewarm"} for mid in model_ids
+            # Revision = value the SIE catalog (list_models) returned for this
+            # model. Never invented: if the API did not expose one, it is
+            # explicitly REV_UNKNOWN.
+            {"id": mid, "revision": revisions.get(mid, REV_UNKNOWN)} for mid in model_ids
         ],
         "sdk_version": _sdk_version(),
         "policies_sha256": policies_sha,
@@ -222,12 +290,14 @@ def build_manifest() -> dict:
     return body
 
 
-def verify_manifest(path: str, *, require_complete: bool = False) -> bool:
+def verify_manifest(path: str, *, require_complete: bool = False, check_live_revisions: bool = False) -> bool:
     """True iff the manifest at `path` matches current pinned inputs.
 
     Fails (False) on: missing/unreadable file, schema mismatch, digest
     mismatch, policy/rules/seed/SDK/image drift, or model-ID set drift.
     ``require_complete`` also rejects any explicit pending image/model/SDK pin.
+    ``REV_UNKNOWN`` (API exposes no revision) is an explicit, complete answer.
+    ``check_live_revisions`` re-reads the live catalog and fails on revision drift.
     """
     try:
         with open(path, encoding="utf-8") as f:
@@ -264,10 +334,17 @@ def verify_manifest(path: str, *, require_complete: bool = False) -> bool:
         return False
     if not _source_revision_matches(manifest.get("code_git_sha")):
         return False
-    current_image_digest = _docker_image_digest()
-    expected_image_digest = current_image_digest or "pending-prewarm"
-    if manifest.get("image_digest") != expected_image_digest:
-        return False
+    stored_image = manifest.get("image_digest")
+    source = manifest.get("image_digest_source", SRC_LOCAL if stored_image != PENDING else PENDING)
+    if source == SRC_REGISTRY:
+        if not isinstance(stored_image, str) or not _SHA256_REF.fullmatch(stored_image):
+            return False
+        if _registry_image_digest() != stored_image:
+            return False  # tag moved or registry unreachable: fail closed
+    else:
+        expected_image_digest = _docker_image_digest() or PENDING
+        if stored_image != expected_image_digest:
+            return False
     current_ids = _model_ids()
     stored_models = manifest.get("models")
     if not isinstance(stored_models, list):
@@ -284,13 +361,26 @@ def verify_manifest(path: str, *, require_complete: bool = False) -> bool:
         return False
     has_pending_model_digest = False
     for model in stored_models:
-        model_digest = model.get("sha256")
-        if model_digest == "pending-prewarm":
+        revision = model.get("revision")
+        if revision is not None:
+            if revision == PENDING:
+                has_pending_model_digest = True
+            elif revision != REV_UNKNOWN and not (
+                isinstance(revision, str) and _GIT_REV.fullmatch(revision)
+            ):
+                return False
+            continue
+        model_digest = model.get("sha256")  # legacy manifests
+        if model_digest == PENDING:
             has_pending_model_digest = True
-        elif not isinstance(model_digest, str) or not re.fullmatch(
-            r"sha256:[0-9a-f]{64}", model_digest
-        ):
+        elif not isinstance(model_digest, str) or not _SHA256_REF.fullmatch(model_digest):
             return False
+    if check_live_revisions:
+        live = _model_revisions(stored_ids)
+        for model in stored_models:
+            pinned = model.get("revision")
+            if isinstance(pinned, str) and _GIT_REV.fullmatch(pinned) and live.get(model["id"]) != pinned:
+                return False
     is_complete = (
         manifest.get("image_digest") != "pending-prewarm"
         and manifest.get("sdk_version") != "unknown"
@@ -306,13 +396,23 @@ def main() -> None:
     parser.add_argument("--out", default="freezer/manifest.json")
     parser.add_argument("--verify", default=None, help="verify an existing manifest without rewriting it")
     parser.add_argument(
+        "--check-live-revisions",
+        action="store_true",
+        help="with --verify: compare pinned model revisions to the live SIE catalog",
+    )
+    parser.add_argument(
         "--require-complete",
         action="store_true",
         help="fail when the SIE image, SDK, or model revisions are pending",
     )
     args = parser.parse_args()
+    _load_dotenv()
     if args.verify:
-        is_valid = verify_manifest(args.verify, require_complete=args.require_complete)
+        is_valid = verify_manifest(
+            args.verify,
+            require_complete=args.require_complete,
+            check_live_revisions=args.check_live_revisions,
+        )
         if not is_valid:
             print("FREEZER FAIL")
         elif args.require_complete:
@@ -326,15 +426,18 @@ def main() -> None:
         f.write("\n")
     print(f"froze {args.out} digest={manifest['manifest_digest']}")
     pending = []
-    if manifest["image_digest"] == "pending-prewarm":
-        pending.append("SIE image ID")
+    if manifest["image_digest"] == PENDING:
+        pending.append("SIE image digest (Docker/registry unreachable)")
     if manifest["sdk_version"] == "unknown":
         pending.append("SDK version")
     pending.extend(
         f"model revision {model['id']}"
         for model in manifest["models"]
-        if model["sha256"] == "pending-prewarm"
+        if model.get("revision") == PENDING
     )
+    unknown = [m["id"] for m in manifest["models"] if m.get("revision") == REV_UNKNOWN]
+    if unknown:
+        print(f"revision {REV_UNKNOWN}: {len(unknown)} model(s): " + ", ".join(unknown))
     if pending:
         print("pending pins: " + ", ".join(pending))
 

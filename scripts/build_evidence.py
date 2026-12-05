@@ -12,7 +12,9 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from src.ledger.evidence import (  # noqa: E402
+    EvidenceSourceError,
     build_run_evidence,
+    collect_run_evidence,
     pack,
     sign,
     validate_run_evidence,
@@ -44,6 +46,12 @@ def main() -> None:
                     help="measured prewarm duration; required for run evidence")
     ap.add_argument("--demo-action", action="append", default=[],
                     help="observed demo action; repeat once per case")
+    ap.add_argument("--from-sources", action="store_true",
+                    help="build run evidence from the real ledger + prewarm receipt "
+                         "(default when --run-id is given without --warm-ms/--demo-action)")
+    ap.add_argument("--prewarm", default="logs/prewarm.json", help="prewarm receipt path")
+    ap.add_argument("--prewarm-detail", default="logs/prewarm_detail.json")
+    ap.add_argument("--manifest", default="freezer/manifest.json")
     ap.add_argument("--verify", default=None,
                     help="validate a run-level evidence JSON and exit nonzero on failure")
     # Backwards compat with the pre-lane Makefile/script.
@@ -68,6 +76,31 @@ def main() -> None:
         with open(args.diff_file, encoding="utf-8", errors="replace") as f:
             diff = f.read()
 
+    if args.run_id is not None and (
+        args.from_sources or (args.warm_ms is None and not args.demo_action)
+    ):
+        try:
+            evidence = collect_run_evidence(
+                run_id=args.run_id,
+                worm_path=args.worm or "ledger/audit.jsonl",
+                prewarm_path=args.prewarm,
+                prewarm_detail_path=args.prewarm_detail,
+                manifest_path=args.manifest,
+                base_url=os.environ.get("SIE_BASE_URL"),
+            )
+        except EvidenceSourceError as exc:
+            print(f"EVIDENCE SOURCE ERROR: {exc}")
+            raise SystemExit(2)
+        path = args.out if args.out.endswith(".json") else os.path.join(args.out, "evidence.json")
+        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+        import json
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(evidence, f, indent=2, sort_keys=True)
+            f.write("\n")
+        print(f"wrote {path} [{evidence['verdict']}]")
+        if evidence["warm_ms"] is None:
+            print(f"note: no valid prewarm receipt at {args.prewarm}; warm_ms is null so verdict is FAIL")
+        raise SystemExit(0 if evidence["verdict"] == "PASS" else 1)
     if args.run_id is not None:
         if args.warm_ms is None:
             ap.error("--warm-ms is required for run evidence; do not invent a measurement")

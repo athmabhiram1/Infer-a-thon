@@ -6,6 +6,16 @@ import subprocess
 from src.freezer import freeze
 
 
+import pytest
+
+
+@pytest.fixture(autouse=True)
+def no_network(monkeypatch):
+    """Freezer unit tests never touch Docker registries or the SIE catalog."""
+    monkeypatch.setattr(freeze, "_registry_image_digest", lambda *a, **k: None)
+    monkeypatch.setattr(freeze, "_model_revisions", lambda ids: {})
+
+
 def write_manifest(path, manifest: dict) -> None:
     path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
@@ -31,7 +41,7 @@ def test_verify_manifest_checks_current_image_sdk_and_source_inputs(tmp_path, mo
     path = tmp_path / "manifest.json"
     manifest = freeze.build_manifest()
     for model in manifest["models"]:
-        model["sha256"] = "sha256:" + "b" * 64
+        model["revision"] = "b" * 40
     manifest["manifest_digest"] = freeze.digest_manifest(
         {key: value for key, value in manifest.items() if key != "manifest_digest"}
     )
@@ -195,3 +205,69 @@ def _git(repository, *args: str) -> subprocess.CompletedProcess[str]:
         check=True,
         text=True,
     )
+
+
+def _rewrite(path, manifest) -> None:
+    manifest["manifest_digest"] = freeze.digest_manifest(
+        {k: v for k, v in manifest.items() if k != "manifest_digest"}
+    )
+    write_manifest(path, manifest)
+
+
+def test_registry_digest_is_recorded_when_image_not_local(tmp_path, monkeypatch) -> None:
+    simulate_clean_worktree(monkeypatch)
+    digest = "sha256:" + "c" * 64
+    monkeypatch.setattr(freeze, "_docker_image_digest", lambda: None)
+    monkeypatch.setattr(freeze, "_registry_image_digest", lambda *a, **k: digest)
+    manifest = freeze.build_manifest()
+    assert manifest["image_digest"] == digest
+    assert manifest["image_digest_source"] == "registry-manifest-list"
+    path = tmp_path / "m.json"
+    write_manifest(path, manifest)
+    assert freeze.verify_manifest(str(path), require_complete=True)
+    monkeypatch.setattr(freeze, "_registry_image_digest", lambda *a, **k: "sha256:" + "d" * 64)
+    assert not freeze.verify_manifest(str(path)), "moved tag must fail"
+    monkeypatch.setattr(freeze, "_registry_image_digest", lambda *a, **k: None)
+    assert not freeze.verify_manifest(str(path)), "unreachable registry fails closed"
+
+
+def test_models_record_api_revisions_or_explicit_unknown(tmp_path, monkeypatch) -> None:
+    simulate_clean_worktree(monkeypatch)
+    monkeypatch.setattr(freeze, "_docker_image_digest", lambda: "sha256:" + "a" * 64)
+    monkeypatch.setattr(freeze, "_model_revisions", lambda ids: {"BAAI/bge-m3": "5" * 40})
+    manifest = freeze.build_manifest()
+    by_id = {m["id"]: m["revision"] for m in manifest["models"]}
+    assert by_id["BAAI/bge-m3"] == "5" * 40
+    assert all(v == "unknown-not-exposed-by-api" for k, v in by_id.items() if k != "BAAI/bge-m3")
+    assert "pending-prewarm" not in json.dumps(manifest)
+    path = tmp_path / "m.json"
+    write_manifest(path, manifest)
+    assert freeze.verify_manifest(str(path), require_complete=True)
+    # live drift check
+    monkeypatch.setattr(freeze, "_model_revisions", lambda ids: {"BAAI/bge-m3": "6" * 40})
+    assert freeze.verify_manifest(str(path))
+    assert not freeze.verify_manifest(str(path), check_live_revisions=True)
+
+
+def test_invalid_or_pending_revision_handling(tmp_path, monkeypatch) -> None:
+    simulate_clean_worktree(monkeypatch)
+    monkeypatch.setattr(freeze, "_docker_image_digest", lambda: "sha256:" + "a" * 64)
+    path = tmp_path / "m.json"
+    manifest = freeze.build_manifest()
+    manifest["models"][0]["revision"] = "not-a-sha"
+    _rewrite(path, manifest)
+    assert not freeze.verify_manifest(str(path))
+    manifest["models"][0]["revision"] = "pending-prewarm"
+    _rewrite(path, manifest)
+    assert freeze.verify_manifest(str(path))
+    assert not freeze.verify_manifest(str(path), require_complete=True)
+
+
+def test_real_image_ref_drift_still_fails(tmp_path, monkeypatch) -> None:
+    simulate_clean_worktree(monkeypatch)
+    monkeypatch.setattr(freeze, "_docker_image_digest", lambda: "sha256:" + "a" * 64)
+    path = tmp_path / "m.json"
+    write_manifest(path, freeze.build_manifest())
+    assert freeze.verify_manifest(str(path), require_complete=True)
+    monkeypatch.setattr(freeze, "_docker_image_digest", lambda: "sha256:" + "e" * 64)
+    assert not freeze.verify_manifest(str(path))
