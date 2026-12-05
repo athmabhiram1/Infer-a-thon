@@ -16,6 +16,14 @@ deterministic fixtures, not a live SIE or `/gate` demonstration.
 - **Illustrative:** a visual aid only. Replace it with a ledger/evidence value
   before presenting it as measured.
 
+## Setup before recording
+
+Docker runs the API against SIE Serverless (see `docs/RUNBOOK.md`):
+`docker compose up -d --build --wait`, then `python scripts/prewarm.py`. Show the
+SIE calls on screen: the prewarm output, `python scripts/sie_live_demo.py`, and
+the `/gate` response. Never show `.env` or the key. Leak scan, narration and
+decide are not called by `/gate`; do not present them as live gate features.
+
 ## Beats
 
 ### Live SIE score proof (capture separately from the 90-second gate demo)

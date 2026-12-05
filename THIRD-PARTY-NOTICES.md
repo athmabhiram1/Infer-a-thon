@@ -7,8 +7,8 @@ package metadata checked 2026-12-04. Re-verify with `pip show <pkg>` at build ti
 if any license below has changed, update this file before submitting.
 
 ## Apache-2.0 (include license text + attribution; no other action)
-- `sie-sdk` / SIE server — https://github.com/superlinked/sie — Apache-2.0 (PyPI `sie-sdk v0.10.1`, repo license, `docs/reference/contributing`)
-- `lancedb` — https://github.com/lancedb/lancedb — Apache-2.0 (`LICENSE` at repo root)
+- `sie-sdk` / SIE server — https://github.com/superlinked/sie — Apache-2.0 (PyPI `sie-sdk` 0.11.6 JSON metadata, license field "Apache-2.0", checked 2026-12-05; pinned in `requirements.txt`)
+- `lancedb` — https://github.com/lancedb/lancedb — Apache-2.0 (`LICENSE` at repo root; PyPI classifier "Apache Software License", checked 2026-12-05)
 - `detect-secrets` (Yelp) — https://github.com/Yelp/detect-secrets — Apache-2.0
 - `bandit` (PyCQA) — https://github.com/PyCQA/bandit — Apache-2.0
 - `prometheus-client` — https://github.com/prometheus/client_python — Apache-2.0
@@ -36,6 +36,13 @@ if any license below has changed, update this file before submitting.
 - `trufflehog` — https://github.com/trufflesecurity/trufflehog — AGPL-3.0 since v3.0.
   CI subprocess use only, unmodified binary. Never copy code into this repo.
   Never offer scanning as a network service.
+
+## Transitive dependencies and scope
+Every direct package in `requirements.txt` is listed above (sie-sdk, cryptography, fastapi, uvicorn, pyyaml,
+httpx, pytest, detect-secrets, bandit, networkx, GitPython, lancedb, scikit-learn, prometheus-client, numpy).
+Transitive dependencies (for example `pydantic`, `starlette`, and the `sie-sdk` requirements `aiohttp`,
+`msgpack`, `pillow`, `websockets`) are not individually audited here; run `pip-licenses` before redistribution.
+`cosign`, `gitleaks` and `trufflehog` are binaries, not pip packages.
 
 ## Model weights (never distributed — API calls only, no action beyond noting)
 - Served via SIE (`BAAI/bge-m3`, `Qwen/Qwen3-Reranker-4B` (+0.6B cheap alt),
