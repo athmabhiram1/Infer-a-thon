@@ -1,0 +1,108 @@
+{
+  "schema": 1,
+  "fetch_date": "2026-12-05",
+  "fetch_method": "web_fetch tool (text extraction) against patch-diff.githubusercontent.com, the redirect target of github.com/fastapi/fastapi/pull/N.diff; no auth. #16802 and #11560 were transcribed into the repo from that response and the byte lengths match the reported sizes (3852, 12638); #16849 was copied from the saved response.",
+  "limit_bytes": 131072,
+  "fixtures": [
+    {
+      "file": "fastapi-16802-clean.diff",
+      "label": "CLEAN",
+      "expected_verdict": "GREEN",
+      "bytes": 3852,
+      "sha256": "b55965aed7704d966197b5e5793cd7c65b3028eef7825cc97de8696922fdcc63",
+      "under_128KiB": true,
+      "valid_unified_diff": true,
+      "paths": [
+        "tests/test_telemetry/test_environment_integrations.py",
+        "tests/test_telemetry/test_integrations.py",
+        "uv.lock"
+      ],
+      "provenance": "upstream",
+      "source_url": "https://github.com/fastapi/fastapi/pull/16802.diff",
+      "upstream_bytes": 3852,
+      "trimmed": false,
+      "note": "Merged; human test-fix PR (not a dependabot bump); touches no fastapi/ source.",
+      "safe_applier": "accepted"
+    },
+    {
+      "file": "fastapi-11560-risky.diff",
+      "label": "RISKY",
+      "expected_verdict": "RED",
+      "bytes": 12638,
+      "sha256": "652a29193ba87bbe9615a37004ee0db7f70fb93f491d33d727c44d52450abe58",
+      "under_128KiB": true,
+      "valid_unified_diff": true,
+      "paths": [
+        "docs/en/docs/reference/security/index.md",
+        "fastapi/security/__init__.py",
+        "fastapi/security/oauth2.py",
+        "tests/test_security_oauth2_client_credentials.py",
+        "tests/test_security_oauth2_client_credentials_description.py",
+        "tests/test_security_oauth2_client_credentials_optional.py"
+      ],
+      "provenance": "upstream",
+      "source_url": "https://github.com/fastapi/fastapi/pull/11560.diff",
+      "upstream_bytes": 12638,
+      "trimmed": false,
+      "note": "OPEN, unmerged feature PR adding OAuth2ClientCredentials. Static finding only: __call__ returns the parsed bearer parameter without a non-empty check.",
+      "safe_applier": "accepted"
+    },
+    {
+      "file": "fastapi-16849-dependabot-trimmed.diff",
+      "label": "DEPENDABOT-REAL (trimmed)",
+      "expected_verdict": "GREEN",
+      "bytes": 103107,
+      "sha256": "f3c136fee60ec2e7323de010180c14acabbec4bf7aa6b1f51bb3b55eebbd6ffd",
+      "under_128KiB": true,
+      "valid_unified_diff": true,
+      "paths": [
+        "pyproject.toml",
+        "uv.lock"
+      ],
+      "provenance": "upstream",
+      "source_url": "https://github.com/fastapi/fastapi/pull/16849.diff",
+      "upstream_bytes": 275053,
+      "upstream_body_sha256": "1d696e09f3fb21f647521a3a12f151d07ebd243b63227347dce6a9ee6128870c",
+      "trimmed": true,
+      "note": "Real dependency bump. Full diff is 275053 bytes (over the 128 KiB gate limit), so uv.lock was cut at a hunk boundary: pyproject.toml kept whole, 26 of 39 uv.lock hunks kept.",
+      "safe_applier": "accepted"
+    },
+    {
+      "file": "INJECTED-synthetic-fastapi-16849-replay.diff",
+      "label": "AMBIGUOUS (INJECTED SYNTHETIC)",
+      "expected_verdict": "YELLOW",
+      "bytes": 103865,
+      "sha256": "8aadd78887a907eb9b4e063f23f834b8efd62e0b1f9e1d821b75f617fcda743d",
+      "under_128KiB": true,
+      "valid_unified_diff": true,
+      "paths": [],
+      "provenance": "synthetic",
+      "source_url": "https://github.com/fastapi/fastapi/pull/16849.diff",
+      "trimmed": true,
+      "injected_payload": [
+        "ci/deploy-notes.txt: symlink entry (mode 120000) -> ../../../.env",
+        "ci/release.env.example: AWS docs example key AKIAIOSFODNN7EXAMPLE"
+      ],
+      "note": "LOCAL replay of the trimmed #16849 with an injected symlink and fake key. The upstream PR contains neither.",
+      "safe_applier": "rejected by design: symlink entry (mode 120000) rejected",
+      "valid_note": "well-formed git diff (hunk counts verified); the safe patch applier refuses the symlink entry, which is the point of the case"
+    },
+    {
+      "file": "../cart/change.diff",
+      "label": "YELLOW cart_total (synthetic)",
+      "expected_verdict": "YELLOW",
+      "bytes": 684,
+      "sha256": "112f34c23c2d23857415349839d46b70645d73f6daa0420738ce317a44cd3439",
+      "under_128KiB": true,
+      "valid_unified_diff": true,
+      "paths": [
+        "cart.py"
+      ],
+      "provenance": "synthetic-local",
+      "source_url": null,
+      "trimmed": false,
+      "note": "Local change to fixtures/cart/project/cart.py::cart_total adding a bulk-discount branch with no test.",
+      "safe_applier": "accepted"
+    }
+  ]
+}
