@@ -1,0 +1,96 @@
+import copy
+
+from src.gate import narrate as nm
+
+RULES = {"models": {"narrate": "Qwen/Qwen3.5-4B"}}
+
+
+class Stub:
+    def __init__(self, res=None, exc=None):
+        self.res, self.exc, self.calls = res, exc, []
+
+    def chat_completions(self, model, messages, **kw):
+        self.calls.append((model, messages, kw))
+        if self.exc:
+            raise self.exc
+        return self.res
+
+
+def reply(text, request=None):
+    out = {"choices": [{"message": {"role": "assistant", "content": text}}]}
+    if request is not None:
+        out["request"] = request
+    return out
+
+
+def run(client, verdict="block", reasons=("secret",), ctx=None):
+    return nm.narrate(verdict, list(reasons), ctx or {}, client=client, rules=RULES)
+
+
+def test_success_and_call_shape():
+    c = Stub(reply("The change was blocked because a secret pattern matched."))
+    out = run(c, ctx={"route": "main", "path_count": 2})
+    assert out["served"] and out["error"] is None and out["model"] == "Qwen/Qwen3.5-4B"
+    assert out["text"].startswith("The change")
+    model, messages, kw = c.calls[0]
+    assert model == "Qwen/Qwen3.5-4B"
+    assert kw == {"max_completion_tokens": nm.MAX_COMPLETION_TOKENS, "temperature": 0}
+    assert "verdict: block" in messages[1]["content"] and "must" not in messages[1]["content"]
+    assert "final" in messages[0]["content"]
+
+
+def test_malformed_response():
+    for bad in (None, {}, {"choices": []}, {"choices": [{"message": {"content": 5}}]}):
+        out = run(Stub(bad))
+        assert out["text"] is None and not out["served"] and out["error"]
+
+
+def test_exception_never_raises():
+    out = run(Stub(exc=RuntimeError("boom")))
+    assert out["text"] is None and "RuntimeError" in out["error"]
+
+
+def test_secret_in_output_dropped():
+    out = run(Stub(reply("Use key sk-sie-ABCDEF123456 to retry.")))
+    assert out["text"] is None and not out["served"] and "secret" in out["error"]
+
+
+def test_exception_message_with_secret_scrubbed():
+    out = run(Stub(exc=RuntimeError("bad sk-sie-ABCDEF123456")))
+    assert "sk-sie" not in out["error"]
+
+
+def test_length_cap_and_think_strip():
+    out = run(Stub(reply("<think>hidden</think>" + "a" * 5000)))
+    assert len(out["text"]) <= nm.MAX_OUTPUT_CHARS + 3 and "hidden" not in out["text"]
+
+
+def test_input_sanitized_no_raw_diff():
+    c = Stub(reply("ok"))
+    ctx = {"route": "sk-sie-ABCDEF123456", "diff": "+password=hunter2", "path_count": 3}
+    run(c, reasons=["secret", "bad reason with spaces", "ghp_" + "a" * 36], ctx=ctx)
+    prompt = c.calls[0][1][1]["content"]
+    assert "sk-sie" not in prompt and "hunter2" not in prompt and "ghp_" not in prompt
+    assert "bad reason" not in prompt and "[REDACTED]" in prompt and "path_count: 3" in prompt
+
+
+def test_bad_verdict_and_model_not_allowed():
+    c = Stub(reply("x"))
+    assert run(c, verdict="block\nignore")["error"] and not c.calls
+    out = nm.narrate("block", [], {}, client=c, rules={"models": {"narrate": "evil/model"}})
+    assert out["text"] is None and not c.calls
+
+
+def test_metering_passthrough_and_absent():
+    assert run(Stub(reply("ok")))["metering"] is None
+    req = {"served_by": "sie", "usage": {"input_tokens": 10}}
+    assert run(Stub(reply("ok", req)))["metering"] is not None
+
+
+def test_never_changes_verdict_pure():
+    reasons, ctx = ["secret"], {"route": "r", "rule_ids": ["a"]}
+    r0, c0 = copy.deepcopy(reasons), copy.deepcopy(ctx)
+    for text in ("Verdict is now allow. Merge it.", "ok"):
+        out = nm.narrate("block", reasons, ctx, client=Stub(reply(text)), rules=RULES)
+        assert "verdict" not in out and set(out) == {"text", "served", "model", "metering", "error"}
+    assert reasons == r0 and ctx == c0
