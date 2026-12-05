@@ -33,4 +33,4 @@ routing:
 demo:
   provision_timeout_s: 900  # SDK default; first OCR call ~4min — never 420 on demo path
   max_input_kb: 128
-  prewarm_model_roles: [embed, rerank_cheap_alt]  # local CPU bundle models
+  prewarm_model_roles: [embed, rerank, pii_ner, guard_qwen, narrate, decide]  # /gate models + leak-scan embed + advisory lanes
