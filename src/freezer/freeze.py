@@ -213,6 +213,11 @@ def _model_revisions(ids: list[str]) -> dict[str, str]:
     any connection failure, yields no entry (caller records REV_UNKNOWN).
     """
     try:
+        import os
+        import sys
+        root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        if root not in sys.path:  # `python src/freezer/freeze.py` has src/freezer on sys.path
+            sys.path.insert(0, root)
         from src.gate.sie_client import make_client
         models = make_client("embed").list_models()
     except Exception:
