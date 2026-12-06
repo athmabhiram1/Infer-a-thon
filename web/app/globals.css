@@ -1,49 +1,412 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
 
-@layer base {
-  :root {
-    --background: 0 0% 100%;
-    --foreground: 222.2 84% 4.9%;
-    --card: 0 0% 100%;
-    --card-foreground: 222.2 84% 4.9%;
-    --primary: 222.2 47.4% 11.2%;
-    --primary-foreground: 210 40% 98%;
-    --secondary: 210 40% 96.1%;
-    --secondary-foreground: 222.2 47.4% 11.2%;
-    --muted: 210 40% 96.1%;
-    --muted-foreground: 215.4 16.3% 46.9%;
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 214.3 31.8% 91.4%;
-    --radius: 0.5rem;
+/* ------------------------------------------------------------------
+   BatonGate "Press Room" tokens. Single source of truth for colour,
+   type and motion. No hex values anywhere else in the app.
+   Light is the default; Night Press is [data-theme="night"] on <html>.
+   `.theme-night` re-applies Night values to a subtree (ink bands).
+   ------------------------------------------------------------------ */
+:root {
+  --bg: #f5efe4;
+  --surface: #ede4d3;
+  --surface-2: #e2d6c0;
+  --line: #cdbfa6;
+  --text: #1e1a17;
+  --text-muted: #5a5047;
+  --text-dim: #665c50;
+  --accent: #5b2245;
+  --accent-hover: #431833;
+  --on-accent: #f5efe4;
+  --accent-wash: #f0d9df;
+  --green: #4f7a3a;
+  --on-green: #f7f2e8;
+  --yellow: #d99a00;
+  --on-yellow: #1e1a17;
+  --red: #b3261e;
+  --on-red: #f5efe4;
+  --hard-shadow: 3px 3px 0 var(--line);
+  color-scheme: light;
+}
+
+[data-theme="night"],
+.theme-night {
+  --bg: #171310;
+  --surface: #211b17;
+  --surface-2: #2d2520;
+  --line: #3e342d;
+  --text: #f1e9db;
+  --text-muted: #c4b9a8;
+  --text-dim: #9c9080;
+  --accent: #d49bb8;
+  --accent-hover: #e4b4c9;
+  --on-accent: #171310;
+  --accent-wash: #3a2531;
+  --green: #6fa355;
+  --on-green: #171310;
+  --yellow: #f0b429;
+  --on-yellow: #171310;
+  --red: #e0534a;
+  --on-red: #171310;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--line);
+  --color-text: var(--text);
+  --color-text-muted: var(--text-muted);
+  --color-text-dim: var(--text-dim);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-on-accent: var(--on-accent);
+  --color-accent-wash: var(--accent-wash);
+  --color-green: var(--green);
+  --color-on-green: var(--on-green);
+  --color-yellow: var(--yellow);
+  --color-on-yellow: var(--on-yellow);
+  --color-red: var(--red);
+  --color-on-red: var(--on-red);
+
+  --font-display: var(--font-gelasio), Georgia, "Times New Roman", serif;
+  --font-sans: var(--font-lato), system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: var(--font-red-hat-mono), ui-monospace, "Cascadia Code", Consolas, monospace;
+
+  --radius-xs: 2px;
+  --radius-sm: 2px;
+  --radius-md: 2px;
+  --radius-lg: 2px;
+  --shadow-hard: var(--hard-shadow);
+  --breakpoint-xs: 30rem;
+}
+
+html {
+  background: var(--bg);
+  scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 21px;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  min-height: 100vh;
+}
+
+/* Paper noise: fixed SVG feTurbulence overlay at ~3.5% opacity. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  pointer-events: none;
+  opacity: 0.035;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+}
+[data-theme="night"] body::before {
+  filter: invert(1);
+}
+
+::selection {
+  background: var(--accent-wash);
+  color: var(--text);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+a {
+  color: inherit;
+}
+
+/* ------------------------------ type scale ------------------------------ */
+@layer components {
+  .t-display-xl {
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: clamp(56px, 6.2vw, 96px);
+    line-height: 1.04;
+    letter-spacing: -0.025em;
   }
-  .dark {
-    --background: 222.2 84% 4.9%;
-    --foreground: 210 40% 98%;
-    --card: 222.2 84% 4.9%;
-    --card-foreground: 210 40% 98%;
-    --primary: 210 40% 98%;
-    --primary-foreground: 222.2 47.4% 11.2%;
-    --secondary: 217.2 32.6% 17.5%;
-    --secondary-foreground: 210 40% 98%;
-    --muted: 217.2 32.6% 17.5%;
-    --muted-foreground: 215 20.2% 65.1%;
-    --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 217.2 32.6% 17.5%;
+  .t-display-lg {
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 40px;
+    line-height: 46px;
+    letter-spacing: -0.015em;
   }
-  * {
-    @apply border-border;
+  .t-headline {
+    font-family: var(--font-display);
+    font-weight: 600;
+    font-size: 24px;
+    line-height: 30px;
   }
-  body {
-    @apply bg-background text-foreground;
+  .t-body-lg {
+    font-size: 17px;
+    line-height: 26px;
+  }
+  .t-body {
+    font-size: 14px;
+    line-height: 21px;
+  }
+  .t-label {
+    font-size: 12px;
+    line-height: 16px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+  .t-mono {
+    font-family: var(--font-mono);
+    font-size: 13px;
+    line-height: 20px;
+    font-variant-numeric: tabular-nums;
+  }
+  .t-mono-sm {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    line-height: 16px;
+    font-variant-numeric: tabular-nums;
+  }
+  @media (max-width: 640px) {
+    .t-display-lg {
+      font-size: 32px;
+      line-height: 38px;
+    }
   }
 }
 
-/* Designer theme values live in the landing lane: web/theme/tokens.css.
-   Brand tokens load LAST so they override the shadcn defaults above.
-   (Resolved on merge: tokens.css ships real values; the import below is active.)
-   Fallback while absent: shadcn default theme above, so `npm run build` stays green. */
-@import "../theme/tokens.css";
+/* ------------------------------- layout --------------------------------- */
+.container-page {
+  width: 100%;
+  max-width: 1360px;
+  margin-inline: auto;
+  padding-inline: 16px;
+}
+@media (min-width: 640px) {
+  .container-page {
+    padding-inline: 32px;
+  }
+}
+
+.skip-link {
+  position: absolute;
+  left: 16px;
+  top: -64px;
+  z-index: 200;
+  background: var(--accent);
+  color: var(--on-accent);
+  padding: 8px 14px;
+  border-radius: 2px;
+  font-weight: 700;
+  transition: top 120ms;
+}
+.skip-link:focus {
+  top: 12px;
+}
+
+/* ------------------------------- motion --------------------------------- */
+@keyframes route-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+.route-in {
+  animation: route-in 180ms ease-out both;
+}
+
+@keyframes word-up {
+  from { transform: translateY(108%); }
+  to { transform: none; }
+}
+.wr-word {
+  display: inline-block;
+  overflow: hidden;
+  vertical-align: bottom;
+  padding-bottom: 0.14em;
+  margin-bottom: -0.14em;
+  padding-right: 0.06em;
+  margin-right: -0.06em;
+}
+.wr-inner {
+  display: inline-block;
+  animation: word-up 600ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: var(--d, 0ms);
+}
+
+@keyframes bar-grow {
+  from { background-size: 0 6px; }
+  to { background-size: 100% 6px; }
+}
+/* 6px accent bar drawn under an inline phrase; survives line wraps. */
+.accent-bar {
+  background-image: linear-gradient(var(--accent), var(--accent));
+  background-repeat: no-repeat;
+  background-position: 0 calc(100% - 0.02em);
+  background-size: 100% 6px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  animation: bar-grow 500ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: var(--bar-delay, 1100ms);
+}
+@keyframes stamp-land {
+  from { transform: scale(1.25) rotate(calc(var(--rot, 0deg) + 4deg)); opacity: 0.4; }
+  to { transform: scale(1) rotate(var(--rot, 0deg)); opacity: 1; }
+}
+@keyframes stamp-ring {
+  from { transform: scale(1); opacity: 0.55; }
+  to { transform: scale(1.5); opacity: 0; }
+}
+.stamp {
+  transform: rotate(var(--rot, 0deg));
+}
+.stamp-animate {
+  animation: stamp-land 220ms cubic-bezier(0.2, 0.9, 0.3, 1.1) both;
+}
+.stamp-ring {
+  position: absolute;
+  inset: 0;
+  border: 2px solid currentColor;
+  border-radius: 2px;
+  pointer-events: none;
+  opacity: 0;
+  animation: stamp-ring 420ms ease-out 200ms both;
+}
+
+@keyframes baton-squash {
+  0% { transform: scaleY(1); }
+  40% { transform: scaleY(0.85); }
+  100% { transform: scaleY(1); }
+}
+.baton-squash {
+  animation: baton-squash 120ms ease-out both;
+}
+@keyframes dot-pulse {
+  0%, 100% { opacity: 0.25; transform: translateY(0); }
+  50% { opacity: 1; transform: translateY(-2px); }
+}
+.dots-ask > i {
+  display: inline-block;
+  width: 4px;
+  height: 4px;
+  background: var(--accent);
+  margin-right: 3px;
+  animation: dot-pulse 720ms ease-in-out infinite;
+}
+.dots-ask > i:nth-child(2) { animation-delay: 120ms; }
+.dots-ask > i:nth-child(3) { animation-delay: 240ms; }
+
+@keyframes status-pulse {
+  0% { box-shadow: 0 0 0 0 var(--accent); opacity: 1; }
+  70% { box-shadow: 0 0 0 6px transparent; }
+  100% { box-shadow: 0 0 0 0 transparent; }
+}
+.status-pulse {
+  animation: status-pulse 1.8s ease-out infinite;
+}
+
+@keyframes shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+.skeleton {
+  background: linear-gradient(90deg, var(--surface) 25%, var(--surface-2) 50%, var(--surface) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.6s linear infinite;
+  border-radius: 2px;
+}
+
+/* Reveal: rule draws left to right, children rise 8px. Once. */
+.reveal-rise {
+  opacity: 0;
+  transform: translateY(8px);
+  transition: opacity 500ms ease-out, transform 500ms ease-out;
+  transition-delay: var(--d, 0ms);
+}
+.reveal-rule::before {
+  content: "";
+  display: block;
+  height: 1px;
+  background: var(--line);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 500ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition-delay: var(--d, 0ms);
+  margin-bottom: 16px;
+}
+.reveal-in.reveal-rise {
+  opacity: 1;
+  transform: none;
+}
+.reveal-in.reveal-rule::before {
+  transform: scaleX(1);
+}
+
+@keyframes row-rise {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+.row-rise {
+  animation: row-rise 400ms ease-out both;
+  animation-delay: var(--d, 0ms);
+}
+.row-edge > td:first-child,
+.row-edge > th:first-child {
+  box-shadow: inset 4px 0 0 var(--edge, transparent);
+}
+
+@keyframes toast-in {
+  from { opacity: 0; transform: translate(-50%, 8px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+
+/* Receipt tear edges */
+.receipt {
+  position: relative;
+  background: var(--surface);
+}
+.receipt::before,
+.receipt::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 6px;
+  background:
+    linear-gradient(135deg, var(--bg) 3px, transparent 0) 0 0 / 8px 6px repeat-x,
+    linear-gradient(225deg, var(--bg) 3px, transparent 0) 0 0 / 8px 6px repeat-x;
+}
+.receipt::before { top: -1px; }
+.receipt::after { bottom: -1px; transform: scaleY(-1); }
+
+/* Hairline links in running text */
+.link-rule {
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-underline-offset: 4px;
+  text-decoration-thickness: 1px;
+  transition: text-decoration-color 120ms, color 120ms;
+}
+.link-rule:hover {
+  text-decoration-color: var(--accent);
+  color: var(--accent);
+}
+
+/* ---------------------------- reduced motion ---------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+  .reveal-rise { opacity: 1; transform: none; }
+  .reveal-rule::before { transform: scaleX(1); }
+  .stamp-ring { display: none; }
+}
