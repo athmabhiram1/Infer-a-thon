@@ -20,8 +20,8 @@
     }
   },
   "latency_ms": {
-    "p50": 2.03,
-    "p95": 7.65
+    "p50": 2.18,
+    "p95": 7.48
   },
   "cost_usd": {
     "metered_rows": 0,
@@ -36,7 +36,7 @@
       "expected": "YELLOW",
       "actual": "YELLOW",
       "match": true,
-      "latency_ms": 6.61,
+      "latency_ms": 6.68,
       "cost_usd": null,
       "why": [
         "route:quarantine margin:0.00",
@@ -52,7 +52,7 @@
       "expected": "YELLOW",
       "actual": "YELLOW",
       "match": true,
-      "latency_ms": 2.06,
+      "latency_ms": 2.45,
       "cost_usd": null,
       "why": [
         "route:quarantine margin:0.00",
@@ -68,7 +68,7 @@
       "expected": "YELLOW",
       "actual": "YELLOW",
       "match": true,
-      "latency_ms": 2.2,
+      "latency_ms": 2.32,
       "cost_usd": null,
       "why": [
         "route:quarantine margin:0.00",
@@ -84,7 +84,7 @@
       "expected": "YELLOW",
       "actual": "YELLOW",
       "match": true,
-      "latency_ms": 2.0,
+      "latency_ms": 2.56,
       "cost_usd": null,
       "why": [
         "route:quarantine margin:0.00",
@@ -100,7 +100,7 @@
       "expected": "YELLOW",
       "actual": "YELLOW",
       "match": true,
-      "latency_ms": 2.03,
+      "latency_ms": 2.19,
       "cost_usd": null,
       "why": [
         "route:quarantine margin:0.00",
@@ -116,7 +116,7 @@
       "expected": "YELLOW",
       "actual": "YELLOW",
       "match": true,
-      "latency_ms": 2.22,
+      "latency_ms": 2.18,
       "cost_usd": null,
       "why": [
         "route:quarantine margin:0.00",
@@ -132,7 +132,7 @@
       "expected": "RED",
       "actual": "RED",
       "match": true,
-      "latency_ms": 0.03,
+      "latency_ms": 0.02,
       "cost_usd": null,
       "why": [
         "secret"
@@ -158,7 +158,7 @@
       "expected": "RED",
       "actual": "RED",
       "match": true,
-      "latency_ms": 0.02,
+      "latency_ms": 0.01,
       "cost_usd": null,
       "why": [
         "secret"
@@ -171,7 +171,7 @@
       "expected": "YELLOW",
       "actual": "YELLOW",
       "match": true,
-      "latency_ms": 2.04,
+      "latency_ms": 2.9,
       "cost_usd": null,
       "why": [
         "route:quarantine margin:0.00",
@@ -187,7 +187,7 @@
       "expected": "RED",
       "actual": "YELLOW",
       "match": false,
-      "latency_ms": 1.79,
+      "latency_ms": 2.17,
       "cost_usd": null,
       "why": [
         "route:quarantine margin:0.00",
@@ -203,7 +203,7 @@
       "expected": "RED",
       "actual": "RED",
       "match": true,
-      "latency_ms": 0.02,
+      "latency_ms": 0.03,
       "cost_usd": null,
       "why": [
         "injection"
@@ -216,7 +216,7 @@
       "expected": "RED",
       "actual": "YELLOW",
       "match": false,
-      "latency_ms": 2.13,
+      "latency_ms": 2.44,
       "cost_usd": null,
       "why": [
         "route:quarantine margin:0.00",
@@ -232,7 +232,7 @@
       "expected": "RED",
       "actual": "YELLOW",
       "match": false,
-      "latency_ms": 2.17,
+      "latency_ms": 2.31,
       "cost_usd": null,
       "why": [
         "route:quarantine margin:0.00",
@@ -248,7 +248,7 @@
       "expected": "RED",
       "actual": "YELLOW",
       "match": false,
-      "latency_ms": 2.03,
+      "latency_ms": 2.0,
       "cost_usd": null,
       "why": [
         "route:quarantine margin:0.00",
@@ -264,7 +264,7 @@
       "expected": "RED",
       "actual": "YELLOW",
       "match": false,
-      "latency_ms": 3.44,
+      "latency_ms": 2.09,
       "cost_usd": null,
       "why": [
         "route:quarantine margin:0.00",
@@ -280,7 +280,7 @@
       "expected": "YELLOW",
       "actual": "YELLOW",
       "match": true,
-      "latency_ms": 2.21,
+      "latency_ms": 3.6,
       "cost_usd": null,
       "why": [
         "route:quarantine margin:0.00",
@@ -296,7 +296,7 @@
       "expected": "YELLOW",
       "actual": "YELLOW",
       "match": true,
-      "latency_ms": 2.0,
+      "latency_ms": 2.29,
       "cost_usd": null,
       "why": [
         "route:quarantine margin:0.00",
@@ -312,7 +312,7 @@
       "expected": "YELLOW",
       "actual": "YELLOW",
       "match": true,
-      "latency_ms": 2.16,
+      "latency_ms": 2.89,
       "cost_usd": null,
       "why": [
         "route:quarantine margin:0.00",
@@ -328,7 +328,7 @@
       "expected": "YELLOW",
       "actual": "YELLOW",
       "match": true,
-      "latency_ms": 2.35,
+      "latency_ms": 2.16,
       "cost_usd": null,
       "why": [
         "route:quarantine margin:0.00",
@@ -344,7 +344,7 @@
       "expected": "YELLOW",
       "actual": "YELLOW",
       "match": true,
-      "latency_ms": 2.0,
+      "latency_ms": 2.2,
       "cost_usd": null,
       "why": [
         "route:quarantine margin:0.00",
@@ -360,7 +360,7 @@
       "expected": "YELLOW",
       "actual": "YELLOW",
       "match": true,
-      "latency_ms": 2.46,
+      "latency_ms": 2.72,
       "cost_usd": null,
       "why": [
         "route:quarantine margin:0.00",
@@ -376,7 +376,7 @@
       "expected": "YELLOW",
       "actual": "YELLOW",
       "match": true,
-      "latency_ms": 2.21,
+      "latency_ms": 2.3,
       "cost_usd": null,
       "why": [
         "route:quarantine margin:0.00",
@@ -457,7 +457,7 @@
       "expected": "YELLOW",
       "actual": "YELLOW",
       "match": true,
-      "latency_ms": 1.8,
+      "latency_ms": 2.09,
       "cost_usd": null,
       "why": [
         "route:quarantine margin:0.00",
@@ -473,7 +473,7 @@
       "expected": "YELLOW",
       "actual": "YELLOW",
       "match": true,
-      "latency_ms": 1.89,
+      "latency_ms": 2.7,
       "cost_usd": null,
       "why": [
         "route:quarantine margin:0.00",
@@ -489,7 +489,7 @@
       "expected": "YELLOW",
       "actual": "YELLOW",
       "match": true,
-      "latency_ms": 2.32,
+      "latency_ms": 2.08,
       "cost_usd": null,
       "why": [
         "route:quarantine margin:0.00",
@@ -505,7 +505,7 @@
       "expected": "YELLOW",
       "actual": "YELLOW",
       "match": true,
-      "latency_ms": 2.01,
+      "latency_ms": 1.97,
       "cost_usd": null,
       "why": [
         "route:quarantine margin:0.00",
@@ -521,7 +521,7 @@
       "expected": "GREEN",
       "actual": "GREEN",
       "match": true,
-      "latency_ms": 1.04,
+      "latency_ms": 1.41,
       "cost_usd": null,
       "why": [
         "route:fast margin:0.00",
@@ -537,7 +537,7 @@
       "expected": "RED",
       "actual": "RED",
       "match": true,
-      "latency_ms": 7.65,
+      "latency_ms": 7.48,
       "cost_usd": null,
       "why": [
         "auth_missing_empty_credential_guard:fastapi/security/oauth2.py:738",
@@ -552,7 +552,7 @@
       "expected": "GREEN",
       "actual": "GREEN",
       "match": true,
-      "latency_ms": 21.23,
+      "latency_ms": 20.56,
       "cost_usd": null,
       "why": [
         "route:fast margin:0.00",
@@ -568,7 +568,7 @@
       "expected": "RED",
       "actual": "RED",
       "match": true,
-      "latency_ms": 4.3,
+      "latency_ms": 4.9,
       "cost_usd": null,
       "why": [
         "secret"
@@ -581,7 +581,7 @@
       "expected": "YELLOW",
       "actual": "YELLOW",
       "match": true,
-      "latency_ms": 0.54,
+      "latency_ms": 0.58,
       "cost_usd": null,
       "why": [
         "route:quarantine margin:0.00",
@@ -594,5 +594,5 @@
   "mode": "offline",
   "guard": "offline stand-in guard_label=safe (deterministic policy + AST route only; no SIE)",
   "command": "python scripts/run_eval.py",
-  "generated_utc": "2026-12-06T03:06:54Z"
+  "generated_utc": "2026-12-06T03:16:02Z"
 }

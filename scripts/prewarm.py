@@ -1,4 +1,4 @@
-"""Prewarm every SIE model the /gate path calls and publish the readiness receipt.
+﻿"""Prewarm every SIE model the /gate path calls and publish the readiness receipt.
 
 Each configured role (``rules.yaml`` ``demo.prewarm_model_roles``) is warmed with
 one tiny REAL call of the kind /gate uses (encode / score / extract /
@@ -123,7 +123,7 @@ def main(
     timeout_s: int | None = None,
     rules_path: str = "rules.yaml",
     receipt_path: Path = DEFAULT_PREWARM_RECEIPT_PATH,
-    api_healthz_url: str = "http://localhost:8000/healthz",
+    api_healthz_url: str = os.environ.get("BATONGATE_HEALTHZ_URL", "http://localhost:8000/healthz"),
     detail_path: Path | None = DETAIL_PATH,
 ) -> None:
     try:

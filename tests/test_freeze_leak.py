@@ -413,3 +413,87 @@ def test_overlapping_chunk_findings_for_same_span_are_deduplicated():
     assert decision.action == "redact_and_pass"
     assert client.alice_chunks == 2
     assert "Alice" not in decision.redacted_text
+
+# ---- lockfile elision (W4) ----
+import pathlib
+
+
+class CountingClient(SafeClient):
+    def __init__(self) -> None:
+        super().__init__()
+        self.extract_calls = 0
+
+    def extract(self, model, item, *, labels):
+        self.extract_calls += 1
+        return super().extract(model, item, labels=labels)
+
+
+def _lock_diff(path, body_lines, header_extra=""):
+    n = len(body_lines)
+    return (f"diff --git a/{path} b/{path}\nindex abcdef..fedcba 100644\n--- a/{path}\n+++ b/{path}\n"
+            f"@@ -0,0 +1,{n} @@\n" + "\n".join("+" + b for b in body_lines) + "\n")
+
+
+_GOOD_LOCK = ['url = "https://files.pythonhosted.org/packages/ab/cd/x-1.0.tar.gz"',
+              'hash = "sha256:' + "a1b2c3d4e5f6" * 5 + '"']
+
+
+def test_real_dependabot_fixture_passes_freeze_step():
+    diff = pathlib.Path("fixtures/prs/fastapi-16849-dependabot-trimmed.diff").read_text()
+    client = CountingClient()
+    decision = freeze_or_pass(diff, client=client, rules=RULES)
+    assert decision.action in {"pass", "redact_and_pass"}, decision.reasons
+    assert any(r.startswith("lockfile_hunks_elided:") for r in decision.reasons)
+    assert "[lockfile hunk elided: uv.lock," in client.extract_text
+    assert client.extract_calls <= 7
+
+
+def test_elision_marker_and_counts_reach_sie_text_and_decision():
+    diff = _lock_diff("uv.lock", _GOOD_LOCK)
+    client = SafeClient()
+    decision = freeze_or_pass(diff, client=client, rules=RULES)
+    assert decision.action == "pass"
+    assert "[lockfile hunk elided: uv.lock, +2/-0 lines, deterministically scanned]" in client.extract_text
+    assert "pythonhosted" not in client.extract_text and "pythonhosted" not in client.guard_text
+    assert decision.reasons == ["lockfile_hunks_elided:1"]
+    assert decision.elided == [{"path": "uv.lock", "added": 2, "removed": 0}]
+
+
+def test_huge_non_lockfile_diff_still_freezes_on_chunk_limit():
+    diff = _lock_diff("src/app.py", [f"word{i} " * 40 for i in range(400)])
+    decision = freeze_or_pass(diff, client=CountingClient(), rules=RULES)
+    assert decision.action == "freeze"
+    assert "pii_chunk_limit" in decision.reasons
+
+
+def test_lockfile_hunk_with_secret_is_still_blocked():
+    diff = _lock_diff("package-lock.json", [*_GOOD_LOCK, "token AKIAIOSFODNN7EXAMPLE"])
+    decision = freeze_or_pass(diff, client=CountingClient(), rules=RULES)
+    assert decision.action == "freeze" and "secret" in decision.reasons
+
+
+def test_lockfile_with_local_pii_is_not_elided():
+    diff = _lock_diff("yarn.lock", [*_GOOD_LOCK, "maintainer a@example.com"])
+    client = SafeClient()
+    decision = freeze_or_pass(diff, client=client, rules=RULES)
+    assert decision.elided == []
+    assert "a@example.com" not in client.extract_text
+
+
+def test_lockfile_with_git_or_unknown_source_is_not_elided():
+    for src in ('resolved = "git+https://evil.example/x.git#abc"',
+                'url = "https://evil.example/x-1.0.tar.gz"',
+                'url = "http://pypi.org/x-1.0.tar.gz"',
+                'url = "https://pypi.org.evil.example/x.tar.gz"'):
+        client = SafeClient()
+        decision = freeze_or_pass(_lock_diff("poetry.lock", [src]), client=client, rules=RULES)
+        assert decision.elided == [], src
+        assert "elided" not in client.extract_text
+        assert "evil" in client.extract_text or "http://" in client.extract_text
+
+
+def test_non_lockfile_name_is_never_elided():
+    client = SafeClient()
+    decision = freeze_or_pass(_lock_diff("my.lock.txt", _GOOD_LOCK), client=client, rules=RULES)
+    assert decision.elided == []
+    assert "pythonhosted" in client.extract_text
