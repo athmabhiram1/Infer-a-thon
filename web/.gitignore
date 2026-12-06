@@ -3,3 +3,4 @@ node_modules
 .shots
 next-env.d.ts
 *.tsbuildinfo
+.next-*
