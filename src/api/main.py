@@ -23,6 +23,7 @@ from src.gate.metering import (
 from src.gate import pipeline_extras as extras
 from src.sre.api import router as sre_router
 from src.api.read_routes import router as read_router
+from src.api.verify_routes import router as verify_router
 from src.api import github_pr
 from src.api.github_pr import GitHubPRError
 from src.api.readiness import (
@@ -44,6 +45,7 @@ except Exception:
 app = FastAPI(title="BatonGate")
 app.include_router(sre_router)
 app.include_router(read_router)
+app.include_router(verify_router)
 app.include_router(github_pr.router)
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -727,6 +729,9 @@ def index():
             "GET /v1/ledger/verify": "re-verify the WORM hash chain",
             "GET /v1/evals/latest": "newest eval report (live preferred)",
             "GET /v1/models": "configured models with probe-derived status",
+            "GET /v1/decisions/{evidence_id}/bundle": "batongate/v1 decision bundle built from the ledger",
+            "GET /v1/evidence/run": "run evidence built live from the ledger and prewarm receipt",
+            "POST /v1/verify": "verify a bundle or run evidence against the server ledger",
         },
     }
 

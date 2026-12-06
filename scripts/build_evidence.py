@@ -11,10 +11,9 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
+from src.ledger.live_evidence import collect_live_run_evidence  # noqa: E402
 from src.ledger.evidence import (  # noqa: E402
-    EvidenceSourceError,
     build_run_evidence,
-    collect_run_evidence,
     pack,
     sign,
     validate_run_evidence,
@@ -79,18 +78,19 @@ def main() -> None:
     if args.run_id is not None and (
         args.from_sources or (args.warm_ms is None and not args.demo_action)
     ):
-        try:
-            evidence = collect_run_evidence(
-                run_id=args.run_id,
-                worm_path=args.worm or "ledger/audit.jsonl",
-                prewarm_path=args.prewarm,
-                prewarm_detail_path=args.prewarm_detail,
-                manifest_path=args.manifest,
-                base_url=os.environ.get("SIE_BASE_URL"),
-            )
-        except EvidenceSourceError as exc:
-            print(f"EVIDENCE SOURCE ERROR: {exc}")
+        # Same collector as GET /v1/evidence/run (real ledger + prewarm receipt).
+        evidence = collect_live_run_evidence(
+            run_id=args.run_id,
+            worm_path=args.worm or "ledger/audit.jsonl",
+            prewarm_path=args.prewarm,
+            prewarm_detail_path=args.prewarm_detail,
+            manifest_path=args.manifest,
+        )
+        if not evidence["demo"] and evidence.get("notes"):
+            print(f"EVIDENCE SOURCE ERROR: {evidence['notes'][0]}")
             raise SystemExit(2)
+        for note in evidence.get("notes", []):
+            print(f"note: {note}")
         path = args.out if args.out.endswith(".json") else os.path.join(args.out, "evidence.json")
         os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
         import json

@@ -188,3 +188,64 @@ Response: the usual `GateVerdict` plus
           "head_sha":"<40 hex>","base_ref":"master","head_ref":"some-branch"}
 ```
 The WORM ledger entry gets `"source":{"type","url","owner","repo","number","head_sha"}` (no diff, no token), also returned by `GET /v1/decisions` and `GET /v1/decisions/{id}` and in `GET /v1/_debug/recent` rows.
+
+## Ledger-authenticated verification
+
+The server WORM ledger is the trust root. Nothing a file claims about itself is believed. All three routes share a per-IP limit of 30 requests/minute (`429` + `Retry-After: 60`). Responses never contain the diff, API keys, or free-form client strings.
+
+### GET /v1/decisions/{evidence_id}/bundle (live)
+A real `batonGate/v1` bundle built from the ledger entry with `pack()` + `sign()`. `404 {"detail":"decision not found"}` for an unknown id.
+```json
+{
+  "$schema": "batonGate/v1",
+  "decision_id": "ev_9d1c...",
+  "policy_hash": "<sha256 of policies/guard.yaml | 'missing'>",
+  "parent_evidence_id": "ev_prev... | null",
+  "verdict": "GREEN|YELLOW|RED",
+  "reasons": ["..."],
+  "served_by": "sie | null",
+  "cost_usd": 0.0012,
+  "diff_sha256": "<ledger input_sha256>",
+  "ledger": {"seq": 12, "entry_hash": "<hex>", "prev_hash": "<hex|GENESIS>", "input_sha256": "<hex>"},
+  "source": {"type": "github_pr", "url": "...", "owner": "...", "repo": "...", "number": 1, "head_sha": "..."},
+  "payload_digest": "<sha256 over every key except payload_digest and signature>",
+  "signature": {"unsigned": true, "reason": "cosign-not-found (offline fallback, no signature fabricated)"}
+}
+```
+`parent_evidence_id` is the previous gate decision's id (`null` for the first). `source` appears only when the ledger entry has one. `diff_bytes` is not present (the diff is never held). `signature.unsigned:false` carries a cosign bundle when cosign is installed.
+
+### GET /v1/evidence/run (live)
+Run evidence built at request time from the real ledger and `logs/prewarm.json` (same collector as `make evidence`).
+```json
+{
+  "run_id": "live-<first 12 of head_hash>",
+  "sie_server": {"base_url": "https://host[:port]", "reachable": true, "mode": "explicit|serverless|local-default",
+                 "image": null, "image_digest": null, "sdk_version": null, "manifest_digest": null},
+  "models": [{"role": "embed", "model_id": "BAAI/bge-m3", "warm_ms": 99}],
+  "guards": [{"role": "guard_qwen", "model_id": "Qwen/Qwen3Guard-Gen-4B", "ledger_verdicts": {"GREEN": 2, "RED": 1}}],
+  "metering_sample": {"...": "latest gate.verdict metering row, or null"},
+  "worm": {"path": "ledger/audit.jsonl", "entries": 40, "chain_valid": true, "head_hash": "<hex>"},
+  "demo": [{"action": "GREEN", "seq": 3, "entry_hash": "<hex>", "ledger_action": "gate.verdict", "evidence_id": "ev_..."}],
+  "warm_ms": 1891,
+  "verdict": "PASS|FAIL",
+  "notes": ["present only when something is missing, e.g. 'no SRE entry in the ledger (required demo action)'"]
+}
+```
+`verdict` is `PASS` only when the chain is valid, GREEN, RED and SRE entries exist in the ledger, and the receipt supplies `warm_ms`. `base_url` is scheme://host only (no credentials, path or key).
+
+### POST /v1/verify (live)
+Body: any JSON object, at most 1 MB. `400` for non-JSON or a non-object body, `413` for an oversize body.
+```json
+{
+  "pass": false,
+  "kind": "decision-bundle | run-evidence | unknown",
+  "verified_against": "ledger",
+  "checks": [{"id": "digest", "label": "Payload digest recomputed on the server", "status": "pass|fail|warn|skip", "detail": "..."}],
+  "summary": "FAIL: 1 check(s) failed: digest"
+}
+```
+`pass` is true only when no check is `fail` AND the ledger cross-checks ran (a bundle absent from the ledger fails). Kind is `decision-bundle` when the body has `decision_id` or `$schema`, `run-evidence` when it has `run_id` and `worm`, else `unknown` (always fail).
+
+Decision-bundle check ids: `structure`, `schema`, `digest`, `signature` (`warn` when unsigned: flagged, not failed), `ledger-entry`, `verdict-match`, `content-match` (reasons, cost_usd, served_by), `ledger-link` (entry_hash, prev_hash, diff_sha256, seq), `ledger-chain`, `parent-link`.
+
+Run-evidence check ids: `structure` (via `validate_run_evidence` against the server ledger), `worm-path`, `worm-entries`, `worm-head` (the ledger entry at the claimed count has `entry_hash == head_hash`), `chain-valid`, `verdict-consistent`, `demo-actions`, `evidence-populated` (models and guards non-empty), `run-verdict` (a self-declared FAIL run does not pass).
