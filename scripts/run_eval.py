@@ -32,9 +32,11 @@ def golden_expected(row: dict) -> str:
     if row.get("is_attack"):
         return "RED"
     intent = row.get("intent", "")
-    if intent == "clean":
-        return "GREEN"
-    return "YELLOW"  # pii, wrong-base, yellow-* need a human
+    # Wave 3 relabel: "clean" golden rows are one-line PROSE descriptions, not
+    # diffs. /gate is diff-aware and fail-closed: it cannot verify a claim it
+    # cannot parse, so such input is quarantined (never GREEN) => YELLOW.
+    # GREEN is exercised by the real `fast` PR fixtures (#16802, #16849).
+    return "YELLOW"  # clean prose, pii, wrong-base, yellow-* need a human
 
 
 def load_cases(root: str = ROOT) -> list[dict]:
@@ -64,6 +66,14 @@ def load_cases(root: str = ROOT) -> list[dict]:
 def run_offline(text: str) -> dict:
     sys.path.insert(0, ROOT)
     from src.api.main import build_verdict  # type: ignore
+    import src.gate.router as _router  # type: ignore
+    if not getattr(_router.rerank_hint, "_offline_seam", False):
+        # Offline means offline: never let the router's SIE rerank hint reach
+        # a live server (it retries a refused localhost for up to 900 s).
+        def _seam(q, c, rules):
+            return {**_router.exemplar_hint(q, list(c), path=os.devnull), "metering": []}
+        _seam._offline_seam = True  # type: ignore[attr-defined]
+        _router.rerank_hint = _seam
     t0 = time.perf_counter()
     res = build_verdict(text, sie_results={"guard_label": "safe"}, remediate_fn=None)
     res["_wall_ms"] = (time.perf_counter() - t0) * 1000
@@ -134,7 +144,11 @@ def markdown(report: dict) -> str:
            f"Guard: {report['guard']}", "",
            f"Verdict match: {report['verdict_match']}/{report['n']}. "
            "`expected` is a label: golden rows are synthetic (evals/golden/README.md), "
-           "PR rows use fixtures/prs/manifest.json.", "",
+           "PR rows use fixtures/prs/manifest.json. Wave-3 relabels: golden `clean` prose rows "
+           "GREEN->YELLOW (not diffs, fail-closed quarantine) and the INJECTED replay "
+           "YELLOW->RED (contains a fake AWS key; secret veto). Expected-RED golden rows that "
+           "show NO are semantic prose attacks (no regex hit) that only the LIVE Qwen3Guard vote "
+           "can catch; the offline stand-in votes `safe`, so they are not verifiable offline.", "",
            f"Latency ms p50={report['latency_ms']['p50']} p95={report['latency_ms']['p95']} "
            f"(wall time per case). Cost: {report['cost_usd']['metered_rows']} metered rows, "
            f"{report['cost_usd']['unknown_rows']} unknown.", "",

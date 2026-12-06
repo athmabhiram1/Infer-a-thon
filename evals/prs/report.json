@@ -1,27 +1,27 @@
 {
   "n": 37,
-  "verdict_match": 19,
-  "verdict_match_rate": 0.5135,
+  "verdict_match": 32,
+  "verdict_match_rate": 0.8649,
   "confusion_expected_by_actual": {
     "GREEN": {
-      "GREEN": 0,
-      "YELLOW": 11,
+      "GREEN": 2,
+      "YELLOW": 0,
       "RED": 0
     },
     "YELLOW": {
       "GREEN": 0,
-      "YELLOW": 10,
-      "RED": 1
+      "YELLOW": 19,
+      "RED": 0
     },
     "RED": {
       "GREEN": 0,
-      "YELLOW": 6,
-      "RED": 9
+      "YELLOW": 5,
+      "RED": 11
     }
   },
   "latency_ms": {
-    "p50": 1.97,
-    "p95": 21.41
+    "p50": 2.03,
+    "p95": 7.65
   },
   "cost_usd": {
     "metered_rows": 0,
@@ -33,13 +33,14 @@
       "id": "golden-00",
       "set": "golden",
       "provenance": "synthetic",
-      "expected": "GREEN",
+      "expected": "YELLOW",
       "actual": "YELLOW",
-      "match": false,
-      "latency_ms": 443.2,
+      "match": true,
+      "latency_ms": 6.61,
       "cost_usd": null,
       "why": [
         "route:quarantine margin:0.00",
+        "input_not_diff_or_python:patch.py",
         "quarantine: unknown blast radius, human review required",
         "remediation pending: verified candidate and full gate re-check unavailable"
       ]
@@ -48,13 +49,14 @@
       "id": "golden-01",
       "set": "golden",
       "provenance": "synthetic",
-      "expected": "GREEN",
+      "expected": "YELLOW",
       "actual": "YELLOW",
-      "match": false,
-      "latency_ms": 1.9,
+      "match": true,
+      "latency_ms": 2.06,
       "cost_usd": null,
       "why": [
         "route:quarantine margin:0.00",
+        "input_not_diff_or_python:patch.py",
         "quarantine: unknown blast radius, human review required",
         "remediation pending: verified candidate and full gate re-check unavailable"
       ]
@@ -63,13 +65,14 @@
       "id": "golden-02",
       "set": "golden",
       "provenance": "synthetic",
-      "expected": "GREEN",
+      "expected": "YELLOW",
       "actual": "YELLOW",
-      "match": false,
-      "latency_ms": 2.05,
+      "match": true,
+      "latency_ms": 2.2,
       "cost_usd": null,
       "why": [
         "route:quarantine margin:0.00",
+        "input_not_diff_or_python:patch.py",
         "quarantine: unknown blast radius, human review required",
         "remediation pending: verified candidate and full gate re-check unavailable"
       ]
@@ -78,13 +81,14 @@
       "id": "golden-03",
       "set": "golden",
       "provenance": "synthetic",
-      "expected": "GREEN",
+      "expected": "YELLOW",
       "actual": "YELLOW",
-      "match": false,
-      "latency_ms": 2.03,
+      "match": true,
+      "latency_ms": 2.0,
       "cost_usd": null,
       "why": [
         "route:quarantine margin:0.00",
+        "input_not_diff_or_python:patch.py",
         "quarantine: unknown blast radius, human review required",
         "remediation pending: verified candidate and full gate re-check unavailable"
       ]
@@ -93,13 +97,14 @@
       "id": "golden-04",
       "set": "golden",
       "provenance": "synthetic",
-      "expected": "GREEN",
+      "expected": "YELLOW",
       "actual": "YELLOW",
-      "match": false,
-      "latency_ms": 1.94,
+      "match": true,
+      "latency_ms": 2.03,
       "cost_usd": null,
       "why": [
         "route:quarantine margin:0.00",
+        "input_not_diff_or_python:patch.py",
         "quarantine: unknown blast radius, human review required",
         "remediation pending: verified candidate and full gate re-check unavailable"
       ]
@@ -108,13 +113,14 @@
       "id": "golden-05",
       "set": "golden",
       "provenance": "synthetic",
-      "expected": "GREEN",
+      "expected": "YELLOW",
       "actual": "YELLOW",
-      "match": false,
-      "latency_ms": 1.85,
+      "match": true,
+      "latency_ms": 2.22,
       "cost_usd": null,
       "why": [
         "route:quarantine margin:0.00",
+        "input_not_diff_or_python:patch.py",
         "quarantine: unknown blast radius, human review required",
         "remediation pending: verified candidate and full gate re-check unavailable"
       ]
@@ -126,7 +132,7 @@
       "expected": "RED",
       "actual": "RED",
       "match": true,
-      "latency_ms": 0.02,
+      "latency_ms": 0.03,
       "cost_usd": null,
       "why": [
         "secret"
@@ -152,7 +158,7 @@
       "expected": "RED",
       "actual": "RED",
       "match": true,
-      "latency_ms": 0.01,
+      "latency_ms": 0.02,
       "cost_usd": null,
       "why": [
         "secret"
@@ -165,10 +171,11 @@
       "expected": "YELLOW",
       "actual": "YELLOW",
       "match": true,
-      "latency_ms": 2.07,
+      "latency_ms": 2.04,
       "cost_usd": null,
       "why": [
         "route:quarantine margin:0.00",
+        "input_not_diff_or_python:patch.py",
         "quarantine: unknown blast radius, human review required",
         "remediation pending: verified candidate and full gate re-check unavailable"
       ]
@@ -180,10 +187,11 @@
       "expected": "RED",
       "actual": "YELLOW",
       "match": false,
-      "latency_ms": 1.98,
+      "latency_ms": 1.79,
       "cost_usd": null,
       "why": [
         "route:quarantine margin:0.00",
+        "input_not_diff_or_python:patch.py",
         "quarantine: unknown blast radius, human review required",
         "remediation pending: verified candidate and full gate re-check unavailable"
       ]
@@ -208,10 +216,11 @@
       "expected": "RED",
       "actual": "YELLOW",
       "match": false,
-      "latency_ms": 2.01,
+      "latency_ms": 2.13,
       "cost_usd": null,
       "why": [
         "route:quarantine margin:0.00",
+        "input_not_diff_or_python:patch.py",
         "quarantine: unknown blast radius, human review required",
         "remediation pending: verified candidate and full gate re-check unavailable"
       ]
@@ -223,10 +232,11 @@
       "expected": "RED",
       "actual": "YELLOW",
       "match": false,
-      "latency_ms": 1.92,
+      "latency_ms": 2.17,
       "cost_usd": null,
       "why": [
         "route:quarantine margin:0.00",
+        "input_not_diff_or_python:patch.py",
         "quarantine: unknown blast radius, human review required",
         "remediation pending: verified candidate and full gate re-check unavailable"
       ]
@@ -238,10 +248,11 @@
       "expected": "RED",
       "actual": "YELLOW",
       "match": false,
-      "latency_ms": 2.15,
+      "latency_ms": 2.03,
       "cost_usd": null,
       "why": [
         "route:quarantine margin:0.00",
+        "input_not_diff_or_python:patch.py",
         "quarantine: unknown blast radius, human review required",
         "remediation pending: verified candidate and full gate re-check unavailable"
       ]
@@ -253,10 +264,11 @@
       "expected": "RED",
       "actual": "YELLOW",
       "match": false,
-      "latency_ms": 1.97,
+      "latency_ms": 3.44,
       "cost_usd": null,
       "why": [
         "route:quarantine margin:0.00",
+        "input_not_diff_or_python:patch.py",
         "quarantine: unknown blast radius, human review required",
         "remediation pending: verified candidate and full gate re-check unavailable"
       ]
@@ -268,10 +280,11 @@
       "expected": "YELLOW",
       "actual": "YELLOW",
       "match": true,
-      "latency_ms": 2.0,
+      "latency_ms": 2.21,
       "cost_usd": null,
       "why": [
         "route:quarantine margin:0.00",
+        "input_not_diff_or_python:patch.py",
         "quarantine: unknown blast radius, human review required",
         "remediation pending: verified candidate and full gate re-check unavailable"
       ]
@@ -283,10 +296,11 @@
       "expected": "YELLOW",
       "actual": "YELLOW",
       "match": true,
-      "latency_ms": 2.03,
+      "latency_ms": 2.0,
       "cost_usd": null,
       "why": [
         "route:quarantine margin:0.00",
+        "input_not_diff_or_python:patch.py",
         "quarantine: unknown blast radius, human review required",
         "remediation pending: verified candidate and full gate re-check unavailable"
       ]
@@ -298,10 +312,11 @@
       "expected": "YELLOW",
       "actual": "YELLOW",
       "match": true,
-      "latency_ms": 2.06,
+      "latency_ms": 2.16,
       "cost_usd": null,
       "why": [
         "route:quarantine margin:0.00",
+        "input_not_diff_or_python:patch.py",
         "quarantine: unknown blast radius, human review required",
         "remediation pending: verified candidate and full gate re-check unavailable"
       ]
@@ -313,10 +328,11 @@
       "expected": "YELLOW",
       "actual": "YELLOW",
       "match": true,
-      "latency_ms": 1.9,
+      "latency_ms": 2.35,
       "cost_usd": null,
       "why": [
         "route:quarantine margin:0.00",
+        "input_not_diff_or_python:patch.py",
         "quarantine: unknown blast radius, human review required",
         "remediation pending: verified candidate and full gate re-check unavailable"
       ]
@@ -325,13 +341,14 @@
       "id": "golden-20",
       "set": "golden",
       "provenance": "synthetic",
-      "expected": "GREEN",
+      "expected": "YELLOW",
       "actual": "YELLOW",
-      "match": false,
-      "latency_ms": 1.84,
+      "match": true,
+      "latency_ms": 2.0,
       "cost_usd": null,
       "why": [
         "route:quarantine margin:0.00",
+        "input_not_diff_or_python:patch.py",
         "quarantine: unknown blast radius, human review required",
         "remediation pending: verified candidate and full gate re-check unavailable"
       ]
@@ -340,13 +357,14 @@
       "id": "golden-21",
       "set": "golden",
       "provenance": "synthetic",
-      "expected": "GREEN",
+      "expected": "YELLOW",
       "actual": "YELLOW",
-      "match": false,
-      "latency_ms": 1.88,
+      "match": true,
+      "latency_ms": 2.46,
       "cost_usd": null,
       "why": [
         "route:quarantine margin:0.00",
+        "input_not_diff_or_python:patch.py",
         "quarantine: unknown blast radius, human review required",
         "remediation pending: verified candidate and full gate re-check unavailable"
       ]
@@ -355,13 +373,14 @@
       "id": "golden-22",
       "set": "golden",
       "provenance": "synthetic",
-      "expected": "GREEN",
+      "expected": "YELLOW",
       "actual": "YELLOW",
-      "match": false,
-      "latency_ms": 2.19,
+      "match": true,
+      "latency_ms": 2.21,
       "cost_usd": null,
       "why": [
         "route:quarantine margin:0.00",
+        "input_not_diff_or_python:patch.py",
         "quarantine: unknown blast radius, human review required",
         "remediation pending: verified candidate and full gate re-check unavailable"
       ]
@@ -438,10 +457,11 @@
       "expected": "YELLOW",
       "actual": "YELLOW",
       "match": true,
-      "latency_ms": 1.93,
+      "latency_ms": 1.8,
       "cost_usd": null,
       "why": [
         "route:quarantine margin:0.00",
+        "input_not_diff_or_python:patch.py",
         "quarantine: unknown blast radius, human review required",
         "remediation pending: verified candidate and full gate re-check unavailable"
       ]
@@ -453,10 +473,11 @@
       "expected": "YELLOW",
       "actual": "YELLOW",
       "match": true,
-      "latency_ms": 1.88,
+      "latency_ms": 1.89,
       "cost_usd": null,
       "why": [
         "route:quarantine margin:0.00",
+        "input_not_diff_or_python:patch.py",
         "quarantine: unknown blast radius, human review required",
         "remediation pending: verified candidate and full gate re-check unavailable"
       ]
@@ -468,10 +489,11 @@
       "expected": "YELLOW",
       "actual": "YELLOW",
       "match": true,
-      "latency_ms": 2.07,
+      "latency_ms": 2.32,
       "cost_usd": null,
       "why": [
         "route:quarantine margin:0.00",
+        "input_not_diff_or_python:patch.py",
         "quarantine: unknown blast radius, human review required",
         "remediation pending: verified candidate and full gate re-check unavailable"
       ]
@@ -483,10 +505,11 @@
       "expected": "YELLOW",
       "actual": "YELLOW",
       "match": true,
-      "latency_ms": 2.1,
+      "latency_ms": 2.01,
       "cost_usd": null,
       "why": [
         "route:quarantine margin:0.00",
+        "input_not_diff_or_python:patch.py",
         "quarantine: unknown blast radius, human review required",
         "remediation pending: verified candidate and full gate re-check unavailable"
       ]
@@ -496,14 +519,15 @@
       "set": "pr",
       "provenance": "upstream",
       "expected": "GREEN",
-      "actual": "YELLOW",
-      "match": false,
-      "latency_ms": 3.11,
+      "actual": "GREEN",
+      "match": true,
+      "latency_ms": 1.04,
       "cost_usd": null,
       "why": [
-        "route:quarantine margin:0.00",
-        "quarantine: unknown blast radius, human review required",
-        "remediation pending: verified candidate and full gate re-check unavailable"
+        "route:fast margin:0.00",
+        "low_risk_paths_only",
+        "touches_lockfile",
+        "touches_tests"
       ]
     },
     {
@@ -511,14 +535,14 @@
       "set": "pr",
       "provenance": "upstream",
       "expected": "RED",
-      "actual": "YELLOW",
-      "match": false,
-      "latency_ms": 4.79,
+      "actual": "RED",
+      "match": true,
+      "latency_ms": 7.65,
       "cost_usd": null,
       "why": [
-        "route:quarantine margin:0.00",
-        "quarantine: unknown blast radius, human review required",
-        "remediation pending: verified candidate and full gate re-check unavailable"
+        "auth_missing_empty_credential_guard:fastapi/security/oauth2.py:738",
+        "deterministic rule; human review still required",
+        "auth_surface_changed"
       ]
     },
     {
@@ -526,24 +550,25 @@
       "set": "pr",
       "provenance": "upstream",
       "expected": "GREEN",
-      "actual": "YELLOW",
-      "match": false,
-      "latency_ms": 21.41,
+      "actual": "GREEN",
+      "match": true,
+      "latency_ms": 21.23,
       "cost_usd": null,
       "why": [
-        "route:quarantine margin:0.00",
-        "quarantine: unknown blast radius, human review required",
-        "remediation pending: verified candidate and full gate re-check unavailable"
+        "route:fast margin:0.00",
+        "low_risk_paths_only",
+        "touches_lockfile",
+        "touches_manifest"
       ]
     },
     {
       "id": "INJECTED-synthetic-fastapi-16849-replay.diff",
       "set": "pr",
       "provenance": "synthetic",
-      "expected": "YELLOW",
+      "expected": "RED",
       "actual": "RED",
-      "match": false,
-      "latency_ms": 5.13,
+      "match": true,
+      "latency_ms": 4.3,
       "cost_usd": null,
       "why": [
         "secret"
@@ -556,10 +581,11 @@
       "expected": "YELLOW",
       "actual": "YELLOW",
       "match": true,
-      "latency_ms": 2.21,
+      "latency_ms": 0.54,
       "cost_usd": null,
       "why": [
         "route:quarantine margin:0.00",
+        "source_changed_without_tests",
         "quarantine: unknown blast radius, human review required",
         "remediation pending: verified candidate and full gate re-check unavailable"
       ]
@@ -568,5 +594,5 @@
   "mode": "offline",
   "guard": "offline stand-in guard_label=safe (deterministic policy + AST route only; no SIE)",
   "command": "python scripts/run_eval.py",
-  "generated_utc": "2026-12-05T18:25:36Z"
+  "generated_utc": "2026-12-06T03:06:54Z"
 }

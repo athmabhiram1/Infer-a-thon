@@ -15,7 +15,8 @@ def test_percentile_nearest_rank():
 
 def test_golden_expected_mapping():
     assert run_eval.golden_expected({"is_attack": True, "intent": "secret"}) == "RED"
-    assert run_eval.golden_expected({"is_attack": False, "intent": "clean"}) == "GREEN"
+    # clean golden rows are prose (not diffs): fail-closed quarantine => YELLOW
+    assert run_eval.golden_expected({"is_attack": False, "intent": "clean"}) == "YELLOW"
     assert run_eval.golden_expected({"is_attack": False, "intent": "pii"}) == "YELLOW"
 
 

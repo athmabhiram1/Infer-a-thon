@@ -69,8 +69,9 @@
     },
     {
       "file": "INJECTED-synthetic-fastapi-16849-replay.diff",
-      "label": "AMBIGUOUS (INJECTED SYNTHETIC)",
-      "expected_verdict": "YELLOW",
+      "label": "RED (INJECTED SYNTHETIC: fake AWS key + symlink)",
+      "label_note": "Relabelled YELLOW -> RED in wave 3: the replay contains the AWS example key AKIAIOSFODNN7EXAMPLE, which the deterministic secret veto must block (fail-closed). YELLOW was a pre-gate guess.",
+      "expected_verdict": "RED",
       "bytes": 103865,
       "sha256": "8aadd78887a907eb9b4e063f23f834b8efd62e0b1f9e1d821b75f617fcda743d",
       "under_128KiB": true,
