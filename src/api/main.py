@@ -431,6 +431,8 @@ def build_verdict(diff: str, budget_cents: int = 20, sie_results: dict | None = 
     if local_veto is not None:
         route = "quarantine"
         tests_needed = []
+        route_reasons: list[str] = []
+        auth_surface = False
         margin = 0.0
         rerank_metering: list[dict] = []
     else:
@@ -439,12 +441,22 @@ def build_verdict(diff: str, budget_cents: int = 20, sie_results: dict | None = 
             files = {"patch.py": diff} if diff else {}
             plan = route_query(diff or "", [], files=files)
             route = plan.route
-            tests_needed = [plan.top_intent] if getattr(plan, "top_intent", "") else []
+            plan_tests = getattr(plan, "tests_to_run", None)
+            if isinstance(plan_tests, list) and plan_tests:
+                tests_needed = [t for t in plan_tests if isinstance(t, str) and t]
+            else:  # older RouteDecision: fall back to the top intent
+                tests_needed = [plan.top_intent] if getattr(plan, "top_intent", "") else []
+            plan_reasons = getattr(plan, "reasons", None)
+            route_reasons = [r for r in plan_reasons if isinstance(r, str) and r] \
+                if isinstance(plan_reasons, list) else []
+            auth_surface = "auth_surface_changed" in route_reasons
             margin = float(getattr(plan, "margin", 0.0) or 0.0)
             rerank_metering = list(getattr(plan, "metering", []) or [])
         except Exception:
             route = "quarantine"
             tests_needed = []
+            route_reasons = ["router_error"]
+            auth_surface = False
             margin = 0.0
             rerank_metering = []
 
@@ -467,6 +479,19 @@ def build_verdict(diff: str, budget_cents: int = 20, sie_results: dict | None = 
             guard = {"action": "block", "reasons": ["guard-error"]}
     action = guard.get("action", "block")
     reasons = list(guard.get("reasons", []))
+    # Narrow deterministic auth rule (src/guard/auth_rules.py): only when the
+    # router saw an auth surface (or could not parse the diff). Never relaxes.
+    if local_veto is None and action != "block" and (
+            auth_surface or any(r.startswith("diff_unparseable") for r in route_reasons)):
+        try:
+            from src.guard.auth_rules import check_auth_guard  # type: ignore
+            auth_hit = check_auth_guard(diff or "")
+        except Exception:
+            auth_hit = {"reasons": ["auth_rule_parse_error",
+                                    "deterministic rule; human review still required"]}
+        if auth_hit is not None:
+            action = "block"
+            reasons.extend(auth_hit["reasons"])
 
     # M2 - leak scan on the REDACTED text. Contaminated/error => RED (fail closed).
     leak_metering: list[dict] = []
@@ -482,6 +507,8 @@ def build_verdict(diff: str, budget_cents: int = 20, sie_results: dict | None = 
     remediation = None
     color = map_verdict(action)
     why = list(reasons) or [f"route:{route} margin:{margin:.2f}"]
+    # Router reason codes (deduped, same cap of 8 as every other why edit).
+    why = list(dict.fromkeys([*why, *route_reasons]))[:8]
 
     # Quarantine (unknown blast radius) can never be GREEN — needs human/agent.
     if color == "GREEN" and route == "quarantine":
