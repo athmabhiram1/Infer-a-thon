@@ -1,90 +1,67 @@
-# BatonGate 90-second demo: claims with provenance
+# BatonGate demo: claims with provenance
 
-Keep the URL bar visible. The only claim about a live verdict is the JSON that
-the running API returns. The runner prints that JSON as `API returned (not
-scripted)` and fails instead of inventing a result.
+The timed script with voiceover and clicks is `demo/SCRIPT.md`; the pre-record checklist is `demo/CHECKLIST.md`; every measured outcome is in `demo/EXPECTED-RESULTS.md` (measured 2026-12-06). This file lists which claim each beat may make and where it comes from.
 
-`make demo` is separate: it is an offline local-policy simulation over three
-deterministic fixtures, not a live SIE or `/gate` demonstration.
+Keep the URL bar visible. The only claim about a live verdict is the JSON or page that the running API returns. `demo/90sec.sh` prints that JSON as `API returned (not scripted)` and exits 2 with a fallback message instead of inventing a result.
+
+`make demo` is separate: an offline local-policy simulation over three fixtures, not a live SIE or `/gate` demonstration.
 
 ## Source legend
 
-- **Verified repository fact:** a statement backed by a checked-in source named
-  below.
-- **Synthetic / injected replay:** local exercise input; it is not an upstream
-  PR diff or a claim about upstream behavior.
-- **Illustrative:** a visual aid only. Replace it with a ledger/evidence value
-  before presenting it as measured.
+- **Verified repository fact:** a statement backed by a checked-in source named below.
+- **Measured live result:** a value recorded in `demo/EXPECTED-RESULTS.md` or `evals/prs/live/report.json` with its date.
+- **Synthetic / injected replay:** local exercise input (`fixtures/cart/`, `INJECTED-synthetic-fastapi-16849-replay.diff`, `demo/sre/*.yaml`); it is not an upstream PR diff or a claim about upstream behavior. Label it on screen.
+- **Illustrative:** a visual aid only. Replace it with a ledger/evidence value before presenting it as measured.
 
 ## Setup before recording
 
-Docker runs the API against SIE Serverless (see `docs/RUNBOOK.md`):
-`docker compose up -d --build --wait`, then `python scripts/prewarm.py`. Show the
-SIE calls on screen: the prewarm output, `python scripts/sie_live_demo.py`, and
-the `/gate` response. Never show `.env` or the key. Leak scan, narration and
-decide are not called by `/gate`; do not present them as live gate features.
+```powershell
+docker compose up -d --build api       # API on 8000, or set BATONGATE_API_PORT
+python scripts/prewarm.py              # needed after every API restart, else /gate answers RED "prewarm readiness receipt missing"
+```
 
-## Beats
+Then build and start the web app (`web/README.md`; set `BATONGATE_API_URL` to the API port before `npm run build`) and run `demo\00-preflight.ps1`. Another app may hold port 3000. Never show `.env` or the key. `demo/README.md` lists the ports used for the recording (API 8001, web 3200) and troubleshooting.
 
-### Live SIE score proof (capture separately from the 90-second gate demo)
+On `/gate` the live path calls `extract()` (gliner2), `chat_completions()` (Qwen3Guard), `encode()` (bge-m3 leak scan) and `score()` (Qwen3-Reranker-4B). Narration (Qwen3.5-4B) and decide (GLiNER2.5-Decide via `/v1/decisions`) are advisory and never change the verdict. Remediation (Qwen3.8-27B-FP8) runs in a sandbox on YELLOW only. All six prewarmed models were measured live on 2026-12-06.
 
-With `.env` configured, run `make sie-demo` and capture the command and its
-sanitized JSON output in the recording. The output demonstrates one live
-`client.score()` call using `Qwen/Qwen3-Reranker-0.6B` from
-`rules.yaml:models.rerank_cheap_alt` over two fixed benign candidates. Explain
-that the cheap alternate is a smoke/demo model, while `/gate` uses the
-configured 4B reranker. Capture only the printed JSON; do not show `.env`, an
-API key, or the submitted diff. State that this is an isolated reranker proof,
-not a full `/gate` run, and do not infer USD cost or provider when those fields
-are absent. The video and full `/gate` receipt remain pending until actually
-recorded and preserved in `EVIDENCE.md`.
+## Beats and provenance rules
 
-| Time | Screen and narration | Provenance rule |
+| Beat | What to show | Provenance rule |
 |---|---|---|
-| 0:00-0:15 | Run `demo/90sec.sh`. The clean-candidate replay payload is explicitly synthetic/injected. Read the returned verdict; do not preannounce GREEN. | The checked-in plan records `fastapi#16802` as a verified showcase reference, but the runner does not fetch or replay its upstream patch. |
-| 0:15-0:35 | Show the synthetic auth-guard exercise. The fetched [#11560 diff](https://github.com/fastapi/fastapi/pull/11560/files) adds a helper that returns the parsed bearer parameter without checking it is non-empty. Say exactly: "guard missing from fetched code." | `fixtures/fastapi-11560/README.md` and the linked upstream diff. The local exercise is synthetic. Do **not** claim a live 200 or say the upstream PR contains the synthetic payload. |
-| 0:35-0:55 | Show the synthetic `cart_total` coverage exercise and the API result. Remediation is parked for human review because no target tree, patch application, or full re-gate evidence is available. | Do not claim a YELLOW-to-GREEN remediation. The runner does not apply a candidate or manufacture a passing test. |
-| 0:55-1:15 | Show the SRE dry-run only when its API route, authenticated reviewer receipt, and linked WORM entries are live. Configure distinct `BATONGATE_BUILDER_ID` and `BATONGATE_APPROVER_ID` values plus `BATONGATE_APPROVER_TOKEN`; otherwise state that the beat is unavailable and skip it. | Never simulate an approval or a re-gate success in the live runner. The approval credential must not appear on screen or in the ledger. |
-| 1:15-1:30 | Show `/v1/_debug/recent`, then run `make verify`. Read costs, routing, readiness, and hashes only from its live evidence/ledger output. | Missing fields are unknown, not zero or a placeholder. |
+| Overview | `/` with the fail-closed band | Verified repository fact. |
+| GREEN | Cockpit, PR link fastapi/fastapi#16802: GREEN, `ev_119d3385b4a5`, 4,398 ms when measured | Measured live result. Read the verdict the page returns; do not preannounce it. The diff is a real upstream diff and "clean" is our label. |
+| RED | Cockpit, PR link fastapi/fastapi#11560: RED, `why[0]` is `auth_missing_empty_credential_guard:fastapi/security/oauth2.py:738`, source line with head sha | Measured live result. Say exactly: "guard missing from fetched code." This is a static finding in the fetched diff. Do not claim a live 200 for an empty Bearer token and do not say upstream contains the synthetic payload. Pin to the head sha shown on screen; an open PR's head can move. |
+| YELLOW then GREEN | Cockpit, paste `demo/diffs/cart-change.diff` (synthetic): YELLOW, remediation row (status verified, 6 passed), then re-check: GREEN | Measured live result on synthetic input. Only a YELLOW can upgrade, after a sandbox-verified test and a fresh full re-check. A RED cannot. When no verified candidate exists, show the pending/unavailable state and do not claim remediation worked. |
+| Injected | Paste the INJECTED replay: RED, `secret` | Label it **SYNTHETIC / INJECTED** on screen. |
+| SRE | `/sre`, load sample, check: RED, dry-run `applied:false` | Synthetic YAML, no cluster. The approval flow was not exercised live (HTTP 503, approvers not configured); show approval only if `BATONGATE_BUILDER_ID`, `BATONGATE_APPROVER_ID` and `BATONGATE_APPROVER_TOKEN` are set, otherwise say it is unavailable. Never show the token. |
+| SIE proof | `/models` page, a metering row, raw `/v1/models` JSON | Six models read `loaded`; the other configured models read `not_observed`; do not say they ran. `served_by` shows `local` on Serverless calls; do not explain it, point at `credits_charged` and token counts. |
+| Verify | `/verify`: real bundle PASS, tampered bundle FAIL on `digest` and `verdict-match`, forged run evidence FAIL | Measured live result (`demo/bundles/EXPECTED.md`). cosign signing is not enabled, so the `signature` check is a warning; do not say "signed". The ledger is the trust root. |
+| Ledger | `/ledger`, Verify chain: CHAIN VALID | Quote only an entry count you read off the page. |
+| Evals | `/evals`: 34 of 37 on our own labelled cases, live (2026-12-06T03:20:07Z), p50 3,662.35 ms, p95 5,611.13 ms | Labels are ours, partly synthetic, some corrected. Say "on our own cases", not "accuracy". Cost reads "not metered". |
+
+The terminal alternative is `bash demo/90sec.sh`, which gates the four real or injected diffs in `demo/diffs/` (about 4 SIE runs) and prints the raw responses. The injected payload is labelled `SYNTHETIC / INJECTED replay payload` in its output.
 
 ## Verified FastAPI fact boundary
 
-The current GitHub record lists #11560 as open, and its fetched diff adds an
-`OAuth2ClientCredentials` helper whose `__call__` returns the parsed bearer
-parameter without checking that it is non-empty. The supported wording is
-exactly **“guard missing from fetched code.”** This is a static source finding;
-it does not establish a live HTTP response or status. The checked-in offline
-fixture is synthetic and tests only the harness path. `scripts/repro_empty_bearer.py`
-may check current upstream behavior when network access is available; report its
-actual output separately from the static diff finding.
+The fetched #11560 diff adds an `OAuth2ClientCredentials` helper whose `__call__` returns the parsed bearer parameter without checking that it is non-empty. The supported wording is exactly **"guard missing from fetched code."** It does not establish a live HTTP response or status. `scripts/repro_empty_bearer.py` may check current upstream behavior when network access is available; report its actual output separately from the static diff finding.
 
 ## Cost, readiness, and redaction
 
-- Do not display a readiness score, `loaded` state, Retry-After, cost, or
-  counterfactual value unless the displayed live API/evidence record supplies it.
-- Render secrets as `[REDACTED]`; do not paste a fixture secret into the HUD or
-  speaker notes.
-- The narrator may explain that deterministic policy decides and an LLM may
-  narrate. Do not attribute a verdict to narration.
+- Do not display a readiness score, `loaded` state, Retry-After, cost, or counterfactual value unless the displayed live API/evidence record supplies it.
+- Do not give a dollar cost. SIE reports credits; cost reads "not metered".
+- Render secrets as `[REDACTED]`; do not paste a fixture secret into the HUD or speaker notes.
+- Narration may explain what the verdict means. Do not attribute a verdict to narration; it is labelled "Narration, advisory, never decides".
 
 ## Fallback
 
-Before presenting, set `REPLAY_URL` to a prepared recording. If `/healthz`, a
-gate call, or the debug endpoint fails, `demo/90sec.sh` exits with status 2 and
-prints the recording location. Say: "The live API is unavailable; I am switching
-to the labeled recording." Do not say the recording has the same hashes or
-verdicts unless its evidence bundle proves that statement.
+Before presenting, set `REPLAY_URL` to a prepared recording. If `/healthz`, a gate call, or the API fails, `demo/90sec.sh` exits with status 2 and prints the recording location. A RED with a `guard:` error after an idle period means SIE did not answer (fail-closed, not a finding): prewarm again and retake. Say: "The live API is unavailable; I am switching to the labeled recording." Do not say the recording has the same hashes or verdicts unless its evidence bundle proves that statement. If the GitHub quota (60 per hour without `GITHUB_TOKEN`) is exhausted, paste `demo/diffs/fastapi-16802-clean.diff` or `fastapi-11560-risky.diff` into the Paste diff tab (same verdicts).
 
 ## Judge answers
 
-**Does the LLM decide?** The SIE guard returns a constrained safety signal;
-Python validates it and applies deterministic vetoes to choose the final action
-and gate color. The separate narrator only summarizes. An evidence record must
-substantiate any claim about a particular run.
+**Does the LLM decide?** No. The SIE guard returns a constrained safety signal; Python validates it and applies deterministic vetoes to choose the verdict. Narration and decide are advisory and cannot change it. A verified remediation can only enable a re-check, which is a full gate run.
 
-**Did FastAPI return 200 for an empty Bearer token?** We do not claim that.
-The fetched #11560 code has no empty-token check; say “guard missing from fetched
-code.” The offline fixture is synthetic and is not a live response.
+**Did FastAPI return 200 for an empty Bearer token?** We do not claim that. The fetched #11560 code has no empty-token check; say "guard missing from fetched code."
 
-**Where did that number come from?** If it is not on the displayed ledger or
-evidence record, it is illustrative and should not be used as a measurement.
+**Is the bundle signed?** No. cosign signing is not enabled, so bundles use the unsigned fallback and `/v1/verify` reports a `signature` warning. The server ledger is the trust root.
+
+**Where did that number come from?** If it is not on the displayed ledger or evidence record, or in `demo/EXPECTED-RESULTS.md`, it is illustrative and should not be used as a measurement.

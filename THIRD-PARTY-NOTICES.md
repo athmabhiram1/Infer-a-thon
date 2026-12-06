@@ -37,19 +37,32 @@ if any license below has changed, update this file before submitting.
   CI subprocess use only, unmodified binary. Never copy code into this repo.
   Never offer scanning as a network service.
 
+## Web app (`web/package.json`)
+Licenses below are the upstream projects' published licenses as known when this file was written; they were
+not re-verified against the npm registry in the 2026-12 truth pass. Run `npx license-checker` in `web/`
+before redistribution.
+- `next`, `react`, `react-dom`, `tailwindcss`, `@tailwindcss/postcss`, `clsx`, `tailwind-merge` — MIT
+- `typescript`, `playwright` (dev only, used for screenshots) — Apache-2.0
+- Transitive npm packages are not individually audited here.
+
+## Binaries: scope in this repository
+`cosign`, `gitleaks` and `trufflehog` are optional external binaries, not pip or npm packages. The current
+`Dockerfile` does not install them, so the running API has no cosign (decision bundles use the unsigned
+fallback) and no gitleaks/trufflehog. They are listed for the case where a user installs them separately.
+
 ## Transitive dependencies and scope
 Every direct package in `requirements.txt` is listed above (sie-sdk, cryptography, fastapi, uvicorn, pyyaml,
 httpx, pytest, detect-secrets, bandit, networkx, GitPython, lancedb, scikit-learn, prometheus-client, numpy).
 Transitive dependencies (for example `pydantic`, `starlette`, and the `sie-sdk` requirements `aiohttp`,
 `msgpack`, `pillow`, `websockets`) are not individually audited here; run `pip-licenses` before redistribution.
-`cosign`, `gitleaks` and `trufflehog` are binaries, not pip packages.
 
 ## Model weights (never distributed — API calls only, no action beyond noting)
 - Served via SIE (`BAAI/bge-m3`, `Qwen/Qwen3-Reranker-4B` (+0.6B cheap alt),
   `fastino/gliner2-large-v1` (incl. PII labels), `Qwen/Qwen3Guard-Gen-4B`,
   `Qwen/Qwen3.5-4B`, `Qwen/Qwen3.8-27B-FP8`, `knowledgator/gliclass-instruct-large-v1.0`,
-  `fastino/GLiNER2.5-Decide`). Verified present on Serverless 2026-12-04
-  (`evals/sie_models_live.json`). NOT on Serverless (do not reference):
+  `fastino/GLiNER2.5-Decide`, `ibm-granite/granite-guardian-3.0-2b`). Verified present on Serverless 2026-12-04
+  (`evals/sie_models_live.json`); six of them (bge-m3, Qwen3-Reranker-4B, gliner2-large-v1, Qwen3Guard-Gen-4B,
+  Qwen3.5-4B, GLiNER2.5-Decide) were called live on 2026-12-06 (`demo/EXPECTED-RESULTS.md`). NOT on Serverless (do not reference):
   `BAAI/bge-reranker-v2-m3`, `gliclass-large-v3*`, `urchade/gliner_multi-v2.1`,
   `superlinked/pii-redact`, `zai-org/GLM-5.3-Flash`.
   Each model carries its own license — see https://superlinked.com/models per-model page.
