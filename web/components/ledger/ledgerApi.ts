@@ -70,8 +70,8 @@ export const fetchVerify = () =>
     return { valid: r.valid, entries: num(r.entries), head_hash: str(r.head_hash), broken_at_seq: num(r.broken_at_seq), reason: str(r.reason) };
   });
 
-/** Copy-bundle payload: the allowlisted record fields only (never a raw diff). */
-export function bundleOf(d: Decision | DecisionDetail): Obj {
+/** Receipt view of a ledger row (allowlisted fields, never a raw diff). NOT a verifiable bundle: use GET /v1/decisions/{id}/bundle. */
+export function receiptOf(d: Decision | DecisionDetail): Obj {
   const out: Obj = {
     seq: d.seq,
     evidence_id: d.evidence_id,

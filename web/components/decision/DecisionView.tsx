@@ -5,18 +5,45 @@ import { useState } from "react";
 import { Receipt } from "@/components/receipt/Receipt";
 import { ReceiptNeighbor } from "@/components/receipt/ReceiptNeighbor";
 import { ButtonLink } from "@/components/ui/Button";
-import { CopyButton } from "@/components/ui/CopyButton";
+import { Button } from "@/components/ui/Button";
+import { useToast } from "@/components/ui/Toast";
+import { fetchBundleText } from "@/lib/verifyApi";
 import { Container, Eyebrow } from "@/components/ui/Section";
 import { VerdictStamp } from "@/components/ui/VerdictStamp";
 import { SourceLine } from "@/components/cockpit/SourceLine";
-import { bundleOf, type DecisionDetail } from "@/components/ledger/ledgerApi";
+import type { DecisionDetail } from "@/components/ledger/ledgerApi";
 import { EM_DASH } from "@/lib/verdict";
 
 const href = (id: string) => `/decision/${encodeURIComponent(id)}`;
 
 export function DecisionView({ detail, prev, next }: { detail: DecisionDetail; prev: DecisionDetail | null; next: DecisionDetail | null }) {
   const [hover, setHover] = useState<string | null>(null);
-  const bundle = () => JSON.stringify(bundleOf(detail), null, 2);
+  const toast = useToast();
+  const [copying, setCopying] = useState(false);
+  async function copyVerifiable() {
+    setCopying(true);
+    try {
+      const text = await fetchBundleText(detail.evidence_id);
+      if (!text) return toast("Could not fetch the bundle from the API", 2400);
+      let ok = false;
+      try {
+        await navigator.clipboard.writeText(text);
+        ok = true;
+      } catch {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        ok = document.execCommand("copy");
+        ta.remove();
+      }
+      toast(ok ? "Copied verifiable bundle \u2713" : "Copy failed", ok ? 1600 : 2400);
+    } finally {
+      setCopying(false);
+    }
+  }
   return (
     <Container className="py-12 sm:py-20">
       <Link href="/cockpit" className="t-mono-sm link-rule text-text-muted">
@@ -44,10 +71,15 @@ export function DecisionView({ detail, prev, next }: { detail: DecisionDetail; p
             <dd className="m-0">{detail.ts ?? EM_DASH}</dd>
           </dl>
           <p className="t-body mt-4 max-w-[46ch] text-text-muted">
-            The ledger stores a hash of the input, never the diff itself. The bundle below carries the same fields as this receipt.
+            The ledger stores a hash of the input, never the diff itself. This receipt is a view of one ledger row. The verifiable bundle is fetched from the API and can be checked on the Verify page.
           </p>
           <div className="mt-6 flex flex-wrap gap-3">
-            <CopyButton value={bundle} label="Copy bundle" variant="secondary" size="md" ariaLabel="Copy decision bundle as JSON" />
+            <Button variant="secondary" onClick={copyVerifiable} disabled={copying} aria-label="Copy verifiable decision bundle as JSON">
+              {copying ? "Fetching\u2026" : "Copy verifiable bundle"}
+            </Button>
+            <ButtonLink href={`/verify?id=${encodeURIComponent(detail.evidence_id)}`} variant="ghost">
+              Verify this decision
+            </ButtonLink>
             <ButtonLink href="/ledger" variant="ghost">
               Open ledger
             </ButtonLink>
