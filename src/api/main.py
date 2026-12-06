@@ -691,6 +691,14 @@ def healthz():
 def model_status(model_id: str):
     """OUR wrapper route (SIE has no such route — see BUILD_RULES §2).
     Backed by SIE /v1/models or /ws/status when reachable, honest 'unverified' otherwise."""
+    # Same source of truth as GET /v1/models: the prewarm receipt first, then probes.
+    try:
+        receipt = _current_prewarm_status()
+    except Exception:
+        receipt = None
+    if receipt and receipt.loaded and any(m.model_id == model_id for m in receipt.models):
+        return {"id": model_id, "state": "loaded", "loaded": True,
+                "observed_at": receipt.created_at, "source": "prewarm-receipt"}
     probe = _MODEL_PROBES.get(model_id)
     if probe is not None:
         return {"id": model_id, "state": "loaded", "loaded": True,

@@ -480,7 +480,10 @@ def test_gate_rejects_missing_input():
     assert response.status_code == 422
 
 
-def test_model_status_is_not_loaded_without_probe_evidence():
+def test_model_status_is_not_loaded_without_probe_evidence(monkeypatch):
+    # The autouse fixture publishes a prewarm receipt; remove it so no evidence remains.
+    monkeypatch.setattr(api, "_current_prewarm_status", lambda: None)
+    monkeypatch.setattr(api, "_MODEL_PROBES", {})
     response = TestClient(app).get("/v1/models/BAAI/bge-m3/status")
     assert response.status_code == 200
     assert response.json()["state"] != "loaded"

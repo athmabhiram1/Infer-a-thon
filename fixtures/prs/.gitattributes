@@ -1,0 +1,2 @@
+*.diff -text
+manifest.json -text

@@ -40,7 +40,7 @@ gate_file() {  # beat title, diff file
 gate_file 'GREEN expected: fastapi#16802 (real upstream diff, human test-fix PR)' "$HERE/diffs/fastapi-16802-clean.diff"
 gate_file 'RED expected: fastapi#11560 (real upstream diff, empty-credential guard missing)' "$HERE/diffs/fastapi-11560-risky.diff"
 gate_file 'YELLOW expected: cart_total change with no test (SYNTHETIC local fixture)' "$HERE/diffs/cart-change.diff"
-gate_file 'RED expected: INJECTED SYNTHETIC replay (fake AWS key + symlink, not in upstream)' "$HERE/diffs/INJECTED-synthetic-fastapi-16849-replay.diff"
+gate_file 'RED expected: SYNTHETIC / INJECTED replay payload (fake AWS key + symlink, not in upstream)' "$HERE/diffs/INJECTED-synthetic-fastapi-16849-replay.diff"
 
 say 'PROOF: SIE models loaded and newest metering'
 printf '%s\n' "$(get_json /v1/models)"

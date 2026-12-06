@@ -234,6 +234,35 @@ def test_models_status_from_probe(client, monkeypatch):
     assert models["rerank"]["status"] == "unknown"
 
 
+def test_model_status_route_matches_models_list_from_receipt(client, monkeypatch):
+    monkeypatch.setattr(api_main, "_MODEL_PROBES", {})
+    _fake_status(monkeypatch, [("embed", "BAAI/bge-m3")])
+    listed = {m["id"]: m["status"] for m in client.get("/v1/models").json()}
+    assert listed["BAAI/bge-m3"] == "loaded"
+    body = client.get("/v1/models/BAAI/bge-m3/status").json()
+    assert body["state"] == "loaded" and body["loaded"] is True
+    assert body["observed_at"] == "2026-12-06T03:17:28+00:00"
+
+
+def test_model_status_route_unknown_when_receipt_omits_model(client, monkeypatch):
+    monkeypatch.setattr(api_main, "_MODEL_PROBES", {})
+    _fake_status(monkeypatch, [("embed", "BAAI/bge-m3")])
+    body = client.get("/v1/models/Qwen/Qwen3Guard-Gen-4B/status").json()
+    assert body["state"] == "unknown" and body["loaded"] is False
+
+
+def test_model_status_route_unknown_without_receipt_or_probe(client, monkeypatch):
+    monkeypatch.setattr(api_main, "_MODEL_PROBES", {})
+    monkeypatch.setattr(api_main, "_current_prewarm_status", lambda: None)
+    assert client.get("/v1/models/BAAI/bge-m3/status").json()["state"] == "unknown"
+
+
+def test_model_status_route_falls_back_to_probe(client, monkeypatch):
+    monkeypatch.setattr(api_main, "_current_prewarm_status", lambda: None)
+    monkeypatch.setattr(api_main, "_MODEL_PROBES", {"BAAI/bge-m3": {"loaded_at": 1.0}})
+    assert client.get("/v1/models/BAAI/bge-m3/status").json()["state"] == "loaded"
+
+
 def test_index_lists_new_routes_and_cors(client):
     endpoints = client.get("/").json()["endpoints"]
     for key in ("GET /v1/decisions", "GET /v1/decisions/{evidence_id}", "GET /v1/ledger/verify",
