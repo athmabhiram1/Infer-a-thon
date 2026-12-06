@@ -1,4 +1,4 @@
-import copy
+﻿import copy
 
 from src.gate import narrate as nm
 
@@ -94,3 +94,26 @@ def test_never_changes_verdict_pure():
         out = nm.narrate("block", reasons, ctx, client=Stub(reply(text)), rules=RULES)
         assert "verdict" not in out and set(out) == {"text", "served", "model", "metering", "error"}
     assert reasons == r0 and ctx == c0
+
+
+def test_path_and_prose_reasons_reach_the_narrator():
+    """Regression: blocking reasons containing '/' or spaces were silently dropped,
+    so the narrator saw 'none' and wrote that nothing blocked the change."""
+    from src.gate.narrate import _build_messages, _clean_reasons
+
+    reasons = [
+        "auth_missing_empty_credential_guard:fastapi/security/oauth2.py:738",
+        "deterministic rule; human review still required",  # free text stays out (injection hardening)
+    ]
+    cleaned = _clean_reasons(reasons)
+    assert cleaned == reasons[:1]
+    user = _build_messages("RED", cleaned, {"informational_codes": ["pii_redacted"]})[1]["content"]
+    assert "blocking_reason_codes: auth_missing_empty_credential_guard:fastapi/security/oauth2.py:738" in user
+    assert "informational_codes: pii_redacted" in user
+    assert "blocking_reason_codes: none" not in user
+
+
+def test_secret_like_reason_is_still_dropped():
+    from src.gate.narrate import _clean_reasons
+
+    assert _clean_reasons(["AKIAIOSFODNN7EXAMPLE leaked"]) == []

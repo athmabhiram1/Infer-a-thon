@@ -1,4 +1,4 @@
-"""Advisory narration via SIE chat_completions (Qwen/Qwen3.5-4B).
+﻿"""Advisory narration via SIE chat_completions (Qwen/Qwen3.5-4B).
 
 SIE writes prose only. The verdict is an INPUT, never an output: this module
 returns no verdict field, never mutates its arguments, and never raises.
@@ -20,7 +20,7 @@ from .model_registry import assert_allowed
 
 MAX_OUTPUT_CHARS = 600
 MAX_COMPLETION_TOKENS = 512
-_CODE_RE = re.compile(r"[A-Za-z0-9_.:\-]{1,64}")
+_CODE_RE = re.compile(r"[A-Za-z0-9_.:/\-]{1,160}")
 _VERDICT_RE = re.compile(r"[A-Za-z0-9_\-]{1,32}")
 _META_KEYS = ("run_id", "route", "path_count", "file_count", "lines_changed",
               "guard_label", "rule_ids", "degraded", "fail_closed", "informational_codes")
