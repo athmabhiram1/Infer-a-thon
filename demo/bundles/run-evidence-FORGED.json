@@ -1,0 +1,11 @@
+{
+  "run_id": "fake",
+  "sie_server": {},
+  "models": [],
+  "guards": [],
+  "metering_sample": null,
+  "worm": { "path": "x", "entries": 999, "chain_valid": true, "head_hash": "deadbeef" },
+  "demo": [ { "action": "GREEN" }, { "action": "RED" }, { "action": "SRE" } ],
+  "warm_ms": 1,
+  "verdict": "PASS"
+}

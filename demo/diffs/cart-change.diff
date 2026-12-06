@@ -1,0 +1,22 @@
+diff --git a/cart.py b/cart.py
+--- a/cart.py
++++ b/cart.py
+@@ -8,12 +8,16 @@
+ def cart_total(items, coupon=None):
+     """Return the cart total in cents.
+ 
+-    items: iterable of {"price": int cents, "qty": int}.
++    items: iterable of {"price": int cents, "qty": int}. Lines with qty >= 10
++    get a 5% bulk discount.
+     coupon: optional code; "SAVE10" takes 10% off.
+     """
+     total = 0
+     for item in items:
+-        total += item["price"] * item["qty"]
++        line = item["price"] * item["qty"]
++        if item["qty"] >= 10:
++            line = line * 95 // 100
++        total += line
+     if coupon == "SAVE10":
+         total = total * 90 // 100
+     return total
