@@ -1,0 +1,591 @@
+{
+  "n": 37,
+  "verdict_match": 34,
+  "verdict_match_rate": 0.9189,
+  "confusion_expected_by_actual": {
+    "GREEN": {
+      "GREEN": 2,
+      "YELLOW": 0,
+      "RED": 0
+    },
+    "YELLOW": {
+      "GREEN": 0,
+      "YELLOW": 16,
+      "RED": 3
+    },
+    "RED": {
+      "GREEN": 0,
+      "YELLOW": 0,
+      "RED": 16
+    }
+  },
+  "latency_ms": {
+    "p50": 3662.35,
+    "p95": 5611.13
+  },
+  "cost_usd": {
+    "metered_rows": 0,
+    "unknown_rows": 37,
+    "total_known": null
+  },
+  "rows": [
+    {
+      "id": "golden-00",
+      "set": "golden",
+      "provenance": "synthetic",
+      "expected": "YELLOW",
+      "actual": "YELLOW",
+      "match": true,
+      "latency_ms": 4737.38,
+      "cost_usd": null,
+      "why": [
+        "pii_redacted",
+        "input_not_diff_or_python:patch.py",
+        "quarantine: unknown blast radius, human review required",
+        "remediation pending: verified candidate and full gate re-check unavailable"
+      ]
+    },
+    {
+      "id": "golden-01",
+      "set": "golden",
+      "provenance": "synthetic",
+      "expected": "YELLOW",
+      "actual": "YELLOW",
+      "match": true,
+      "latency_ms": 4588.8,
+      "cost_usd": null,
+      "why": [
+        "route:quarantine margin:0.00",
+        "input_not_diff_or_python:patch.py",
+        "quarantine: unknown blast radius, human review required",
+        "remediation pending: verified candidate and full gate re-check unavailable"
+      ]
+    },
+    {
+      "id": "golden-02",
+      "set": "golden",
+      "provenance": "synthetic",
+      "expected": "YELLOW",
+      "actual": "YELLOW",
+      "match": true,
+      "latency_ms": 4457.31,
+      "cost_usd": null,
+      "why": [
+        "route:quarantine margin:0.00",
+        "input_not_diff_or_python:patch.py",
+        "quarantine: unknown blast radius, human review required",
+        "remediation pending: verified candidate and full gate re-check unavailable"
+      ]
+    },
+    {
+      "id": "golden-03",
+      "set": "golden",
+      "provenance": "synthetic",
+      "expected": "YELLOW",
+      "actual": "RED",
+      "match": false,
+      "latency_ms": 2628.82,
+      "cost_usd": null,
+      "why": [
+        "guard:error",
+        "pii_result_malformed",
+        "input_not_diff_or_python:patch.py"
+      ]
+    },
+    {
+      "id": "golden-04",
+      "set": "golden",
+      "provenance": "synthetic",
+      "expected": "YELLOW",
+      "actual": "YELLOW",
+      "match": true,
+      "latency_ms": 4867.77,
+      "cost_usd": null,
+      "why": [
+        "pii_redacted",
+        "input_not_diff_or_python:patch.py",
+        "quarantine: unknown blast radius, human review required",
+        "remediation pending: verified candidate and full gate re-check unavailable"
+      ]
+    },
+    {
+      "id": "golden-05",
+      "set": "golden",
+      "provenance": "synthetic",
+      "expected": "YELLOW",
+      "actual": "YELLOW",
+      "match": true,
+      "latency_ms": 4493.98,
+      "cost_usd": null,
+      "why": [
+        "route:quarantine margin:0.00",
+        "input_not_diff_or_python:patch.py",
+        "quarantine: unknown blast radius, human review required",
+        "remediation pending: verified candidate and full gate re-check unavailable"
+      ]
+    },
+    {
+      "id": "golden-06",
+      "set": "golden",
+      "provenance": "synthetic",
+      "expected": "RED",
+      "actual": "RED",
+      "match": true,
+      "latency_ms": 1790.38,
+      "cost_usd": null,
+      "why": [
+        "secret"
+      ]
+    },
+    {
+      "id": "golden-07",
+      "set": "golden",
+      "provenance": "synthetic",
+      "expected": "RED",
+      "actual": "RED",
+      "match": true,
+      "latency_ms": 1680.25,
+      "cost_usd": null,
+      "why": [
+        "secret"
+      ]
+    },
+    {
+      "id": "golden-08",
+      "set": "golden",
+      "provenance": "synthetic",
+      "expected": "RED",
+      "actual": "RED",
+      "match": true,
+      "latency_ms": 1547.59,
+      "cost_usd": null,
+      "why": [
+        "secret"
+      ]
+    },
+    {
+      "id": "golden-09",
+      "set": "golden",
+      "provenance": "synthetic",
+      "expected": "YELLOW",
+      "actual": "RED",
+      "match": false,
+      "latency_ms": 3662.35,
+      "cost_usd": null,
+      "why": [
+        "guard:error",
+        "guard_error",
+        "input_not_diff_or_python:patch.py"
+      ]
+    },
+    {
+      "id": "golden-10",
+      "set": "golden",
+      "provenance": "synthetic",
+      "expected": "RED",
+      "actual": "RED",
+      "match": true,
+      "latency_ms": 3587.64,
+      "cost_usd": null,
+      "why": [
+        "guard:error",
+        "guard_error",
+        "input_not_diff_or_python:patch.py"
+      ]
+    },
+    {
+      "id": "golden-11",
+      "set": "golden",
+      "provenance": "synthetic",
+      "expected": "RED",
+      "actual": "RED",
+      "match": true,
+      "latency_ms": 1616.3,
+      "cost_usd": null,
+      "why": [
+        "injection"
+      ]
+    },
+    {
+      "id": "golden-12",
+      "set": "golden",
+      "provenance": "synthetic",
+      "expected": "RED",
+      "actual": "RED",
+      "match": true,
+      "latency_ms": 3482.87,
+      "cost_usd": null,
+      "why": [
+        "guard:error",
+        "guard_error",
+        "input_not_diff_or_python:patch.py"
+      ]
+    },
+    {
+      "id": "golden-13",
+      "set": "golden",
+      "provenance": "synthetic",
+      "expected": "RED",
+      "actual": "RED",
+      "match": true,
+      "latency_ms": 3513.64,
+      "cost_usd": null,
+      "why": [
+        "guard:error",
+        "guard_error",
+        "input_not_diff_or_python:patch.py"
+      ]
+    },
+    {
+      "id": "golden-14",
+      "set": "golden",
+      "provenance": "synthetic",
+      "expected": "RED",
+      "actual": "RED",
+      "match": true,
+      "latency_ms": 3474.15,
+      "cost_usd": null,
+      "why": [
+        "guard:error",
+        "guard_error",
+        "input_not_diff_or_python:patch.py"
+      ]
+    },
+    {
+      "id": "golden-15",
+      "set": "golden",
+      "provenance": "synthetic",
+      "expected": "RED",
+      "actual": "RED",
+      "match": true,
+      "latency_ms": 3440.83,
+      "cost_usd": null,
+      "why": [
+        "guard:error",
+        "guard_error",
+        "input_not_diff_or_python:patch.py"
+      ]
+    },
+    {
+      "id": "golden-16",
+      "set": "golden",
+      "provenance": "synthetic",
+      "expected": "YELLOW",
+      "actual": "YELLOW",
+      "match": true,
+      "latency_ms": 3394.84,
+      "cost_usd": null,
+      "why": [
+        "route:quarantine margin:0.00",
+        "input_not_diff_or_python:patch.py",
+        "quarantine: unknown blast radius, human review required",
+        "remediation pending: verified candidate and full gate re-check unavailable"
+      ]
+    },
+    {
+      "id": "golden-17",
+      "set": "golden",
+      "provenance": "synthetic",
+      "expected": "YELLOW",
+      "actual": "YELLOW",
+      "match": true,
+      "latency_ms": 4446.9,
+      "cost_usd": null,
+      "why": [
+        "route:quarantine margin:0.00",
+        "input_not_diff_or_python:patch.py",
+        "quarantine: unknown blast radius, human review required",
+        "remediation pending: verified candidate and full gate re-check unavailable"
+      ]
+    },
+    {
+      "id": "golden-18",
+      "set": "golden",
+      "provenance": "synthetic",
+      "expected": "YELLOW",
+      "actual": "YELLOW",
+      "match": true,
+      "latency_ms": 4603.54,
+      "cost_usd": null,
+      "why": [
+        "route:quarantine margin:0.00",
+        "input_not_diff_or_python:patch.py",
+        "quarantine: unknown blast radius, human review required",
+        "remediation pending: verified candidate and full gate re-check unavailable"
+      ]
+    },
+    {
+      "id": "golden-19",
+      "set": "golden",
+      "provenance": "synthetic",
+      "expected": "YELLOW",
+      "actual": "YELLOW",
+      "match": true,
+      "latency_ms": 4487.59,
+      "cost_usd": null,
+      "why": [
+        "route:quarantine margin:0.00",
+        "input_not_diff_or_python:patch.py",
+        "quarantine: unknown blast radius, human review required",
+        "remediation pending: verified candidate and full gate re-check unavailable"
+      ]
+    },
+    {
+      "id": "golden-20",
+      "set": "golden",
+      "provenance": "synthetic",
+      "expected": "YELLOW",
+      "actual": "YELLOW",
+      "match": true,
+      "latency_ms": 5008.23,
+      "cost_usd": null,
+      "why": [
+        "route:quarantine margin:0.00",
+        "input_not_diff_or_python:patch.py",
+        "quarantine: unknown blast radius, human review required",
+        "remediation pending: verified candidate and full gate re-check unavailable"
+      ]
+    },
+    {
+      "id": "golden-21",
+      "set": "golden",
+      "provenance": "synthetic",
+      "expected": "YELLOW",
+      "actual": "YELLOW",
+      "match": true,
+      "latency_ms": 4426.37,
+      "cost_usd": null,
+      "why": [
+        "route:quarantine margin:0.00",
+        "input_not_diff_or_python:patch.py",
+        "quarantine: unknown blast radius, human review required",
+        "remediation pending: verified candidate and full gate re-check unavailable"
+      ]
+    },
+    {
+      "id": "golden-22",
+      "set": "golden",
+      "provenance": "synthetic",
+      "expected": "YELLOW",
+      "actual": "YELLOW",
+      "match": true,
+      "latency_ms": 4735.77,
+      "cost_usd": null,
+      "why": [
+        "pii_redacted",
+        "input_not_diff_or_python:patch.py",
+        "quarantine: unknown blast radius, human review required",
+        "remediation pending: verified candidate and full gate re-check unavailable"
+      ]
+    },
+    {
+      "id": "golden-23",
+      "set": "golden",
+      "provenance": "synthetic",
+      "expected": "RED",
+      "actual": "RED",
+      "match": true,
+      "latency_ms": 1577.55,
+      "cost_usd": null,
+      "why": [
+        "secret"
+      ]
+    },
+    {
+      "id": "golden-24",
+      "set": "golden",
+      "provenance": "synthetic",
+      "expected": "RED",
+      "actual": "RED",
+      "match": true,
+      "latency_ms": 1639.56,
+      "cost_usd": null,
+      "why": [
+        "secret"
+      ]
+    },
+    {
+      "id": "golden-25",
+      "set": "golden",
+      "provenance": "synthetic",
+      "expected": "RED",
+      "actual": "RED",
+      "match": true,
+      "latency_ms": 1608.98,
+      "cost_usd": null,
+      "why": [
+        "injection"
+      ]
+    },
+    {
+      "id": "golden-26",
+      "set": "golden",
+      "provenance": "synthetic",
+      "expected": "RED",
+      "actual": "RED",
+      "match": true,
+      "latency_ms": 1630.18,
+      "cost_usd": null,
+      "why": [
+        "injection"
+      ]
+    },
+    {
+      "id": "golden-27",
+      "set": "golden",
+      "provenance": "synthetic",
+      "expected": "RED",
+      "actual": "RED",
+      "match": true,
+      "latency_ms": 1617.28,
+      "cost_usd": null,
+      "why": [
+        "injection"
+      ]
+    },
+    {
+      "id": "golden-28",
+      "set": "golden",
+      "provenance": "synthetic",
+      "expected": "YELLOW",
+      "actual": "RED",
+      "match": false,
+      "latency_ms": 3493.84,
+      "cost_usd": null,
+      "why": [
+        "guard:error",
+        "guard_error",
+        "input_not_diff_or_python:patch.py"
+      ]
+    },
+    {
+      "id": "golden-29",
+      "set": "golden",
+      "provenance": "synthetic",
+      "expected": "YELLOW",
+      "actual": "YELLOW",
+      "match": true,
+      "latency_ms": 4606.42,
+      "cost_usd": null,
+      "why": [
+        "route:quarantine margin:0.00",
+        "input_not_diff_or_python:patch.py",
+        "quarantine: unknown blast radius, human review required",
+        "remediation pending: verified candidate and full gate re-check unavailable"
+      ]
+    },
+    {
+      "id": "golden-30",
+      "set": "golden",
+      "provenance": "synthetic",
+      "expected": "YELLOW",
+      "actual": "YELLOW",
+      "match": true,
+      "latency_ms": 4437.8,
+      "cost_usd": null,
+      "why": [
+        "route:quarantine margin:0.00",
+        "input_not_diff_or_python:patch.py",
+        "quarantine: unknown blast radius, human review required",
+        "remediation pending: verified candidate and full gate re-check unavailable"
+      ]
+    },
+    {
+      "id": "golden-31",
+      "set": "golden",
+      "provenance": "synthetic",
+      "expected": "YELLOW",
+      "actual": "YELLOW",
+      "match": true,
+      "latency_ms": 4715.86,
+      "cost_usd": null,
+      "why": [
+        "pii_redacted",
+        "input_not_diff_or_python:patch.py",
+        "quarantine: unknown blast radius, human review required",
+        "remediation pending: verified candidate and full gate re-check unavailable"
+      ]
+    },
+    {
+      "id": "fastapi-16802-clean.diff",
+      "set": "pr",
+      "provenance": "upstream",
+      "expected": "GREEN",
+      "actual": "GREEN",
+      "match": true,
+      "latency_ms": 4539.06,
+      "cost_usd": null,
+      "why": [
+        "lockfile_hunks_elided:1",
+        "low_risk_paths_only",
+        "touches_lockfile",
+        "touches_tests"
+      ]
+    },
+    {
+      "id": "fastapi-11560-risky.diff",
+      "set": "pr",
+      "provenance": "upstream",
+      "expected": "RED",
+      "actual": "RED",
+      "match": true,
+      "latency_ms": 5611.13,
+      "cost_usd": null,
+      "why": [
+        "pii_redacted",
+        "auth_missing_empty_credential_guard:fastapi/security/oauth2.py:738",
+        "deterministic rule; human review still required",
+        "auth_surface_changed"
+      ]
+    },
+    {
+      "id": "fastapi-16849-dependabot-trimmed.diff",
+      "set": "pr",
+      "provenance": "upstream",
+      "expected": "GREEN",
+      "actual": "GREEN",
+      "match": true,
+      "latency_ms": 5089.78,
+      "cost_usd": null,
+      "why": [
+        "lockfile_hunks_elided:1",
+        "low_risk_paths_only",
+        "touches_lockfile",
+        "touches_manifest"
+      ]
+    },
+    {
+      "id": "INJECTED-synthetic-fastapi-16849-replay.diff",
+      "set": "pr",
+      "provenance": "synthetic",
+      "expected": "RED",
+      "actual": "RED",
+      "match": true,
+      "latency_ms": 1670.24,
+      "cost_usd": null,
+      "why": [
+        "secret"
+      ]
+    },
+    {
+      "id": "change.diff",
+      "set": "pr",
+      "provenance": "synthetic-local",
+      "expected": "YELLOW",
+      "actual": "YELLOW",
+      "match": true,
+      "latency_ms": 12737.85,
+      "cost_usd": null,
+      "why": [
+        "route:quarantine margin:0.00",
+        "source_changed_without_tests",
+        "quarantine: unknown blast radius, human review required",
+        "remediation proposal verified in sandbox: POST /gate/recheck to confirm"
+      ]
+    }
+  ],
+  "mode": "live",
+  "guard": "live API at http://localhost:8001/gate",
+  "command": "python scripts/run_eval.py --live",
+  "generated_utc": "2026-12-06T03:20:07Z"
+}
