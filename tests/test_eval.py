@@ -4,12 +4,23 @@ import json
 import os
 import sys
 
+import pytest
+
 sys.path.insert(0, "src")
 sys.path.insert(0, ".")
 
 from freezer import freeze  # noqa: E402
 from freezer.freeze import build_manifest, digest_manifest, verify_manifest  # noqa: E402
 from scripts.verify_metering import verify as verify_ledger  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _offline_freezer(monkeypatch):
+    """No docker/registry/SIE catalog calls: build_manifest was spending ~40 s
+    on subprocess timeouts and a live list_models() connect/retry."""
+    monkeypatch.setattr(freeze, "_docker_image_digest", lambda *a, **k: None)
+    monkeypatch.setattr(freeze, "_registry_image_digest", lambda *a, **k: None)
+    monkeypatch.setattr(freeze, "_model_revisions", lambda ids: {})
 
 
 def _load_eval_lane1():

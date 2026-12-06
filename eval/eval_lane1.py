@@ -18,6 +18,16 @@ sys.path.insert(0, ".")
 from gate.freeze_leak import freeze_or_pass  # noqa: E402
 from gate.router import route_query  # noqa: E402
 from guard.policy import evaluate as guard_evaluate  # noqa: E402
+import gate.router as _router  # noqa: E402
+
+
+class _OfflineClient:
+    """Offline stub: every SIE call fails, so freeze/guard fail closed ('error')."""
+
+    def __getattr__(self, name):
+        def _fail(*_a, **_k):
+            raise RuntimeError("offline eval: no SIE calls")
+        return _fail
 
 VECTORS_PATH = "tests/vectors_lane1.jsonl"
 GOLDEN_PATH = "evals/golden/lane1_golden.jsonl"
@@ -133,6 +143,18 @@ def synth_files(text: str) -> dict:
 
 
 def evaluate(cases: list[dict]) -> dict:
+    # Offline: the router's live SIE rerank (SDK present -> localhost:8080 retried
+    # for up to 900 s) is swapped for the local exemplar seam, as in test_router.
+    orig = _router.rerank_hint
+    _router.rerank_hint = lambda q, c, rules: {
+        **_router.exemplar_hint(q, list(c), path=os.devnull), "metering": []}
+    try:
+        return _evaluate(cases)
+    finally:
+        _router.rerank_hint = orig
+
+
+def _evaluate(cases: list[dict]) -> dict:
     allow_tp = allow_fp = 0
     route_correct = 0
     pii_total = pii_caught = 0
@@ -155,7 +177,7 @@ def evaluate(cases: list[dict]) -> dict:
             route_name = "quarantine"
             details.append({"text": text[:80], "error": f"route_query: {e}"})
         try:
-            fr = freeze_or_pass(text)
+            fr = freeze_or_pass(text, client=_OfflineClient())
             frozen = fr.action in FROZEN_ACTIONS
             freeze_action = fr.action
             freeze_guard = fr.guard_label

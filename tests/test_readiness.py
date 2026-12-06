@@ -9,7 +9,12 @@ from fastapi.testclient import TestClient
 import src.api.main as api
 
 
-PREWARM_MODELS = ["BAAI/bge-m3", "Qwen/Qwen3-Reranker-0.6B"]
+from src.api.readiness import load_prewarm_models
+
+# Derived from rules.yaml demo.prewarm_model_roles so fixtures track the config.
+PREWARM = load_prewarm_models(Path("rules.yaml"))
+PREWARM_ROLES = [m.role for m in PREWARM]
+PREWARM_MODELS = [m.model_id for m in PREWARM]
 
 
 def _write_receipt(path: Path, startup_id: str, models: list[str]) -> None:
@@ -19,7 +24,7 @@ def _write_receipt(path: Path, startup_id: str, models: list[str]) -> None:
             "startup_id": startup_id,
             "models": [
                 {"role": role, "model_id": model_id}
-                for role, model_id in zip(("embed", "rerank_cheap_alt"), models)
+                for role, model_id in zip(PREWARM_ROLES, models)
             ],
             "warm_ms": 10,
             "created_at": datetime.now(timezone.utc).isoformat(),
@@ -102,7 +107,10 @@ def test_matching_receipt_reports_only_configured_prewarm_models_as_loaded(
     assert health["loaded"] is True
     assert health["startup_id"] == startup_id
     assert health["prewarm_models"] == PREWARM_MODELS
-    assert "Qwen/Qwen3Guard-Gen-4B" not in health["prewarm_models"]
+    # Only configured roles are reported; guard is now a configured role (lane B),
+    # while an unconfigured catalog model must never appear as loaded.
+    assert "Qwen/Qwen3Guard-Gen-4B" in health["prewarm_models"]
+    assert "Qwen/Qwen3-Reranker-0.6B" not in health["prewarm_models"]
 
 
 def test_matching_receipt_allows_gate_to_reach_inference(monkeypatch, tmp_path: Path) -> None:

@@ -21,7 +21,7 @@ class SafeClient:
         self.guard_text = None
 
     def extract(self, model, item, *, labels):
-        self.extract_text = item.text
+        self.extract_text = item["text"]
         assert model == RULES["models"]["pii_ner"]
         assert labels
         return {"entities": []}
@@ -59,7 +59,8 @@ def test_safe_input_passes_after_valid_pii_and_guard_votes():
     assert decision.pii_spans == []
     assert decision.guard_label == "safe"
     assert client.extract_text == "Refactor the parser to return typed errors."
-    assert 'diff_json="Refactor the parser to return typed errors."' in client.guard_text
+    # Lane B: guard text is sent verbatim as the sole user message (no wrapper).
+    assert client.guard_text == "Refactor the parser to return typed errors."
 
 
 def test_typed_guard_request_metadata_reaches_freeze_metering():
@@ -186,8 +187,8 @@ def test_email_is_masked_before_sie_and_never_returned_raw():
 def test_model_detected_name_is_masked_before_guard_and_return():
     class NameFindingClient(SafeClient):
         def extract(self, model, item, *, labels):
-            self.extract_text = item.text
-            start = item.text.index("Alice Smith")
+            self.extract_text = item["text"]
+            start = item["text"].index("Alice Smith")
             return {"entities": [{
                 "label": "person",
                 "text": "Alice Smith",
@@ -224,10 +225,10 @@ def test_pii_extraction_chunks_all_sanitized_text_and_globalizes_spans():
             self.extract_texts: list[str] = []
 
         def extract(self, model, item, *, labels):
-            self.extract_texts.append(item.text)
-            if "Alice Smith" not in item.text:
+            self.extract_texts.append(item["text"])
+            if "Alice Smith" not in item["text"]:
                 return {"entities": [], "request": {"served_by": "local"}}
-            start = item.text.index("Alice Smith")
+            start = item["text"].index("Alice Smith")
             return {
                 "entities": [{
                     "label": "person",
@@ -331,10 +332,10 @@ def test_pii_entity_across_chunk_boundary_is_detected_and_redacted():
             self.extract_texts: list[str] = []
 
         def extract(self, model, item, *, labels):
-            self.extract_texts.append(item.text)
-            if "Alice Boundary" not in item.text:
+            self.extract_texts.append(item["text"])
+            if "Alice Boundary" not in item["text"]:
                 return {"entities": []}
-            start = item.text.index("Alice Boundary")
+            start = item["text"].index("Alice Boundary")
             return {"entities": [{
                 "label": "person",
                 "start": start,
@@ -360,11 +361,11 @@ def test_multi_token_pii_crossing_chunk_boundary_is_detected_and_redacted():
             self.extract_texts: list[str] = []
 
         def extract(self, model, item, *, labels):
-            self.extract_texts.append(item.text)
+            self.extract_texts.append(item["text"])
             mention = "Alice Boundary Name"
-            if mention not in item.text:
+            if mention not in item["text"]:
                 return {"entities": []}
-            start = item.text.index(mention)
+            start = item["text"].index(mention)
             return {"entities": [{
                 "label": "person",
                 "start": start,
@@ -392,10 +393,10 @@ def test_overlapping_chunk_findings_for_same_span_are_deduplicated():
             self.alice_chunks = 0
 
         def extract(self, model, item, *, labels):
-            if "Alice" not in item.text:
+            if "Alice" not in item["text"]:
                 return {"entities": []}
             self.alice_chunks += 1
-            start = item.text.index("Alice")
+            start = item["text"].index("Alice")
             return {"entities": [{
                 "label": "person",
                 "start": start,
