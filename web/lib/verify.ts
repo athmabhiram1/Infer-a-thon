@@ -1,23 +1,23 @@
-/**
- * Evidence-bundle checks — TypeScript port of scripts/check_evidence.py semantics
+﻿/**
+ * Evidence-bundle checks â€” TypeScript port of scripts/check_evidence.py semantics
  * (which delegates to src/ledger/evidence.py: verify_bundle + validate_run_evidence).
  *
  * Covers BOTH bundle shapes:
- *  1. Decision bundle: {$schema:"batongate/v1", decision_id, policy_hash,
+ *  1. Decision bundle: {$schema:"batonGate/v1", decision_id, policy_hash,
  *     parent_evidence_id, verdict, reasons, served_by, cost_usd, diff_sha256,
  *     payload_digest, signature}
  *  2. Run evidence: {run_id, sie_server, models, guards, metering_sample,
  *     worm{path,entries,chain_valid,head_hash}, demo, warm_ms, verdict}
  *
  * Browser limits (stated honestly in the UI):
- *  - parent-link continuity can't be checked (no filesystem access) → reported, not passed.
- *  - run-evidence worm chain can't be re-hashed (no ledger file) → structural checks only.
+ *  - parent-link continuity can't be checked (no filesystem access) â†’ reported, not passed.
+ *  - run-evidence worm chain can't be re-hashed (no ledger file) â†’ structural checks only.
  *  - no secrets are displayed: values of secret-looking keys are redacted in reasons.
  */
 
 export type CheckResult = { pass: boolean; reasons: string[] };
 
-const SCHEMA = "batongate/v1";
+const SCHEMA = "batonGate/v1";
 const REQUIRED_KEYS = [
   "$schema",
   "decision_id",
@@ -109,11 +109,11 @@ export async function verifyDecisionBundle(bundle: unknown): Promise<CheckResult
   if (!sig || typeof sig !== "object" || !("unsigned" in (sig as Record<string, unknown>))) {
     reasons.push("bad-signature-envelope");
   } else if ((sig as Record<string, unknown>).unsigned === true) {
-    reasons.push("note: UNSIGNED fallback signature — flagged, not fabricated");
+    reasons.push("note: UNSIGNED fallback signature â€” flagged, not fabricated");
   }
   if (b.parent_evidence_id !== null && b.parent_evidence_id !== undefined) {
     reasons.push(
-      "note: parent-link continuity NOT verifiable in browser (no filesystem access) — check out parent bundle separately"
+      "note: parent-link continuity NOT verifiable in browser (no filesystem access) â€” check out parent bundle separately"
     );
   }
   const fail = reasons.some((r) => !r.startsWith("note:"));
@@ -164,7 +164,7 @@ export function verifyRunEvidence(evidence: unknown): CheckResult {
   const warm = e.warm_ms;
   const warmOk = typeof warm === "number" && Number.isInteger(warm) && warm >= 0;
   if (!warmOk) reasons.push("bad-warm_ms (must be a non-negative integer)");
-  reasons.push("note: worm chain re-hash NOT performed in browser (no ledger file) — structural checks only");
+  reasons.push("note: worm chain re-hash NOT performed in browser (no ledger file) â€” structural checks only");
   // Verdict consistency against the claims inside the bundle itself.
   const claimedChain = w.chain_valid === true;
   const demoActions = Array.isArray(e.demo)
