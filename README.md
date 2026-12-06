@@ -40,9 +40,10 @@ cost-vs-random comparison has been measured. Team: 1 solo builder, Dec 3â€“
 | `fixtures/cart/`, `evals/golden/`, `evals/leak/` | Synthetic fixtures (`synthetic: true` where applicable). |
 | SRE lane (`src/sre/`, `fixtures/inventory/`, `fixtures/webhooks/`, `evals/sre/`) | Synthetic inventories only. No cluster is contacted. Approval needs `BATONGATE_APPROVER_*` env vars. |
 | Remediation (`src/agent/remediate.py`) | Produces a candidate patch and test in a sandbox. The gate never upgrades YELLOW to GREEN from it. A live remediation run was attempted and timed out; no live result exists. |
-| Narration and decide (`src/gate/narrate.py`, `src/gate/decide.py`) | Module + offline tests. Live calls have not been run. Not called from `/gate`. |
-| Leak scan (`src/freezer/leak.py`) | Module + tests + one live bge-m3 check (`scripts/leak_live_check.py`). Not called from `/gate` in this checkout. |
-| Evals | `evals/prs/report.json` (offline, generated 2026-12-05T18:25:36Z): 19 of 37 verdicts match their labels (rate 0.5135), latency p50 1.97 ms, p95 21.41 ms, cost unknown for all 37 rows. Mismatches are real: raw diffs are not parsed as Python by `route_query`, so non-blocked diffs quarantine to YELLOW. |
+| Narration and decide (`src/gate/narrate.py`, `src/gate/decide.py`) | Wired into `/gate` and `/gate/recheck` (`sie_narrate`, `sie_decide` in `src/api/main.py`) as advisory lanes with a shared 20 s deadline. They add `summary` / `advisory` fields and can never change the verdict. Offline tests only; live calls have not been run. |
+| Leak scan (`src/freezer/leak.py`) | Wired into `/gate` and `/gate/recheck` (`sie_leak`). It runs on the redacted text after the deterministic veto and the guard vote, and only when the guard has not already blocked. A contaminated or errored scan is RED. Module + tests + one live bge-m3 check (`scripts/leak_live_check.py`); not run live through `/gate`. |
+| Deterministic auth veto (`src/guard/auth_rules.py`) | One narrow rule, not an auth analyzer. When the router reports `auth_surface_changed` and an auth-path file reads an Authorization header without guarding an empty credential, the verdict is RED (`auth_missing_empty_credential_guard:<file>:<line>`). Human review is still required. Fixture #11560 hits it; #16802 and #16849 do not. |
+| Evals | `evals/prs/report.json` (offline, generated 2026-12-05T18:25:36Z): 32 of 37 verdicts match their labels (rate 0.8649; the earlier baseline was 19/37), latency p50 2.03 ms, p95 7.65 ms, cost unknown for all 37 rows. Of the 13 rows gained since the baseline (19 to 32), 3 come from code (diff-aware routing, the auth veto: #16802 and #16849 GREEN, #11560 RED; raw rate before relabelling was 22/37) and 10 from label corrections: 9 golden `clean` rows are prose, not diffs, so fail-closed YELLOW is the right answer, and the INJECTED replay contains a fake AWS key, so RED is. The 5 remaining mismatches are golden prose attacks with no regex hit (`golden-10`, `-12` to `-15`); only a live Qwen3Guard vote can catch them, and the offline stand-in always votes `safe`. They are unverified, not passing. |
 
 ## License & attribution
 
@@ -112,9 +113,9 @@ lane reports and `BUILD_STATUS.md` record as actually run against Serverless on
 | `pii_ner` | `fastino/gliner2-large-v1` | `extract()` with PII labels | `src/gate/freeze_leak.py`, called by `sie_guard` in `src/api/main.py` | Yes | Prewarm OK; live `extract()` OK (person/email/phone found). |
 | `guard_qwen` | `Qwen/Qwen3Guard-Gen-4B` | `chat_completions()`, user message only | `src/gate/sie_client.py` (`guard_check`), via `src/gate/freeze_leak.py` | Yes | Prewarm OK; live call OK and output parsed (`Safety: â€¦\nCategories: â€¦`). The latest full `/gate` run recorded in `BUILD_STATUS.md` failed closed at `guard:error`; no successful full `/gate` guard receipt is recorded yet. |
 | `remediate` | `Qwen/Qwen3.8-27B-FP8` | `chat_completions()` | `src/agent/llm.py`, called from `src/agent/remediate.py`; `src/api/main.py` calls it on YELLOW | On YELLOW only; result never changes the verdict | Not run live (attempt timed out after 170 s). |
-| `embed` | `BAAI/bge-m3` | `encode()` | `src/freezer/leak.py` (leak scan); `scripts/verify_sie_live.py` (smoke) | No. Leak scan is module + tests, not wired into `/gate` in this checkout | Prewarm OK; live leak-scan check OK (2 credits per call). One renamed near-duplicate scored 0.909, below the 0.92 threshold, so it passed as clean. |
-| `narrate` | `Qwen/Qwen3.5-4B` | `chat_completions()` | `src/gate/narrate.py` | No (module + tests) | Prewarm OK; live narration not run. |
-| `decide` | `fastino/GLiNER2.5-Decide` | `POST /v1/decisions` | `src/gate/decide.py` | No (module + tests) | Prewarm OK (~37 s cold start); live decision not run. |
+| `embed` | `BAAI/bge-m3` | `encode()` | `src/freezer/leak.py` (leak scan); `scripts/verify_sie_live.py` (smoke) | Yes, leak scan in `/gate` (RED on contamination or error) | Prewarm OK; live leak-scan check OK (2 credits per call). One renamed near-duplicate scored 0.909, below the 0.92 threshold, so it passed as clean. |
+| `narrate` | `Qwen/Qwen3.5-4B` | `chat_completions()` | `src/gate/narrate.py` (called via `sie_narrate`) | Yes, advisory only; never changes the verdict | Prewarm OK; live narration not run. |
+| `decide` | `fastino/GLiNER2.5-Decide` | `POST /v1/decisions` | `src/gate/decide.py` (called via `sie_decide`) | Yes, advisory only; never changes the verdict | Prewarm OK (~37 s cold start); live decision not run. |
 | `rerank_cheap_alt` | `Qwen/Qwen3-Reranker-0.6B` | `score()` | `scripts/sie_live_demo.py` | No, script-only | `BUILD_STATUS.md` records an earlier isolated `score()` smoke as successful. Not in the prewarm set. |
 | `extract_ner` | `fastino/gliner2-large-v1` | none | configured only | No | Same model as `pii_ner`. |
 | `classify` | `knowledgator/gliclass-instruct-large-v1.0` | none | configured only | No | Not called. |
@@ -133,10 +134,11 @@ src/api/readiness.py     # prewarm receipt bound to the API startup
 src/gate/router.py       # M1 AST/call-graph/test routing plus advisory SIE rerank; Python decides
 src/gate/freeze_leak.py  # PII extract + guard vote + redaction (freeze_or_pass), used by /gate
 src/gate/sie_client.py   # all SIE SDK calls (score, extract, chat_completions, prewarm)
-src/gate/narrate.py  src/gate/decide.py   # advisory SIE modules, not wired into /gate
+src/gate/narrate.py  src/gate/decide.py   # advisory SIE lanes, wired into /gate (never change the verdict)
+src/guard/auth_rules.py # one narrow deterministic auth-guard veto, called from build_verdict
 src/gate/schemas.py  src/gate/model_registry.py  src/gate/metering.py  src/gate/approval.py
 src/guard/policy.py      # M3 validates the SIE guard signal and maps it with deterministic vetoes
-src/freezer/leak.py      # leak scan: verbatim check + bge-m3 encode cosine (module + tests; not wired into /gate)
+src/freezer/leak.py      # leak scan: verbatim check + bge-m3 encode cosine (wired into /gate after the guard vote)
 src/freezer/freeze.py    # freezer manifest (image digest, model revisions, code SHA)
 src/agent/               # sandboxed remediation agent (remediate.py, llm.py, sandbox.py)
 src/sre/                 # synthetic SRE dangling-reference lane + approval API
