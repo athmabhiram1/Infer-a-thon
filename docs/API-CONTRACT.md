@@ -23,7 +23,7 @@ SRE examples are derived from `src/sre/api.py` (not captured; they need approver
 
 ### GET /v1/_debug/recent (live)
 `200 {requests: Row[]}`, in-memory, last 20 verdicts, oldest first.
-`Row = {id:string, verdict:"GREEN"|"YELLOW"|"RED", why:string[], served_by:string|null, cost:number|null, metering:object|null, latency:int, summary?:string, advisory?:object}`
+`Row = {id:string, verdict:"GREEN"|"YELLOW"|"RED", why:string[], served_by:string|null, cost:number|null, metering:object|null, latency:int, summary?:string, advisory?:object, source?:Source}` (`source` only for `pr_url` gates)
 
 ### GET /v1/models/{id}/status (live)
 `id` may contain slashes (`BAAI/bge-m3`). Backed only by in-process probes of real SIE calls.
@@ -32,8 +32,9 @@ SRE examples are derived from `src/sre/api.py` (not captured; they need approver
 Note: this reflects probes since the API started. The list endpoint `GET /v1/models` below also uses the prewarm receipt.
 
 ### POST /gate (live)
-Request: `{diff: string (required, non-empty, max 128 KiB else RED), budget_cents?: int>=0 (default 20), repo_url?: string}`.
-`repo_url` without `diff` is rejected (422). Validation errors: `422 {detail:[...]}`.
+Request: `{diff?: string (non-empty, max 128 KiB else RED), pr_url?: string, budget_cents?: int>=0 (default 20), repo_url?: string}`.
+**Exactly one of `diff` or `pr_url` is required** (422 otherwise). `repo_url` without `diff` is rejected (422). Validation errors: `422 {detail:[...]}`.
+With `pr_url` the server fetches the PR diff (see `POST /v1/github/pr`, same cache), gates it, and adds `source` to the response. Fetch failures are **not** verdicts: the response is the error JSON below with its status (`400 invalid_url`, `404 not_found`, `413 too_large`, `429 rate_limited | local_rate_limited`, `502 github_error | bad_diff`, `504 timeout`), nothing is written to the ledger. If the API is not ready (503) no fetch happens.
 Response (`GateVerdict`):
 
 | field | type | notes |
@@ -51,6 +52,9 @@ Response (`GateVerdict`):
 | advisory | object\|null | `{merge_ready:boolean, decision:string, confidence:number}`, advisory only |
 | remediation | object\|null | on YELLOW; see below |
 | stages | `Stage[]\|null` | NEW, additive, see below |
+| source | `Source\|null` | present (non-null) only when the request used `pr_url`; see `POST /v1/github/pr` |
+
+`why` order: reasons that caused the verdict come first (veto/blocking reasons, `leak:*`, budget or metering veto), then informational codes (`pii_redacted`, `lockfile_hunks_elided:N`, router reason codes). The narrator receives only the blocking codes as reasons and the informational codes separately, labelled informational.
 
 Status codes: `200` normal (including RED verdicts); `503` prewarm receipt missing/stale (verdict RED, `why:["prewarm readiness receipt missing, stale, or invalid"]`) or ledger write failed (RED, `why` ends `"evidence write failed"`). Header `X-BatonGate-Route`: `deterministic-veto | sie-guard | prewarm-readiness`.
 
@@ -94,7 +98,7 @@ Headers (required): `X-Approval-Token` (from /sre/approve), `X-Approver-ID`, `X-
 ### GET /v1/decisions (live)
 Query: `limit` int 1..200 (default 50, else 422), `before_seq` int>=0 optional. Source: `ledger/audit.jsonl` (`BATONGATE_AUDIT_LOG`), `gate.verdict` rows only, newest first.
 `200 {items:Decision[], next_before_seq:int|null, head_hash:string|null}`. Pass `next_before_seq` as `before_seq` for the next page; it is null on the last page. `head_hash` is the chain tip over all ledger rows (not only gate rows), null if the ledger is empty.
-`Decision = {seq:int, evidence_id:string, verdict:string, why:string[], served_by:string|null, cost_usd:number|null, latency_ms:number|null, input_sha256:string|null, entry_hash:string, prev_hash:string, ts?:string}`. `ts` is present only when the ledger entry carries one; current gate entries do not, so the UI must tolerate its absence. Missing ledger returns an empty list.
+`Decision = {seq:int, evidence_id:string, verdict:string, why:string[], served_by:string|null, cost_usd:number|null, latency_ms:number|null, input_sha256:string|null, entry_hash:string, prev_hash:string, ts?:string, source?:LedgerSource}`. `LedgerSource = {type:"github_pr", url:string, owner:string, repo:string, number:int, head_sha:string}` is present only for gates made with `pr_url` (the ledger never stores the diff or any token). `ts` is present only when the ledger entry carries one; current gate entries do not, so the UI must tolerate its absence. Missing ledger returns an empty list.
 ```json
 {"items":[{"seq":42,"evidence_id":"ev_f090c0d10628","verdict":"YELLOW","why":["route:quarantine margin:0.00","source_changed_without_tests"],"served_by":"local","cost_usd":null,"latency_ms":12693,
   "input_sha256":"112f34c2...","entry_hash":"8beef21b...","prev_hash":"20b6836b..."}],"next_before_seq":41,"head_hash":"7e4afbaa..."}
@@ -140,3 +144,47 @@ Live result after prewarm: embed, rerank, pii_ner, extract_ner, guard_qwen, deci
 
 ### GET /
 Index JSON `{service:"BatonGate", endpoints:{"<METHOD> <path>": "<description>"}}` lists the new routes. (`/sre/*` routes are not listed there.)
+
+## Gate a GitHub PR by link
+
+### POST /v1/github/pr
+Request: `{"url": "https://github.com/OWNER/REPO/pull/N"}`. Accepted forms: `https://github.com/{owner}/{repo}/pull/{n}` (host `github.com` or `www.github.com`, https only) optionally followed by `/files`, `/commits`, `/checks`, a trailing `/`, `.diff`, `.patch`, a query or a `#fragment`; also `owner/repo#123` and `owner/repo/pull/123`. Owner `[A-Za-z0-9-]{1,39}`, repo `[A-Za-z0-9._-]{1,100}`, number 1..1000000000, URL at most 300 characters. Userinfo, ports, other hosts, `..`, `%` escapes, whitespace/control/non-ASCII characters are rejected. The GitHub API URL is built only from the validated parts.
+
+The server calls GitHub twice (metadata with `Accept: application/vnd.github+json`, then the diff with `Accept: application/vnd.github.diff`), streams the diff and stops at the gate's 128 KiB limit. `GITHUB_TOKEN` (optional env var) is sent only to `api.github.com` and is never logged or returned. Without it GitHub allows 60 requests per hour; with it 5,000, and private repos become readable. Results are cached in memory for 5 minutes (64 entries, keyed by `owner/repo/number`, lowercase).
+
+`200`:
+```json
+{"source":{"type":"github_pr","url":"https://github.com/fastapi/fastapi/pull/16802","owner":"fastapi","repo":"fastapi","number":16802,
+           "head_sha":"<40 hex>","base_ref":"master","head_ref":"some-branch"},
+ "pr":{"title":"...","author":"login","state":"open|closed|merged","draft":false,"additions":10,"deletions":2,"changed_files":3,"commits":1,
+       "created_at":"2026-01-01T00:00:00Z","merged_at":null},
+ "diff":"diff --git a/... (unified diff text)","diff_bytes":3852,"cached":false,
+ "rate_limit":{"limit":60,"remaining":57,"reset_epoch":1796000000}}
+```
+`rate_limit` is `null` when GitHub sent no rate-limit headers. `title` is capped at 200 chars with control characters removed. `Source = {type, url, owner, repo, number, head_sha, base_ref, head_ref}` (also returned by `POST /gate` with `pr_url`).
+
+Errors, always `{"error":{"code":string,"message":string, ...extra}}`:
+
+| status | code | extra fields | when |
+|---|---|---|---|
+| 400 | `invalid_url` | | URL not accepted by the rules above |
+| 404 | `not_found` | | PR missing, or private repo without `GITHUB_TOKEN` |
+| 413 | `too_large` | `diff_bytes:int\|null, limit_bytes:131072, changed_files:int\|null, additions:int\|null, deletions:int\|null` | more than 300 files, more than 6000 changed lines, GitHub 406/422, or body over 128 KiB (`diff_bytes` null when not measured) |
+| 429 | `rate_limited` | `reset_epoch:int\|null, token_configured:boolean` | GitHub quota exhausted or secondary limit |
+| 429 | `local_rate_limited` | `retry_after_seconds:int` | more than 20 requests per minute from one client (this route and `/gate` with `pr_url`) |
+| 502 | `github_error` | | other GitHub status, malformed metadata, unexpected redirect, network failure |
+| 502 | `bad_diff` | | body is not UTF-8 or not a unified diff (needs `diff --git` or `--- ` headers) |
+| 504 | `timeout` | | GitHub did not answer within 15 s per request (20 s total) |
+
+Body validation errors (missing `url`) are `422 {detail:[...]}`.
+
+### POST /gate with pr_url
+```json
+{"pr_url":"https://github.com/fastapi/fastapi/pull/16802","budget_cents":20}
+```
+Response: the usual `GateVerdict` plus
+```json
+"source":{"type":"github_pr","url":"https://github.com/fastapi/fastapi/pull/16802","owner":"fastapi","repo":"fastapi","number":16802,
+          "head_sha":"<40 hex>","base_ref":"master","head_ref":"some-branch"}
+```
+The WORM ledger entry gets `"source":{"type","url","owner","repo","number","head_sha"}` (no diff, no token), also returned by `GET /v1/decisions` and `GET /v1/decisions/{id}` and in `GET /v1/_debug/recent` rows.

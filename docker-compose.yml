@@ -17,6 +17,8 @@ services:
       BATONGATE_APPROVER_ID: ${BATONGATE_APPROVER_ID:-}
       BATONGATE_APPROVER_TOKEN: ${BATONGATE_APPROVER_TOKEN:-}
       BATONGATE_NAMESPACE: ${BATONGATE_NAMESPACE:-default}
+      # Optional; value is passed through to the container and never printed.
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
     volumes:
       - ./ledger:/app/ledger
       - ./evidence:/app/evidence

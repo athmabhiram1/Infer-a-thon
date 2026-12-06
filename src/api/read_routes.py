@@ -91,6 +91,17 @@ def _public_decision(rec: dict) -> dict:
     ts = entry.get("ts")
     if isinstance(ts, str):
         out["ts"] = ts
+    src = entry.get("source")
+    if isinstance(src, dict):  # additive, allowlisted; never the diff
+        num = src.get("number")
+        out["source"] = {
+            "type": _clip(src.get("type")) if isinstance(src.get("type"), str) else None,
+            "url": _clip(src.get("url")) if isinstance(src.get("url"), str) else None,
+            "owner": _clip(src.get("owner")) if isinstance(src.get("owner"), str) else None,
+            "repo": _clip(src.get("repo")) if isinstance(src.get("repo"), str) else None,
+            "number": num if isinstance(num, int) and not isinstance(num, bool) else None,
+            "head_sha": _clip(src.get("head_sha")) if isinstance(src.get("head_sha"), str) else None,
+        }
     return out
 
 

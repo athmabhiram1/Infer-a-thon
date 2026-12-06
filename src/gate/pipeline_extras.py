@@ -137,11 +137,19 @@ def run_advisory(
     context: dict,
     narrate_fn: Callable[..., dict] | None,
     decide_fn: Callable[[dict], dict] | None,
+    informational: list[str] | None = None,
 ) -> tuple[str | None, dict | None, list[dict]]:
     """Return ``(summary, advisory, metering_calls)``. Never raises, bounded wait."""
     codes = [r for r in reasons if isinstance(r, str)]
+    info = [r for r in (informational or []) if isinstance(r, str)]
+    # The narrator gets only the codes that decided the verdict as reasons;
+    # informational codes travel separately in the context and are labelled as such.
+    blocking = [r for r in codes if r not in info]
+    narrate_ctx = dict(context)
+    if info:
+        narrate_ctx["informational_codes"] = info
     deadline = time.monotonic() + ADVISORY_TIMEOUT_S
-    narrate_call = TimedCall(narrate_fn, verdict, codes, dict(context)) if narrate_fn else None
+    narrate_call = TimedCall(narrate_fn, verdict, blocking, narrate_ctx) if narrate_fn else None
     summary_for_decide = {"verdict": verdict, "reasons": codes, **context}
     decide_call = TimedCall(decide_fn, summary_for_decide) if decide_fn else None
 

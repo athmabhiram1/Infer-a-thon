@@ -7,7 +7,7 @@ import os
 import secrets
 import time
 from pathlib import Path
-from fastapi import FastAPI, HTTPException, Response
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, model_validator
@@ -23,6 +23,8 @@ from src.gate.metering import (
 from src.gate import pipeline_extras as extras
 from src.sre.api import router as sre_router
 from src.api.read_routes import router as read_router
+from src.api import github_pr
+from src.api.github_pr import GitHubPRError
 from src.api.readiness import (
     DEFAULT_PREWARM_RECEIPT_PATH,
     PrewarmStatus,
@@ -42,6 +44,7 @@ except Exception:
 app = FastAPI(title="BatonGate")
 app.include_router(sre_router)
 app.include_router(read_router)
+app.include_router(github_pr.router)
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _DEFAULT_CORS = "http://localhost:3000,http://127.0.0.1:3000"
@@ -63,10 +66,15 @@ app.add_middleware(
 class GateRequest(BaseModel):
     repo_url: str | None = Field(default=None, min_length=1)
     diff: str | None = Field(default=None, min_length=1)
+    pr_url: str | None = Field(default=None, min_length=1, max_length=5000)
     budget_cents: int = Field(default=20, ge=0)
 
     @model_validator(mode="after")
     def has_gate_input(self) -> "GateRequest":
+        if self.diff and self.pr_url:
+            raise ValueError("provide exactly one of diff or pr_url, not both")
+        if self.pr_url:
+            return self
         if not self.diff and self.repo_url:
             raise ValueError("repo_url-only requests are unsupported; provide a diff")
         if not self.diff:
@@ -88,6 +96,7 @@ class GateVerdict(BaseModel):
     advisory: dict | None = None
     remediation: dict | None = None
     stages: list[dict] | None = None
+    source: dict | None = None
 
 
 class RecheckRequest(BaseModel):
@@ -272,7 +281,7 @@ def record_recent(entry: dict) -> dict:
         "latency": entry.get("latency", 0),
     }
     # Optional keys only when present, so the original 7-key row is unchanged.
-    for key in ("summary", "advisory"):
+    for key in ("summary", "advisory", "source"):
         if entry.get(key) is not None:
             row[key] = entry[key]
     _RECENT.append(row)
@@ -532,9 +541,13 @@ def build_verdict(diff: str, budget_cents: int = 20, sie_results: dict | None = 
 
     remediation = None
     color = map_verdict(action)
-    why = list(reasons) or [f"route:{route} margin:{margin:.2f}"]
-    # Router reason codes (deduped, same cap of 8 as every other why edit).
-    why = list(dict.fromkeys([*why, *route_reasons]))[:8]
+    # Reasons that caused the verdict come first; informational codes (pii_redacted,
+    # lockfile elision, router reason codes) follow. Deduped, capped at 8.
+    causes = [r for r in reasons if not is_informational(r)]
+    notes = [r for r in reasons if is_informational(r)]
+    if not reasons:
+        causes = [f"route:{route} margin:{margin:.2f}"]
+    why = list(dict.fromkeys([*causes, *notes, *route_reasons]))[:8]
 
     # Quarantine (unknown blast radius) can never be GREEN — needs human/agent.
     if color == "GREEN" and route == "quarantine":
@@ -565,9 +578,9 @@ def build_verdict(diff: str, budget_cents: int = 20, sie_results: dict | None = 
     combined_metering = merge_metering(request_metering(sie_request), extra_calls)
     cost_usd, accounting_veto = _account_cost(complete_calls, combined_metering, budget_cents)
     if accounting_veto == "metering":
-        color, why = "RED", (why + ["metering error: complete cost accounting unavailable"])[:8]
+        color, why = "RED", (["metering error: complete cost accounting unavailable"] + why)[:8]
     elif accounting_veto == "budget":
-        color, why = "RED", (why + ["budget veto: cum_cost over budget"])[:8]
+        color, why = "RED", (["budget veto: cum_cost over budget"] + why)[:8]
     served_by = served_by_from_request({"request": combined_metering} if combined_metering is not None else None)
 
     # Advisory lanes: verdict is final here. They get reason codes and counts only.
@@ -580,8 +593,9 @@ def build_verdict(diff: str, budget_cents: int = 20, sie_results: dict | None = 
         guard_label = sie_results.get("guard_label") if isinstance(sie_results, dict) else None
         context = extras.diff_context(
             diff or "", route, guard_label, bool(guard.get("fail_closed", color == "RED")))
+        informational = [r for r in why if is_informational(r) or r in route_reasons]
         summary, advisory, advisory_calls = extras.run_advisory(
-            color, why, context, narrate_fn, decide_fn)
+            color, why, context, narrate_fn, decide_fn, informational=informational)
         advisory_stage = _stage("advisory", (time.monotonic() - t_adv) * 1000, "passed")
         if advisory_calls:
             complete_calls = [*complete_calls, *advisory_calls]
@@ -607,6 +621,12 @@ def build_verdict(diff: str, budget_cents: int = 20, sie_results: dict | None = 
         "remediation": remediation,
         "stages": stages,
     }
+
+
+def is_informational(code: str) -> bool:
+    """Codes that describe the input but never decide a verdict."""
+    return isinstance(code, str) and (
+        code == "pii_redacted" or code.startswith("lockfile_hunks_elided"))
 
 
 def _stage(name: str, ms: float | None, status: str) -> dict:
@@ -643,6 +663,7 @@ def _append_ledger(entry: dict) -> None:
         "metering": entry.get("metering"),
         "latency_ms": entry.get("latency_ms", 0),
         "why": entry.get("why", []),
+        **({"source": src} if (src := github_pr.ledger_source(entry.get("source"))) else {}),
     })
 
 
@@ -692,7 +713,8 @@ def index():
     return {
         "service": "BatonGate",
         "endpoints": {
-            "POST /gate": "gate a diff (GREEN/YELLOW/RED)",
+            "POST /gate": "gate a diff or a GitHub PR link (GREEN/YELLOW/RED)",
+            "POST /v1/github/pr": "fetch a GitHub PR diff + metadata by link",
             "POST /gate/recheck": "confirm a verified remediation proposal",
             "GET /ui": "cockpit",
             "GET /healthz": "readiness",
@@ -762,6 +784,7 @@ def _finish(result: dict, diff: str, response: Response) -> GateVerdict:
         "latency": result["latency_ms"],
         "summary": result.get("summary"),
         "advisory": result.get("advisory"),
+        "source": result.get("source"),
     })
     if _METRICS:
         _ROUTES.labels(result["verdict"]).inc()
@@ -782,6 +805,7 @@ def _finish(result: dict, diff: str, response: Response) -> GateVerdict:
         advisory=result.get("advisory"),
         remediation=result.get("remediation"),
         stages=result.get("stages"),
+        source=result.get("source"),
     )
 
 
@@ -801,16 +825,27 @@ def _not_ready_result(diff: str) -> dict:
 
 
 @app.post("/gate", response_model=GateVerdict)
-def gate(req: GateRequest, response: Response):
+def gate(req: GateRequest, response: Response, request: Request):
     status = _current_prewarm_status()
+    diff, source = req.diff or "", None
+    if req.pr_url and status and status.loaded:
+        # Fetch failures are not gate runs: return the error, never a RED verdict.
+        try:
+            github_pr.check_local_rate(request)
+            fetched = github_pr.fetch_for_url(req.pr_url)
+        except GitHubPRError as exc:
+            return exc.response()
+        diff, source = fetched["diff"], fetched["source"]
     if not status or not status.loaded:
-        result = _not_ready_result(req.diff or "")
+        result = _not_ready_result(diff or req.pr_url or "")
         response.status_code = 503
     else:
         result = build_verdict(
-            req.diff or "", req.budget_cents, guard_fn=sie_guard,
+            diff, req.budget_cents, guard_fn=sie_guard,
             leak_fn=sie_leak, narrate_fn=sie_narrate, decide_fn=sie_decide)
-    return _finish(result, req.diff or "", response)
+        if source is not None:
+            result["source"] = source
+    return _finish(result, diff, response)
 
 
 @app.post("/gate/recheck", response_model=GateVerdict)
