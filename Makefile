@@ -26,7 +26,7 @@ verify:
 	python -m pytest -q
 
 evidence:
-	python scripts/build_evidence.py --run-id $${RUN_ID:?set RUN_ID} --warm-ms $${WARM_MS:?set measured WARM_MS} --worm ledger/audit.jsonl --out evidence/evidence.json --demo-action GREEN --demo-action RED --demo-action SRE
+	python scripts/build_evidence.py --run-id $${RUN_ID:-live} --from-sources --worm ledger/audit.jsonl --out evidence/evidence.json
 
 freeze:
 	python src/freezer/freeze.py --out freezer/manifest.json

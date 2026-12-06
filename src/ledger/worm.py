@@ -194,3 +194,46 @@ def _verify_lines(lines: TextIO) -> bool:
         return seen_any
     except (UnicodeError, OSError):
         return False
+
+
+def verify_detail(path: str) -> dict:
+    """Like ``verify`` but report where/why the chain breaks (read-only).
+
+    Returns ``{valid, entries, head_hash, broken_at_seq, reason}``. ``valid`` is
+    always identical to ``verify(path)``; a missing/empty/unreadable file is invalid.
+    """
+    result = {"valid": False, "entries": 0, "head_hash": None,
+              "broken_at_seq": None, "reason": None}
+    try:
+        with open(path, encoding="utf-8") as f:
+            lines = [ln.strip() for ln in f if ln.strip()]
+    except (OSError, UnicodeError):
+        result["reason"] = "ledger unreadable or missing"
+        return result
+    if not lines:
+        result["reason"] = "ledger is empty"
+        return result
+    prev_hash = GENESIS
+    for expected_seq, line in enumerate(lines):
+        def broken(reason: str) -> dict:
+            result.update(broken_at_seq=expected_seq, reason=reason)
+            return result
+        try:
+            rec = json.loads(line)
+        except json.JSONDecodeError:
+            return broken("malformed JSON line")
+        if not isinstance(rec, dict):
+            return broken("record is not an object")
+        if rec.get("seq") != expected_seq:
+            return broken("sequence gap or reorder")
+        if rec.get("prev_hash") != prev_hash:
+            return broken("prev_hash does not match previous entry_hash")
+        entry = rec.get("entry")
+        if not isinstance(entry, dict):
+            return broken("entry missing or not an object")
+        if rec.get("entry_hash") != _entry_hash(entry, prev_hash):
+            return broken("entry_hash mismatch (entry content altered)")
+        prev_hash = rec["entry_hash"]
+        result["entries"] = expected_seq + 1
+    result.update(valid=True, head_hash=prev_hash)
+    return result
