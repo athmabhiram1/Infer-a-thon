@@ -21,6 +21,19 @@ from src.ledger.evidence import (  # noqa: E402
 )
 
 
+def _load_sie_env() -> None:
+    """Pick up only the SIE endpoint settings from .env (values are never printed)."""
+    path = os.path.join(os.path.dirname(__file__), "..", ".env")
+    try:
+        with open(path, encoding="utf-8") as f:
+            for raw in f:
+                name, sep, value = raw.strip().partition("=")
+                if sep and name.strip() in ("SIE_BASE_URL", "SIE_API_KEY") and value.strip():
+                    os.environ.setdefault(name.strip(), value.strip().strip('"').strip("'"))
+    except OSError:
+        pass
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="Build signed evidence bundle.")
     ap.add_argument("--decision-id", default="ev_demo")
@@ -78,6 +91,7 @@ def main() -> None:
     if args.run_id is not None and (
         args.from_sources or (args.warm_ms is None and not args.demo_action)
     ):
+        _load_sie_env()
         # Same collector as GET /v1/evidence/run (real ledger + prewarm receipt).
         evidence = collect_live_run_evidence(
             run_id=args.run_id,
