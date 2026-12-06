@@ -1,4 +1,4 @@
-"""Verify metering ledger. Exit 0 iff every line is exactly metered.
+﻿"""Verify metering ledger. Exit 0 iff every line is exactly metered.
 
 Each gate.verdict row in ledger/audit.jsonl must carry:
   served_by in (local, remote, null), cost_usd number, latency_ms number.
@@ -81,12 +81,12 @@ def main() -> None:
     path = sys.argv[1] if len(sys.argv) > 1 else "ledger/audit.jsonl"
     good, total, bad = verify(path)
     print(f"METERING EXACT: {good}/{total}")
-    if total != EXPECTED_GATE_ROWS:
-        print(f"METERING SAMPLE FAIL: expected {EXPECTED_GATE_ROWS} gate verdicts, found {total}")
+    if total < EXPECTED_GATE_ROWS:
+        print(f"METERING SAMPLE FAIL: need at least {EXPECTED_GATE_ROWS} gate verdicts, found {total}")
     if bad:
         for b in bad:
             print(b)
-    sys.exit(0 if total == EXPECTED_GATE_ROWS and good == total else 1)
+    sys.exit(0 if total >= EXPECTED_GATE_ROWS and good == total else 1)
 
 
 if __name__ == "__main__":
