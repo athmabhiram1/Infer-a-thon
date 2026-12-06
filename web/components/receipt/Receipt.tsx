@@ -44,7 +44,7 @@ function Field({ name, children, tall = false }: { name: string; children: React
   return (
     <div className={cn("flex gap-2", tall ? "items-start" : "items-baseline")}>
       <dt className="shrink-0 text-text-muted">{name}</dt>
-      <span aria-hidden className="mb-[3px] min-w-3 flex-1 self-end border-b border-dotted border-text-dim" />
+      <span aria-hidden className={cn("min-w-3 flex-1 border-b border-dotted border-text-dim", tall ? "mt-[14px] self-start" : "mb-[3px] self-end")} />
       <dd className="m-0 min-w-0 max-w-[70%] text-right text-text [overflow-wrap:anywhere]">{children}</dd>
     </div>
   );

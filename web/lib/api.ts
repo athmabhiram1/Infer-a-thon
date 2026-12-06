@@ -335,17 +335,69 @@ export const getLedgerVerify = () =>
 
 // ---------------------------------------------------------------- evals
 
+export type EvalRow = {
+  id: string;
+  set: string | null;
+  expected: Verdict | null;
+  actual: Verdict | null;
+  match: boolean;
+  latency_ms: number | null;
+  cost_usd: number | null;
+  why: string[];
+};
 export type EvalsLatest = {
+  /** "live" | "offline" as reported by the report itself */
   mode: string | null;
   generated_utc: string | null;
-  /** full report, untouched, for the /evals page to read */
-  report: Obj;
+  verdict_match: number | null;
+  verdict_match_rate: number | null;
+  n: number | null;
+  p50_ms: number | null;
+  p95_ms: number | null;
+  cost: { metered_rows: number | null; unknown_rows: number | null; total_known: number | null };
+  /** confusion[expected][actual] = count */
+  confusion: Record<string, Record<string, number>>;
+  rows: EvalRow[];
+  rows_truncated: boolean;
 };
 
 export const getEvalsLatest = () =>
-  request<EvalsLatest>("/v1/evals/latest", (r) =>
-    isObj(r) ? { mode: str(r.mode), generated_utc: str(r.generated_utc), report: r } : null,
-  { timeoutMs: 15_000 });
+  request<EvalsLatest>("/v1/evals/latest", (r) => {
+    if (!isObj(r)) return null;
+    const lat = isObj(r.latency_ms) ? r.latency_ms : {};
+    const cost = isObj(r.cost_usd) ? r.cost_usd : {};
+    const conf: Record<string, Record<string, number>> = {};
+    if (isObj(r.confusion_expected_by_actual)) {
+      for (const [exp, row] of Object.entries(r.confusion_expected_by_actual)) {
+        if (!isObj(row)) continue;
+        conf[exp] = {};
+        for (const [act, n] of Object.entries(row)) if (typeof n === "number") conf[exp][act] = n;
+      }
+    }
+    const rowsRaw = Array.isArray(r.rows) ? r.rows.filter(isObj) : [];
+    return {
+      mode: str(r.mode),
+      generated_utc: str(r.generated_utc),
+      verdict_match: num(r.verdict_match),
+      verdict_match_rate: num(r.verdict_match_rate),
+      n: num(r.n),
+      p50_ms: num(lat.p50),
+      p95_ms: num(lat.p95),
+      cost: { metered_rows: num(cost.metered_rows), unknown_rows: num(cost.unknown_rows), total_known: num(cost.total_known) },
+      confusion: conf,
+      rows: rowsRaw.map((e) => ({
+        id: str(e.id) ?? "",
+        set: str(e.set),
+        expected: asVerdict(e.expected),
+        actual: asVerdict(e.actual),
+        match: e.match === true,
+        latency_ms: num(e.latency_ms),
+        cost_usd: num(e.cost_usd),
+        why: strArr(e.why),
+      })),
+      rows_truncated: r.rows_truncated === true,
+    };
+  }, { timeoutMs: 15_000 });
 
 // ---------------------------------------------------------------- SRE
 

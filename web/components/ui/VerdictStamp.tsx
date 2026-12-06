@@ -15,6 +15,7 @@ const WORD: Record<StampSize, string> = {
   md: "text-[15px] tracking-[0.12em]",
   xl: "text-[30px] tracking-[0.14em]",
 };
+const GLYPH_BOX: Record<StampSize, string> = { sm: "h-[18px]", md: "h-[34px]", xl: "h-[72px]" };
 const DEFAULT_ROTATE: Record<StampSize, number> = { sm: 0, md: -3, xl: -6 };
 
 /**
@@ -58,7 +59,7 @@ export function VerdictStamp({
       )}
     >
       {known && animate && <span aria-hidden className="stamp-ring" />}
-      <span aria-hidden className={cn("leading-none", GLYPH[size])}>
+      <span aria-hidden className={cn("flex items-center justify-center overflow-hidden leading-none", GLYPH[size], GLYPH_BOX[size])}>
         {known ? VERDICT_GLYPH[verdict] : EM_DASH}
       </span>
       <span className={cn("leading-none", WORD[size])}>{known ? verdict : "unknown"}</span>
