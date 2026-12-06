@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { PageStub } from "@/components/ui/PageStub";
+import { LedgerView } from "@/components/ledger/LedgerView";
 
 export const metadata: Metadata = { title: "Ledger" };
 
 export default function LedgerPage() {
-  return <PageStub eyebrow="Console" title="Ledger" />;
+  return <LedgerView />;
 }

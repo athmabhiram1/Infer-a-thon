@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { PageStub } from "@/components/ui/PageStub";
+import { ModelsView } from "@/components/models/ModelsView";
 
 export const metadata: Metadata = { title: "SIE models" };
 
 export default function ModelsPage() {
-  return <PageStub eyebrow="Product" title="SIE models" />;
+  return <ModelsView />;
 }
