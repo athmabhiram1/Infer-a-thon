@@ -22,6 +22,7 @@ from src.gate.metering import (
 )
 from src.gate import pipeline_extras as extras
 from src.sre.api import router as sre_router
+from src.api.read_routes import router as read_router
 from src.api.readiness import (
     DEFAULT_PREWARM_RECEIPT_PATH,
     PrewarmStatus,
@@ -40,6 +41,7 @@ except Exception:
 
 app = FastAPI(title="BatonGate")
 app.include_router(sre_router)
+app.include_router(read_router)
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _DEFAULT_CORS = "http://localhost:3000,http://127.0.0.1:3000"
@@ -85,6 +87,7 @@ class GateVerdict(BaseModel):
     summary: str | None = None
     advisory: dict | None = None
     remediation: dict | None = None
+    stages: list[dict] | None = None
 
 
 class RecheckRequest(BaseModel):
@@ -419,16 +422,24 @@ def build_verdict(diff: str, budget_cents: int = 20, sie_results: dict | None = 
     lines. Advisory lanes can never change ``verdict``.
     """
     t0 = time.monotonic()
+    stages: list[dict] = []
     local_veto = deterministic_veto(diff)
+    stages.append(_stage("deterministic_veto", (time.monotonic() - t0) * 1000,
+                         "failed" if local_veto is not None else "passed"))
 
     # M1 — AST blast radius decides route; SIE rerank inside is advisory only.
     if local_veto is not None:
         sie_results = {"guard_label": "error"}
     elif sie_results is None:
+        t_guard = time.monotonic()
         sie_results, adapter_metering = _run_guard(diff or "", guard_fn or sie_guard)
+        stages.append(_stage("guard", (time.monotonic() - t_guard) * 1000,
+                             "passed" if sie_results.get("guard_label") == "safe" else "failed"))
         if sie_request is None:
             sie_request = {"request": adapter_metering} if adapter_metering is not None else None
     if local_veto is not None:
+        stages.append(_stage("guard", None, "skipped"))
+        stages.append(_stage("route", None, "skipped"))
         route = "quarantine"
         tests_needed = []
         route_reasons: list[str] = []
@@ -436,6 +447,7 @@ def build_verdict(diff: str, budget_cents: int = 20, sie_results: dict | None = 
         margin = 0.0
         rerank_metering: list[dict] = []
     else:
+        t_route = time.monotonic()
         try:
             from src.gate.router import route_query  # type: ignore
             files = {"patch.py": diff} if diff else {}
@@ -452,7 +464,9 @@ def build_verdict(diff: str, budget_cents: int = 20, sie_results: dict | None = 
             auth_surface = "auth_surface_changed" in route_reasons
             margin = float(getattr(plan, "margin", 0.0) or 0.0)
             rerank_metering = list(getattr(plan, "metering", []) or [])
+            stages.append(_stage("route", (time.monotonic() - t_route) * 1000, "passed"))
         except Exception:
+            stages.append(_stage("route", (time.monotonic() - t_route) * 1000, "failed"))
             route = "quarantine"
             tests_needed = []
             route_reasons = ["router_error"]
@@ -461,6 +475,7 @@ def build_verdict(diff: str, budget_cents: int = 20, sie_results: dict | None = 
             rerank_metering = []
 
     # M3 — fail-closed guard. Missing/invalid vote => BLOCK (evaluate enforces).
+    t_policy = time.monotonic()
     if local_veto is not None:
         guard = local_veto
     else:
@@ -493,16 +508,27 @@ def build_verdict(diff: str, budget_cents: int = 20, sie_results: dict | None = 
             action = "block"
             reasons.extend(auth_hit["reasons"])
 
+    if local_veto is None:
+        stages.append(_stage("policy", (time.monotonic() - t_policy) * 1000,
+                             "failed" if action == "block" else "passed"))
+    else:
+        stages.append(_stage("policy", None, "skipped"))
+
     # M2 - leak scan on the REDACTED text. Contaminated/error => RED (fail closed).
     leak_metering: list[dict] = []
+    leak_stage = _stage("leak_scan", None, "skipped")
     if local_veto is None and leak_fn is not None and action != "block":
+        t_leak = time.monotonic()
         leak_text = sie_results.get("redacted_text") if isinstance(sie_results, dict) else None
         if not isinstance(leak_text, str) or not leak_text:
             leak_text = diff or ""
         leak_code, leak_metering = extras.run_leak(leak_text, leak_fn)
+        leak_stage = _stage("leak_scan", (time.monotonic() - t_leak) * 1000,
+                            "failed" if leak_code is not None else "passed")
         if leak_code is not None:
             action = "block"
             reasons.append(leak_code)
+    stages.append(leak_stage)
 
     remediation = None
     color = map_verdict(action)
@@ -516,8 +542,15 @@ def build_verdict(diff: str, budget_cents: int = 20, sie_results: dict | None = 
         why = (why + ["quarantine: unknown blast radius, human review required"])[:8]
 
     # YELLOW -> bounded remediation agent (proposes; gate disposes).
+    remediation_stage = _stage("remediation", None, "skipped")
     if color == "YELLOW":
+        t_rem = time.monotonic()
         remediation = _maybe_remediate(diff or "", tests_needed or ["uncovered-change"], remediate_fn)
+        if remediate_fn is not None:
+            remediation_stage = _stage(
+                "remediation", (time.monotonic() - t_rem) * 1000,
+                "passed" if remediation and remediation.get("status") == "verified"
+                else "unknown" if not remediation or remediation.get("status") == "unavailable" else "failed")
         # Callback claims cannot upgrade YELLOW. Only POST /gate/recheck can,
         # and only for a server-recorded verified proposal on the same diff.
         if remediation and remediation.get("status") == "verified":
@@ -538,19 +571,24 @@ def build_verdict(diff: str, budget_cents: int = 20, sie_results: dict | None = 
     served_by = served_by_from_request({"request": combined_metering} if combined_metering is not None else None)
 
     # Advisory lanes: verdict is final here. They get reason codes and counts only.
+    stages.append(remediation_stage)
     summary = None
     advisory = None
+    advisory_stage = _stage("advisory", None, "skipped")
     if narrate_fn is not None or decide_fn is not None:
+        t_adv = time.monotonic()
         guard_label = sie_results.get("guard_label") if isinstance(sie_results, dict) else None
         context = extras.diff_context(
             diff or "", route, guard_label, bool(guard.get("fail_closed", color == "RED")))
         summary, advisory, advisory_calls = extras.run_advisory(
             color, why, context, narrate_fn, decide_fn)
+        advisory_stage = _stage("advisory", (time.monotonic() - t_adv) * 1000, "passed")
         if advisory_calls:
             complete_calls = [*complete_calls, *advisory_calls]
             combined_metering = merge_metering(combined_metering, advisory_calls)
             cost_usd, _ = _account_cost(complete_calls, combined_metering, budget_cents)
 
+    stages.append(advisory_stage)
     latency_ms = int((time.monotonic() - t0) * 1000)
     evidence_id = make_evidence_id(diff or "", color)
     return {
@@ -567,7 +605,13 @@ def build_verdict(diff: str, budget_cents: int = 20, sie_results: dict | None = 
         "summary": summary,
         "advisory": advisory,
         "remediation": remediation,
+        "stages": stages,
     }
+
+
+def _stage(name: str, ms: float | None, status: str) -> dict:
+    """One pipeline stage: measured wall ms (None if not run) and an honest status."""
+    return {"name": name, "ms": None if ms is None else round(ms, 1), "status": status}
 
 
 def _account_cost(complete_calls: list, combined: dict | None,
@@ -656,6 +700,11 @@ def index():
             "GET /metrics": "prometheus metrics",
             "GET /v1/models/{id}/status": "model probe state",
             "GET /v1/_debug/recent": "last 20 verdicts",
+            "GET /v1/decisions": "ledger decisions, newest first (limit, before_seq)",
+            "GET /v1/decisions/{evidence_id}": "one decision with prev/next neighbors",
+            "GET /v1/ledger/verify": "re-verify the WORM hash chain",
+            "GET /v1/evals/latest": "newest eval report (live preferred)",
+            "GET /v1/models": "configured models with probe-derived status",
         },
     }
 
@@ -732,6 +781,7 @@ def _finish(result: dict, diff: str, response: Response) -> GateVerdict:
         summary=result.get("summary"),
         advisory=result.get("advisory"),
         remediation=result.get("remediation"),
+        stages=result.get("stages"),
     )
 
 

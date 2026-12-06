@@ -1,0 +1,142 @@
+# BatonGate API contract
+
+Base URL (local container): `http://localhost:8001`. All bodies are JSON. CORS allows
+`BATONGATE_CORS_ORIGINS` (default `http://localhost:3000,http://127.0.0.1:3000`), methods GET/POST,
+headers `Content-Type, X-Approver-ID, X-Approver-Token, X-Approval-Token`; `X-BatonGate-Route` is exposed.
+
+No endpoint ever returns a raw diff or input text. Ledger-derived routes use a field allowlist and
+may return `input_sha256` only. Unknown values are `null`, never invented.
+
+Examples marked (live) were captured from the running container `backend-live-api-1` on 2026-12-06.
+SRE examples are derived from `src/sre/api.py` (not captured; they need approver env vars).
+
+## Existing endpoints
+
+### GET /healthz (live)
+`200 {status:"ok", loaded:boolean, startup_id:string, prewarm_roles:string[], prewarm_models:string[], warm_ms:int|null}`
+`loaded` is true only when a prewarm receipt matches this process. `POST /gate` returns 503 until then.
+```json
+{"status":"ok","loaded":true,"prewarm_roles":["embed","rerank","pii_ner","guard_qwen","narrate","decide"],
+ "prewarm_models":["BAAI/bge-m3","Qwen/Qwen3-Reranker-4B","fastino/gliner2-large-v1","Qwen/Qwen3Guard-Gen-4B","Qwen/Qwen3.5-4B","fastino/GLiNER2.5-Decide"],"warm_ms":38030}
+```
+(`startup_id` omitted above; it is a random string.)
+
+### GET /v1/_debug/recent (live)
+`200 {requests: Row[]}`, in-memory, last 20 verdicts, oldest first.
+`Row = {id:string, verdict:"GREEN"|"YELLOW"|"RED", why:string[], served_by:string|null, cost:number|null, metering:object|null, latency:int, summary?:string, advisory?:object}`
+
+### GET /v1/models/{id}/status (live)
+`id` may contain slashes (`BAAI/bge-m3`). Backed only by in-process probes of real SIE calls.
+`200 {id, state:"loaded", loaded:true, observed_at:number(unix seconds)}` or
+`200 {id, state:"unknown", loaded:false, note:string}`.
+Note: this reflects probes since the API started. The list endpoint `GET /v1/models` below also uses the prewarm receipt.
+
+### POST /gate (live)
+Request: `{diff: string (required, non-empty, max 128 KiB else RED), budget_cents?: int>=0 (default 20), repo_url?: string}`.
+`repo_url` without `diff` is rejected (422). Validation errors: `422 {detail:[...]}`.
+Response (`GateVerdict`):
+
+| field | type | notes |
+|---|---|---|
+| verdict | `"GREEN"\|"YELLOW"\|"RED"` | decided by deterministic Python |
+| why | string[] | max 8 reason codes |
+| tests_to_run | string[] | |
+| owner_to_tag | string | currently `""` |
+| evidence_id | string | `ev_` + 12 hex |
+| served_by | string\|null | from SIE request metadata |
+| cost_usd | number\|null | null when unmetered/unknown |
+| metering | object\|null | sanitized provider calls (`calls[]` with `served_by`, `usage`, `credits_debited`) |
+| latency_ms | int | |
+| summary | string\|null | advisory narration |
+| advisory | object\|null | `{merge_ready:boolean, decision:string, confidence:number}`, advisory only |
+| remediation | object\|null | on YELLOW; see below |
+| stages | `Stage[]\|null` | NEW, additive, see below |
+
+Status codes: `200` normal (including RED verdicts); `503` prewarm receipt missing/stale (verdict RED, `why:["prewarm readiness receipt missing, stale, or invalid"]`) or ledger write failed (RED, `why` ends `"evidence write failed"`). Header `X-BatonGate-Route`: `deterministic-veto | sie-guard | prewarm-readiness`.
+
+`remediation` (when present): `{status:"verified"|"unavailable"|..., test_file:string|null, pytest:{exit_code:int|null, passed:int, failed:int, tail:string}, patch_sha256:string|null, reason:string, proposal_id:string|null}`. The proposal id field is **`proposal_id`**; it is non-null only for a server-recorded verified proposal.
+
+`Stage = {name:string, ms:number|null, status:"passed"|"failed"|"skipped"|"unknown"}`. Stages are timed with `time.monotonic()` around the real calls in `build_verdict`, in order: `deterministic_veto`, `guard` (PII extract + safety guard), `route`, `policy`, `leak_scan`, `remediation`, `advisory`. `ms` is null when the stage did not run (`skipped`). Remediation reports `unknown` when it returned `unavailable`. Example (live):
+```json
+{"verdict":"YELLOW","why":["route:quarantine margin:0.00","source_changed_without_tests","quarantine: unknown blast radius, human review required","remediation pending: verified candidate and full gate re-check unavailable"],
+ "tests_to_run":["tests/test_a*.py"],"owner_to_tag":"","evidence_id":"ev_fdb99522fd1d","served_by":"local","cost_usd":null,
+ "metering":{"calls":[{"served_by":"local","usage":{"input_tokens":50,"credits_charged":1},"credits_debited":1}]},
+ "latency_ms":5337,"summary":"The code was marked as YELLOW because ...","advisory":{"merge_ready":false,"decision":"block","confidence":0.1505},
+ "remediation":{"status":"unavailable","test_file":null,"pytest":{"exit_code":null,"passed":0,"failed":0,"tail":""},"patch_sha256":"1673b77f...","reason":"remediation pending: no target project tree for this diff","proposal_id":null},
+ "stages":[{"name":"deterministic_veto","ms":0.7,"status":"passed"},{"name":"guard","ms":2312.9,"status":"passed"},{"name":"route","ms":276.9,"status":"passed"},
+           {"name":"policy","ms":0.0,"status":"passed"},{"name":"leak_scan","ms":979.6,"status":"passed"},{"name":"remediation","ms":19.2,"status":"unknown"},{"name":"advisory","ms":1747.9,"status":"passed"}]}
+```
+(`metering` shortened. Captured before `remediation` was mapped to `unknown`; it then showed `failed`.) The `stages` field is absent from the ledger; it is response-only. When the API short-circuits (503 not-ready) `stages` is `null`.
+
+### POST /gate/recheck
+Request: `{diff: string (required), proposal_id: string (required, 1..64 chars), budget_cents?: int>=0 (default 20)}`.
+Response and status codes: same `GateVerdict` as `/gate`. A YELLOW becomes GREEN only when `proposal_id` names a proposal this server recorded as `verified` for the same diff (patch SHA-256 match) and a fresh full gate is not RED. Otherwise the fresh gate verdict is returned with an added `why` note `"recheck: proposal unknown, unverified, or for a different diff"`. Never upgrades RED.
+
+### GET /routing
+`200 {policy:string, cutoff:number, burst_cutoff:number, route_threshold:number, rerank_margin:number, pools:string}`; `503 {detail}` if rules.yaml unreadable.
+
+### POST /sre/check
+Request: `{webhook_yaml:string, services_yaml:string, endpointslices_yaml:string}` (each min length 1).
+`200 {evidence_id:"ev_sre_<16 hex>", verdict:"GREEN"|"YELLOW"|"RED"|"PARK", findings:Finding[], dry_run:{applied:false, actions:[{action:string, value?:string, applied?:boolean}]}}`. Header `X-BatonGate-Route: sre`.
+`Finding = {webhook:string, missing_backend:boolean, failure_policy:string, cert_ok:boolean, blast_radius_rules:array, excluded:boolean, verdict:"GREEN"|"YELLOW"|"RED"|"SKIP", reasons:string[], parse_error:string|null}`. Appends an `sre.check` ledger row. Read only; nothing is applied.
+
+### POST /sre/approve
+Headers (required): `X-Approver-ID`, `X-Approver-Token`. Request: `{evidence_id:string, approved:boolean}`.
+`200 {evidence_id, approver_id, approval_token:string, expires_in_seconds:120}`; the token is also in response header `X-Approval-Token`; header `X-BatonGate-Route: sre-approval`. Expiry field: **`expires_in_seconds`** (value of `APPROVAL_TTL_SECONDS`, 120).
+Errors (`{detail:string}`): `503` approver identities/credential not configured; `403` reviewer authentication failed, builder and reviewer identical, or `approved:false` ("approval declined"); `409` evidence is not an approvable (RED/YELLOW, builder-recorded) SRE check or an active approval already exists. Every denial is written to the ledger.
+
+### POST /sre/re-gate
+Headers (required): `X-Approval-Token` (from /sre/approve), `X-Approver-ID`, `X-Approver-Token`. Request: the `/sre/check` body plus `evidence_id:string`.
+`200 {evidence_id, verdict, findings:Finding[]}`; header `X-BatonGate-Route: sre-regate`. The token is single use and bound to the evidence id and input digest. Errors: `403 {detail}` (bad/expired/reused token, digest mismatch, auth failure), `503` not configured.
+
+## New read-only endpoints
+
+### GET /v1/decisions (live)
+Query: `limit` int 1..200 (default 50, else 422), `before_seq` int>=0 optional. Source: `ledger/audit.jsonl` (`BATONGATE_AUDIT_LOG`), `gate.verdict` rows only, newest first.
+`200 {items:Decision[], next_before_seq:int|null, head_hash:string|null}`. Pass `next_before_seq` as `before_seq` for the next page; it is null on the last page. `head_hash` is the chain tip over all ledger rows (not only gate rows), null if the ledger is empty.
+`Decision = {seq:int, evidence_id:string, verdict:string, why:string[], served_by:string|null, cost_usd:number|null, latency_ms:number|null, input_sha256:string|null, entry_hash:string, prev_hash:string, ts?:string}`. `ts` is present only when the ledger entry carries one; current gate entries do not, so the UI must tolerate its absence. Missing ledger returns an empty list.
+```json
+{"items":[{"seq":42,"evidence_id":"ev_f090c0d10628","verdict":"YELLOW","why":["route:quarantine margin:0.00","source_changed_without_tests"],"served_by":"local","cost_usd":null,"latency_ms":12693,
+  "input_sha256":"112f34c2...","entry_hash":"8beef21b...","prev_hash":"20b6836b..."}],"next_before_seq":41,"head_hash":"7e4afbaa..."}
+```
+
+### GET /v1/decisions/{evidence_id} (live)
+`200` one `Decision` plus `prev` and `next`: `{evidence_id, seq, entry_hash}|null` (neighbors among gate decisions, older and newer). If an evidence id appears more than once (same diff and verdict), the latest is returned. Unknown id: `404 {detail:"decision not found", evidence_id}`.
+```json
+{"seq":42,"evidence_id":"ev_f090c0d10628","verdict":"YELLOW","why":["..."],"served_by":"local","cost_usd":null,"latency_ms":12693,"input_sha256":"112f34c2...","entry_hash":"8beef21b...","prev_hash":"20b6836b...",
+ "prev":{"evidence_id":"ev_60e497680831","seq":41,"entry_hash":"20b6836b..."},"next":null}
+```
+
+### GET /v1/ledger/verify (live)
+Runs `src.ledger.worm.verify_detail` in process (same checks as `scripts/verify_chain.py`, which uses `worm.verify`).
+`200 {valid:boolean, entries:int, head_hash:string|null, broken_at_seq:int|null, reason:string|null}`. A broken chain still returns 200 with `valid:false`, `broken_at_seq` set (0-based `seq` of the first bad row), `head_hash:null`, and a `reason`. Missing or empty ledger: `valid:false`, `entries:0`, `reason` set.
+```json
+{"valid":true,"entries":44,"head_hash":"7e4afbaa0a6263d6f6bbb67ebf2ae3dd467699f866accd8ca9e810eb1c166176","broken_at_seq":null,"reason":null}
+```
+
+### GET /v1/evals/latest (live)
+Serves the report with the newest `generated_utc` among `evals/prs/live/report.json` and `evals/prs/report.json` (live wins ties). `404 {detail:"no eval report found"}` if neither is readable.
+`200 {mode:"live"|"offline", generated_utc:string, verdict_match:int, verdict_match_rate:number, n:int, latency_ms:{p50:number|null,p95:number|null}, cost_usd:{metered_rows:int, unknown_rows:int, total_known:number|null}, confusion_expected_by_actual:{[expected]:{GREEN:int,YELLOW:int,RED:int}}, rows:Row[], rows_truncated:boolean, source:"live"|"offline"}`.
+`Row = {id, set, expected, actual, match:boolean, latency_ms:number|null, cost_usd:number|null, why:string[]}`. Rows are capped at 500, `why` at 16 items of 300 chars. `cost_usd.total_known` null means not metered.
+Live example (rows shortened to one):
+```json
+{"mode":"live","generated_utc":"2026-12-06T03:20:07Z","verdict_match":34,"verdict_match_rate":0.9189,"n":37,"latency_ms":{"p50":3662.35,"p95":5611.13},
+ "cost_usd":{"metered_rows":0,"unknown_rows":37,"total_known":null},
+ "confusion_expected_by_actual":{"GREEN":{"GREEN":2,"YELLOW":0,"RED":0},"YELLOW":{"GREEN":0,"YELLOW":16,"RED":3},"RED":{"GREEN":0,"YELLOW":0,"RED":16}},
+ "rows":[{"id":"golden-00","set":"golden","expected":"YELLOW","actual":"YELLOW","match":true,"latency_ms":4737.38,"cost_usd":null,"why":["pii_redacted","..."]}],"rows_truncated":false,"source":"live"}
+```
+
+### GET /v1/models (live)
+`200` a JSON array (one item per `models:` entry in `rules.yaml`, same order):
+`{id:string, role:string, sie_call:string|null, group:"gate"|"advisory"|"script"|"configured", purpose:string, code_path:string|null, status:"loaded"|"not_observed"|"unknown", last_probed_utc:string|null}`.
+- `status:"loaded"`: the model id is in the valid prewarm receipt for this API process (`last_probed_utc` = receipt `created_at`), or a real guard call recorded it in `_MODEL_PROBES`.
+- `not_observed`: a valid receipt exists but does not list the model.
+- `unknown`: no valid receipt and no probe (for example before prewarm).
+Status is matched by model id, so `extract_ner` (same id as `pii_ner`) shares `pii_ner`'s status. Groups: gate = `rerank, pii_ner, guard_qwen, embed`; advisory = `narrate, decide`; script = `rerank_cheap_alt, remediate`; configured = `guard_granite, classify, extract_ner`.
+```json
+{"id":"Qwen/Qwen3-Reranker-4B","role":"rerank","sie_call":"score()","group":"gate","purpose":"Advisory route reranking of AST candidates","code_path":"src/gate/sie_client.py, src/gate/router.py","status":"loaded","last_probed_utc":"2026-12-06T03:17:28.538940+00:00"}
+```
+Live result after prewarm: embed, rerank, pii_ner, extract_ner, guard_qwen, decide, narrate `loaded`; rerank_cheap_alt, guard_granite, classify, remediate `not_observed`.
+
+### GET /
+Index JSON `{service:"BatonGate", endpoints:{"<METHOD> <path>": "<description>"}}` lists the new routes. (`/sre/*` routes are not listed there.)
