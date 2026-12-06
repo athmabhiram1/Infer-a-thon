@@ -4,6 +4,8 @@ import Link from "next/link";
 import { cn } from "@/lib/cn";
 import { EM_DASH, VERDICT_VAR, type Verdict } from "@/lib/verdict";
 import { VerdictChip } from "@/components/ui/Chip";
+import { SourceLine } from "@/components/cockpit/SourceLine";
+import type { PrSource } from "@/lib/api";
 import { HashText, type HashHoverProps } from "./Receipt";
 
 export type ChainRowData = {
@@ -13,6 +15,7 @@ export type ChainRowData = {
   verdict?: Verdict | null;
   prev_hash?: string | null;
   entry_hash?: string | null;
+  source?: PrSource | null;
 };
 
 /**
@@ -53,6 +56,7 @@ export function ChainRow({
           <VerdictChip verdict={row.verdict} />
           <span className="t-mono-sm ml-auto text-text-dim">{row.ts ?? EM_DASH}</span>
         </div>
+        {row.source && <SourceLine source={row.source} className="mt-2 block text-text-muted" />}
         <p className="t-mono-sm mt-2 flex flex-wrap gap-x-5 gap-y-1 text-text-muted">
           <span>
             prev <HashText hash={row.prev_hash} hoverHash={hoverHash} onHoverHash={onHoverHash} />

@@ -122,6 +122,31 @@ export type Metering = { calls?: Array<Obj> } & Obj;
 export type Advisory = { merge_ready?: boolean | null; decision?: string | null; confidence?: number | null } & Obj;
 export type Remediation = Obj; // proposal shape is owned by the cockpit page; proposal_id is the key it needs
 
+/** Provenance of a gated diff fetched from a GitHub PR link. All fields are untrusted text; the shape is validated here. */
+export type PrSource = {
+  type: "github_pr";
+  url: string;
+  owner: string;
+  repo: string;
+  number: number;
+  head_sha: string;
+  base_ref: string | null;
+  head_ref: string | null;
+};
+
+export function parsePrSource(r: unknown): PrSource | null {
+  if (!isObj(r) || r.type !== "github_pr") return null;
+  const owner = str(r.owner);
+  const repo = str(r.repo);
+  const number = num(r.number);
+  const head_sha = str(r.head_sha);
+  if (!owner || !repo || number === null || !head_sha) return null;
+  // reject anything that is not a plain GitHub slug / integer / hex sha, so it is safe to put in a link
+  if (!/^[A-Za-z0-9_.-]{1,100}$/.test(owner) || !/^[A-Za-z0-9_.-]{1,100}$/.test(repo)) return null;
+  if (!Number.isInteger(number) || number < 1 || !/^[0-9a-fA-F]{7,64}$/.test(head_sha)) return null;
+  return { type: "github_pr", url: str(r.url) ?? "", owner, repo, number, head_sha, base_ref: str(r.base_ref), head_ref: str(r.head_ref) };
+}
+
 export type GateVerdict = {
   verdict: Verdict;
   why: string[];
@@ -135,6 +160,8 @@ export type GateVerdict = {
   summary: string | null;
   advisory: Advisory | null;
   remediation: Remediation | null;
+  /** present when the diff came from a GitHub PR link */
+  source: PrSource | null;
 };
 
 export function parseGateVerdict(r: unknown): GateVerdict | null {
@@ -154,6 +181,7 @@ export function parseGateVerdict(r: unknown): GateVerdict | null {
     summary: str(r.summary),
     advisory: isObj(r.advisory) ? (r.advisory as Advisory) : null,
     remediation: isObj(r.remediation) ? r.remediation : null,
+    source: parsePrSource(r.source),
   };
 }
 
@@ -184,6 +212,7 @@ export type RecentEntry = {
   metering: Metering | null;
   summary: string | null;
   advisory: Advisory | null;
+  source: PrSource | null;
 };
 
 /** Oldest first, newest last (ring buffer order). */
@@ -201,6 +230,7 @@ export const getRecent = () =>
       metering: isObj(e.metering) ? (e.metering as Metering) : null,
       summary: str(e.summary),
       advisory: isObj(e.advisory) ? (e.advisory as Advisory) : null,
+      source: parsePrSource(e.source),
     }));
   });
 
@@ -261,6 +291,7 @@ export type DecisionRecord = {
   latency_ms: number | null;
   prev_hash: string | null;
   entry_hash: string | null;
+  source?: PrSource | null;
   /** original object for "Copy bundle" and expandable JSON */
   raw: unknown;
 };
@@ -281,6 +312,7 @@ export function parseDecision(raw: unknown): DecisionRecord | null {
     latency_ms: num(e.latency_ms ?? e.latency),
     prev_hash: str(raw.prev_hash) ?? str(e.prev_hash),
     entry_hash: str(raw.entry_hash) ?? str(raw.hash) ?? str(e.entry_hash),
+    source: parsePrSource(raw.source ?? e.source),
     raw,
   };
 }

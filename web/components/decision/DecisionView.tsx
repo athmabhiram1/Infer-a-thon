@@ -8,6 +8,7 @@ import { ButtonLink } from "@/components/ui/Button";
 import { CopyButton } from "@/components/ui/CopyButton";
 import { Container, Eyebrow } from "@/components/ui/Section";
 import { VerdictStamp } from "@/components/ui/VerdictStamp";
+import { SourceLine } from "@/components/cockpit/SourceLine";
 import { bundleOf, type DecisionDetail } from "@/components/ledger/ledgerApi";
 import { EM_DASH } from "@/lib/verdict";
 
@@ -31,6 +32,14 @@ export function DecisionView({ detail, prev, next }: { detail: DecisionDetail; p
           <dl className="t-mono-sm m-0 mt-6 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1.5">
             <dt className="text-text-dim">input_sha256</dt>
             <dd className="m-0 [overflow-wrap:anywhere]">{detail.input_sha256 ?? EM_DASH}</dd>
+            {detail.source && (
+              <>
+                <dt className="text-text-dim">source</dt>
+                <dd className="m-0">
+                  <SourceLine source={detail.source} label={false} />
+                </dd>
+              </>
+            )}
             <dt className="text-text-dim">recorded</dt>
             <dd className="m-0">{detail.ts ?? EM_DASH}</dd>
           </dl>

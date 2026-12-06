@@ -37,14 +37,18 @@ export type GateCall = ApiResult<CockpitVerdict> | { aborted: true };
 
 export type GateRequest =
   | { kind: "gate"; diff: string; budgetCents: number }
+  /** gate a fetched GitHub PR: only the link is sent, the server re-fetches (cached) so provenance is server-verified. `diff` is kept client-side for re-check. */
+  | { kind: "gate-pr"; prUrl: string; diff: string; budgetCents: number }
   | { kind: "recheck"; diff: string; budgetCents: number; proposalId: string };
 
 export async function callGate(req: GateRequest, signal: AbortSignal): Promise<GateCall> {
-  const path = req.kind === "gate" ? "/gate" : "/gate/recheck";
+  const path = req.kind === "recheck" ? "/gate/recheck" : "/gate";
   const json =
     req.kind === "gate"
       ? { diff: req.diff, budget_cents: req.budgetCents }
-      : { diff: req.diff, proposal_id: req.proposalId, budget_cents: req.budgetCents };
+      : req.kind === "gate-pr"
+        ? { pr_url: req.prUrl, budget_cents: req.budgetCents }
+        : { diff: req.diff, proposal_id: req.proposalId, budget_cents: req.budgetCents };
   const timeout = setTimeout(() => timeoutCtl.abort(), 120_000);
   const timeoutCtl = new AbortController();
   const onAbort = () => timeoutCtl.abort();
@@ -67,8 +71,12 @@ export async function callGate(req: GateRequest, signal: AbortSignal): Promise<G
     }
     if (!res.ok) {
       const detail = raw && typeof raw === "object" ? (raw as Record<string, unknown>).detail : null;
+      const err = raw && typeof raw === "object" ? (raw as Record<string, unknown>).error : null;
+      const errMsg = err && typeof err === "object" && typeof (err as Record<string, unknown>).message === "string" ? ((err as Record<string, unknown>).message as string) : null;
       const error =
-        typeof detail === "string"
+        errMsg !== null
+          ? errMsg
+          : typeof detail === "string"
           ? detail
           : Array.isArray(detail)
             ? detail

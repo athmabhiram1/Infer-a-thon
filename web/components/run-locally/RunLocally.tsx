@@ -32,9 +32,9 @@ const STEPS: readonly Step[] = [
   {
     n: 3,
     title: "Scan a diff",
-    note: "Open the Cockpit, or call the gate directly.",
-    bash: `curl -s localhost:8000/gate -H "content-type: application/json" -d '{"diff":"..."}'`,
-    powershell: `curl.exe -s localhost:8000/gate -H "content-type: application/json" -d '{\\"diff\\":\\"...\\"}'`,
+    note: "Open the Cockpit and paste a diff or a public GitHub PR link, or call the gate directly. With a link the API fetches the diff itself.",
+    bash: `curl -s localhost:8000/gate -H "content-type: application/json" -d '{"diff":"..."}'\n# or by PR link:\ncurl -s localhost:8000/gate -H "content-type: application/json" -d '{"pr_url":"https://github.com/fastapi/fastapi/pull/16802"}'`,
+    powershell: `curl.exe -s localhost:8000/gate -H "content-type: application/json" -d '{\\"diff\\":\\"...\\"}'\n# or by PR link:\ncurl.exe -s localhost:8000/gate -H "content-type: application/json" -d '{\\"pr_url\\":\\"https://github.com/fastapi/fastapi/pull/16802\\"}'`,
   },
   {
     n: 4,
@@ -47,6 +47,7 @@ const STEPS: readonly Step[] = [
 
 const ENV: readonly { name: string; need: string; note: string }[] = [
   { name: "SIE_API_KEY", need: "required", note: "Set in .env. Never shown in this app." },
+  { name: "GITHUB_TOKEN", need: "optional", note: "Raises the GitHub limit from 60 to 5,000 requests per hour, and is required for private repositories. Set in .env. Never shown in this app." },
   { name: "BATONGATE_API_PORT", need: "optional", note: "Host port for the API." },
   { name: "BATONGATE_APPROVER_ID", need: "optional", note: "Enables SRE approval." },
   { name: "BATONGATE_APPROVER_TOKEN", need: "optional", note: "Enables SRE approval. Never shown." },

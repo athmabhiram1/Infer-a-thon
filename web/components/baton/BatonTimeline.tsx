@@ -29,6 +29,7 @@ const NODE: Record<StationState, string> = {
   asking: "border-accent bg-accent-wash",
   passed: "border-accent bg-accent",
   failed: "border-red border-2 bg-bg",
+  skipped: "border-dashed border-text-dim bg-transparent",
 };
 
 export function BatonTimeline({
@@ -109,7 +110,7 @@ export function BatonTimeline({
                     </>
                   )}
                   <span
-                    className={cn("mt-1 block h-3", state === "asking" && s.sie ? "dots-ask" : "")}
+                    className={cn("mt-1 block min-h-3", state === "asking" && s.sie ? "dots-ask" : "")}
                     role={state === "asking" && s.sie ? "img" : undefined}
                     aria-label={state === "asking" && s.sie ? "asking SIE" : undefined}
                   >
@@ -121,6 +122,11 @@ export function BatonTimeline({
                       </>
                     )}
                     {state === "failed" && <span className="t-label text-red">blocked here</span>}
+                    {state === "skipped" && (
+                      <span className="t-label inline-block border border-dashed border-line px-1.5 text-text-dim" title="An earlier station blocked, so this one did not run">
+                        skipped
+                      </span>
+                    )}
                   </span>
                 </div>
               </li>

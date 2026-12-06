@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { CopyButton } from "@/components/ui/CopyButton";
+import { SourceLine } from "./SourceLine";
 import { CountUp } from "@/components/ui/CountUp";
 import { VerdictChip } from "@/components/ui/Chip";
 import { Table, TableWrap, TBody, TD, TH, THead, TR, TRExpand } from "@/components/ui/Table";
@@ -93,6 +94,11 @@ export function RecentDecisions({ refreshKey }: { refreshKey: number }) {
                         ) : (
                           EM_DASH
                         )}
+                        {e.source && (
+                          <div className="mt-0.5">
+                            <SourceLine source={e.source} label={false} stop className="text-text-muted" />
+                          </div>
+                        )}
                       </TD>
                       <TD className="max-w-[28ch] truncate text-text-muted" title={e.why[0]}>
                         {e.why[0] ?? EM_DASH}
@@ -122,6 +128,7 @@ export function RecentDecisions({ refreshKey }: { refreshKey: number }) {
                           ) : (
                             <p className="t-body mt-1 text-text-muted">{EM_DASH}</p>
                           )}
+                          {e.source && <SourceLine source={e.source} className="mt-3 block" stop />}
                           {e.id && (
                             <div className="mt-3">
                               <CopyButton value={e.id} label="Copy evidence id" ariaLabel={`Copy evidence id ${e.id}`} />

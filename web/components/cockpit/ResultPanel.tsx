@@ -10,6 +10,8 @@ import { formatCost, formatMs } from "@/lib/api";
 import { STATIONS } from "@/lib/stations";
 import { EM_DASH } from "@/lib/verdict";
 import { AdvisoryBlock } from "./AdvisoryBlock";
+import { GhErrorView } from "./GhErrorView";
+import { SourceLine } from "./SourceLine";
 import { RemediationRow } from "./RemediationRow";
 import { useIndicative } from "./ProgressLine";
 import type { Run } from "./useGateRun";
@@ -77,6 +79,7 @@ export function ResultPanel({
               <span className="t-mono [overflow-wrap:anywhere]">{v.evidence_id || EM_DASH}</span>
               {v.evidence_id && <CopyButton value={v.evidence_id} label="Copy" ariaLabel="Copy evidence id" />}
             </div>
+            {v.source && <SourceLine source={v.source} className="mt-1 block" />}
             {v.evidence_id && !run.failClosed && (
               <Link href={`/decision/${encodeURIComponent(v.evidence_id)}`} className="t-body mt-1 inline-block font-bold text-accent underline underline-offset-4">
                 Open receipt
@@ -129,6 +132,8 @@ export function ResultPanel({
         {run.phase === "offline" && <p className="t-mono-sm mt-3">last error: {run.message}</p>}
       </Message>
     );
+  } else if (run.phase === "ghError") {
+    body = <GhErrorView error={run.error} />;
   } else if (run.phase === "error") {
     body = (
       <Message title="The API answered with an error" tone="red">
@@ -147,7 +152,7 @@ export function ResultPanel({
     body = (
       <Message title="No run yet">
         <p>
-          Paste a unified diff, or load the synthetic sample, and press Run gate. Four SIE models give signals. Plain Python decides GREEN, YELLOW or RED, and
+          Fetch a public GitHub pull request by its link, or paste a unified diff, and press Run gate. Four SIE models give signals. Plain Python decides GREEN, YELLOW or RED, and
           the verdict gets an evidence ID in the hash-chained ledger.
         </p>
         <p className="mt-2">If a signal is missing the gate fails closed.</p>

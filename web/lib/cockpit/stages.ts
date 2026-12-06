@@ -46,12 +46,16 @@ export function mapStages(stages: readonly GateStage[] | null | undefined, verdi
       const idx = STAGE_TO_STATIONS[st.name];
       if (!idx) continue;
       if (st.status === "passed") for (const i of idx) states[i] = "passed";
+      else if (st.status === "skipped") for (const i of idx) states[i] = "skipped";
       else if (st.status === "failed") {
         // one stage may feed two stations; blame the one the reason code names, else the last
         const blame = reasonStation !== null && idx.includes(reasonStation) ? reasonStation : idx[idx.length - 1];
         for (const i of idx) states[i] = i === blame ? "failed" : "passed";
       }
     }
+    // a stage that never reported after a blocked one did not run: say so instead of leaving it empty
+    const firstFailed = states.indexOf("failed");
+    if (firstFailed >= 0) for (let i = firstFailed + 1; i < states.length; i++) if (states[i] === "waiting") states[i] = "skipped";
     return { states, fromApi: true };
   }
   if (reasonStation !== null) states[reasonStation] = "failed";

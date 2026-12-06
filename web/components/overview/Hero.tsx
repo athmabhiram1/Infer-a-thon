@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { ButtonLink } from "@/components/ui/Button";
 import { Container } from "@/components/ui/Section";
 import { VerdictStamp } from "@/components/ui/VerdictStamp";
@@ -25,6 +26,11 @@ export function Hero() {
                 See how a verdict is made
               </ButtonLink>
             </div>
+            <p className="t-mono-sm mt-4 text-text-muted">
+              <Link href="/cockpit" className="underline underline-offset-4 hover:text-text">
+                Paste any public GitHub PR link in the cockpit.
+              </Link>
+            </p>
           </div>
           <div className="hidden pb-2 lg:flex lg:flex-col lg:items-center lg:gap-5 lg:pr-4">
             <VerdictStamp verdict="RED" size="xl" rotate={-6} label="FAIL-CLOSED" shadow />

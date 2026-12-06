@@ -1,3 +1,4 @@
+import { parsePrSource, type PrSource } from "@/lib/api";
 import { asVerdict, type Verdict } from "@/lib/verdict";
 import { apiGet, isObj, num, str, strArr, type Obj } from "./http";
 
@@ -14,6 +15,7 @@ export type Decision = {
   input_sha256: string | null;
   prev_hash: string | null;
   entry_hash: string | null;
+  source: PrSource | null;
 };
 export type Neighbor = { evidence_id: string; seq: number | null; entry_hash: string | null };
 export type DecisionDetail = Decision & { prev: Neighbor | null; next: Neighbor | null };
@@ -36,6 +38,7 @@ export function parseDecision(r: unknown): Decision | null {
     input_sha256: str(r.input_sha256),
     prev_hash: str(r.prev_hash),
     entry_hash: str(r.entry_hash),
+    source: parsePrSource(r.source),
   };
 }
 
@@ -82,6 +85,7 @@ export function bundleOf(d: Decision | DecisionDetail): Obj {
     entry_hash: d.entry_hash,
   };
   if (d.ts) out.ts = d.ts;
+  if (d.source) out.source = d.source;
   if ("prev" in d) {
     out.prev = d.prev;
     out.next = d.next;

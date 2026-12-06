@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { callGate, verdictFromBody, type CockpitVerdict } from "@/lib/cockpit/client";
+import { ghErrorFrom, type GhError } from "@/lib/cockpit/github";
 
 export type RecheckOf = { evidence_id: string; verdict: string };
 
@@ -20,6 +21,8 @@ export type Run =
       recheckOf: RecheckOf | null;
     }
   | { phase: "offline"; message: string }
+  /** the server could not fetch/accept the PR while gating by link: shown with per-code remediation */
+  | { phase: "ghError"; error: GhError }
   | { phase: "error"; status: number | null; message: string }
   | { phase: "validation"; message: string; field: "diff" | "budget" | "api" };
 
@@ -39,25 +42,34 @@ export function useGateRun() {
 
   const start = useCallback(
     async (
-      req: { kind: "gate"; diff: string; budgetCents: number } | { kind: "recheck"; diff: string; budgetCents: number; proposalId: string },
+      req:
+        | { kind: "gate"; diff: string; budgetCents: number }
+        | { kind: "gate-pr"; prUrl: string; diff: string; budgetCents: number }
+        | { kind: "recheck"; diff: string; budgetCents: number; proposalId: string },
       recheckOf: RecheckOf | null = null,
     ) => {
       ctl.current?.abort();
       const c = new AbortController();
       ctl.current = c;
-      setRun({ phase: "running", kind: req.kind, startedAt: Date.now() });
+      const kind = req.kind === "recheck" ? "recheck" : "gate";
+      setRun({ phase: "running", kind, startedAt: Date.now() });
       const res = await callGate(req, c.signal);
       if (c.signal.aborted || "aborted" in res) return;
       if (res.ok) {
-        setRun({ phase: "done", kind: req.kind, verdict: res.data, failClosed: false, diff: req.diff, budgetCents: req.budgetCents, recheckOf });
+        setRun({ phase: "done", kind, verdict: res.data, failClosed: false, diff: req.diff, budgetCents: req.budgetCents, recheckOf });
         return;
       }
       if (res.status === 503) {
         const v = verdictFromBody(res.body);
         if (v) {
-          setRun({ phase: "done", kind: req.kind, verdict: v, failClosed: true, diff: req.diff, budgetCents: req.budgetCents, recheckOf });
+          setRun({ phase: "done", kind, verdict: v, failClosed: true, diff: req.diff, budgetCents: req.budgetCents, recheckOf });
           return;
         }
+      }
+      const body = res.body as { error?: { code?: unknown } } | null;
+      if (req.kind === "gate-pr" && body && typeof body === "object" && body.error && typeof body.error.code === "string") {
+        setRun({ phase: "ghError", error: ghErrorFrom(res.status, res.body) });
+        return;
       }
       if (res.offline) setRun({ phase: "offline", message: res.error });
       else if (res.status === 422 || res.status === 400) setRun({ phase: "validation", message: res.error, field: "api" });

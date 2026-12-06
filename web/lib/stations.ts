@@ -31,4 +31,5 @@ export const ADVISORY = [
   { id: "decide", name: "Decide (advisory)", model: "fastino/GLiNER2.5-Decide", call: "extract" as const },
 ] as const;
 
-export type StationState = "waiting" | "asking" | "passed" | "failed";
+/** "skipped": an earlier station blocked, so this one never ran. */
+export type StationState = "waiting" | "asking" | "passed" | "failed" | "skipped";
