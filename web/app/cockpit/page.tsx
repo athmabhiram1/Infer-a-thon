@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { PageStub } from "@/components/ui/PageStub";
+import { Cockpit } from "@/components/cockpit/Cockpit";
 
 export const metadata: Metadata = { title: "Cockpit" };
 
 export default function CockpitPage() {
-  return <PageStub eyebrow="Console" title="Cockpit" />;
+  return <Cockpit />;
 }

@@ -1,0 +1,96 @@
+import { API_BASE, parseGateVerdict, type ApiResult, type GateVerdict } from "@/lib/api";
+
+/** Per-stage timing the API returns beside the verdict (response-only). lib/api.ts does not parse it, so it is read here. */
+export type GateStage = { name: string; ms: number | null; status: "passed" | "failed" | "skipped" | "unknown" };
+export type CockpitVerdict = GateVerdict & { stages: GateStage[] | null };
+
+function parseStages(raw: unknown): GateStage[] | null {
+  const list = raw && typeof raw === "object" ? (raw as Record<string, unknown>).stages : null;
+  if (!Array.isArray(list)) return null;
+  const out: GateStage[] = [];
+  for (const e of list) {
+    if (!e || typeof e !== "object") continue;
+    const o = e as Record<string, unknown>;
+    if (typeof o.name !== "string") continue;
+    const s = o.status;
+    out.push({
+      name: o.name,
+      ms: typeof o.ms === "number" && Number.isFinite(o.ms) ? o.ms : null,
+      status: s === "passed" || s === "failed" || s === "skipped" ? s : "unknown",
+    });
+  }
+  return out.length > 0 ? out : null;
+}
+
+/** The verdict inside a failed (503) response body, if any. */
+export function verdictFromBody(body: unknown): CockpitVerdict | null {
+  const v = parseGateVerdict(body);
+  return v ? { ...v, stages: parseStages(body) } : null;
+}
+
+/**
+ * Gate / recheck request with a caller-owned AbortSignal, so a rerun can cancel the run in flight.
+ * lib/api.ts `postGate` has no signal parameter; this reuses its parser and keeps the same
+ * ApiResult contract (never throws). A deliberate abort resolves to `{ aborted: true }`.
+ */
+export type GateCall = ApiResult<CockpitVerdict> | { aborted: true };
+
+export type GateRequest =
+  | { kind: "gate"; diff: string; budgetCents: number }
+  | { kind: "recheck"; diff: string; budgetCents: number; proposalId: string };
+
+export async function callGate(req: GateRequest, signal: AbortSignal): Promise<GateCall> {
+  const path = req.kind === "gate" ? "/gate" : "/gate/recheck";
+  const json =
+    req.kind === "gate"
+      ? { diff: req.diff, budget_cents: req.budgetCents }
+      : { diff: req.diff, proposal_id: req.proposalId, budget_cents: req.budgetCents };
+  const timeout = setTimeout(() => timeoutCtl.abort(), 120_000);
+  const timeoutCtl = new AbortController();
+  const onAbort = () => timeoutCtl.abort();
+  signal.addEventListener("abort", onAbort);
+  try {
+    const res = await fetch(`${API_BASE}${path}`, {
+      method: "POST",
+      cache: "no-store",
+      signal: timeoutCtl.signal,
+      headers: { Accept: "application/json", "Content-Type": "application/json" },
+      body: JSON.stringify(json),
+    });
+    let raw: unknown = null;
+    let parsed = false;
+    try {
+      raw = await res.json();
+      parsed = true;
+    } catch {
+      /* non-JSON body */
+    }
+    if (!res.ok) {
+      const detail = raw && typeof raw === "object" ? (raw as Record<string, unknown>).detail : null;
+      const error =
+        typeof detail === "string"
+          ? detail
+          : Array.isArray(detail)
+            ? detail
+                .map((d) => {
+                  const o = d as Record<string, unknown> | null;
+                  const loc = Array.isArray(o?.loc) ? (o.loc as unknown[]).filter((x) => x !== "body").join(".") : "";
+                  const msg = typeof o?.msg === "string" ? o.msg : "invalid request";
+                  return loc ? `${loc}: ${msg}` : msg;
+                })
+                .join("; ")
+            : `HTTP ${res.status}`;
+      return { ok: false, status: res.status, offline: !parsed && res.status >= 500, error, body: parsed ? raw : null };
+    }
+    const base = parsed ? parseGateVerdict(raw) : null;
+    const data = base ? { ...base, stages: parseStages(raw) } : null;
+    if (!data) return { ok: false, status: res.status, offline: false, error: "unexpected response shape", body: raw };
+    return { ok: true, status: res.status, data };
+  } catch {
+    if (signal.aborted) return { aborted: true };
+    return { ok: false, status: null, offline: true, error: timeoutCtl.signal.aborted ? "request timed out" : "API unreachable", body: null };
+  } finally {
+    clearTimeout(timeout);
+    signal.removeEventListener("abort", onAbort);
+  }
+}

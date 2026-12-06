@@ -1,0 +1,45 @@
+/**
+ * SYNTHETIC sample for the "Load sample" button. It is real unified diff text but describes
+ * an invented file (`synthetic_sample/`), not a real pull request. The UI labels it as synthetic.
+ */
+export const SAMPLE_LABEL = "Synthetic sample, not a real pull request";
+
+export const SAMPLE_DIFF = [
+  "diff --git a/synthetic_sample/greeting.py b/synthetic_sample/greeting.py",
+  "--- a/synthetic_sample/greeting.py",
+  "+++ b/synthetic_sample/greeting.py",
+  "@@ -1,9 +1,12 @@",
+  ' """SYNTHETIC SAMPLE for the BatonGate cockpit. Not a real project."""',
+  " ",
+  " ",
+  "-def greet(name):",
+  '-    return "Hello, " + name',
+  '+def greet(name, punctuation="!"):',
+  "+    name = name.strip()",
+  "+    if not name:",
+  '+        return "Hello" + punctuation',
+  '+    return "Hello, " + name + punctuation',
+  " ",
+  " ",
+  " def farewell(name):",
+  '     return "Goodbye, " + name',
+  "diff --git a/synthetic_sample/test_greeting.py b/synthetic_sample/test_greeting.py",
+  "--- a/synthetic_sample/test_greeting.py",
+  "+++ b/synthetic_sample/test_greeting.py",
+  "@@ -1,5 +1,13 @@",
+  " from greeting import greet, farewell",
+  " ",
+  " ",
+  " def test_greet():",
+  '-    assert greet("Ada") == "Hello, Ada"',
+  '+    assert greet("Ada") == "Hello, Ada!"',
+  "+",
+  "+",
+  "+def test_greet_blank_name():",
+  '+    assert greet("   ") == "Hello!"',
+  "+",
+  "+",
+  "+def test_greet_custom_punctuation():",
+  '+    assert greet("Ada", ".") == "Hello, Ada."',
+  "",
+].join("\n");
