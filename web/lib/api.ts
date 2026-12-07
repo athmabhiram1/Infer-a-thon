@@ -42,7 +42,17 @@ type ReqOpts = {
   timeoutMs?: number;
 };
 
+/**
+ * GETs are retried once when the proxy could not reach the API (network error or non-JSON 5xx, not a timeout).
+ * The Next rewrite proxy occasionally reuses a keep-alive socket the API just closed (ECONNRESET / socket hang up);
+ * without the retry one such blip flips the whole app to "API offline" until the next poll. POSTs are never retried.
+ */
 async function request<T>(path: string, parse: (raw: unknown) => T | null, opts: ReqOpts = {}): Promise<ApiResult<T>> {
+  const r = await requestOnce(path, parse, opts);
+  if (r.ok || !r.offline || (opts.method ?? "GET") !== "GET" || r.error === "request timed out") return r;
+  return requestOnce(path, parse, opts);
+}
+async function requestOnce<T>(path: string, parse: (raw: unknown) => T | null, opts: ReqOpts = {}): Promise<ApiResult<T>> {
   const { method = "GET", json, headers = {}, timeoutMs = 10_000 } = opts;
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
