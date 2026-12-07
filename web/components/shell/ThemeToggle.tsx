@@ -9,7 +9,20 @@ type Theme = "light" | "night";
 export function ThemeToggle({ className }: { className?: string }) {
   const [theme, setTheme] = useState<Theme | null>(null);
   useEffect(() => {
-    setTheme(document.documentElement.getAttribute("data-theme") === "night" ? "night" : "light");
+    let night = document.documentElement.getAttribute("data-theme") === "night";
+    // The head bootstrap script does not run when Next serves its error shell (e.g. notFound() in
+    // /decision/[id]); re-apply the stored theme here so those pages are not forced to light.
+    if (!night) {
+      try {
+        if (localStorage.getItem(THEME_KEY) === "night") {
+          document.documentElement.setAttribute("data-theme", "night");
+          night = true;
+        }
+      } catch {
+        /* storage unavailable: keep light */
+      }
+    }
+    setTheme(night ? "night" : "light");
   }, []);
   const toggle = () => {
     const next: Theme = theme === "night" ? "light" : "night";

@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { ButtonLink } from "@/components/ui/Button";
 import { Container, Eyebrow } from "@/components/ui/Section";
 
@@ -8,6 +9,7 @@ const LINKS = [
   ["How it works", "/how-it-works"],
 ] as const;
 
+export const metadata: Metadata = { title: "Page not found" };
 export default function NotFound() {
   return (
     <Container className="py-20 sm:py-28">
