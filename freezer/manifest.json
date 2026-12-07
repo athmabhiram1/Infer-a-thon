@@ -1,9 +1,9 @@
 {
-  "code_git_sha": "b956a6b1d4f96a1d7edd73133a4c851addca2ce4",
-  "created_at": "2026-12-07T13:18:28.340582+00:00",
+  "code_git_sha": "1d4e80693adeff260a1e8f5acbdcc50455ac4b7a",
+  "created_at": "2026-12-07T13:23:15.684760+00:00",
   "image_digest": "sha256:0ec9ec4ea5ebf942a21a29a72c4a73ccbaa021a4a4600d2315f4e9a0305200b9",
   "image_digest_source": "registry-manifest-list",
-  "manifest_digest": "d1610946e359c941a959001c2f8652cb75f523e128cc824cf3f4cc7c2d5a0ca8",
+  "manifest_digest": "8ac1e9ac524670321e7ea2447e07c59325aff9b2ab8adf2b1d446a464d4a8535",
   "models": [
     {
       "id": "BAAI/bge-m3",
