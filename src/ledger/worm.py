@@ -9,15 +9,21 @@ verify() returns True iff the chain is intact (linkage + hashes).
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import os
 import stat
 import threading
+import time
 from contextlib import contextmanager
 from collections.abc import Iterator
 from typing import TextIO
 
 GENESIS = "GENESIS"
+# A writer always ends a record with "\n". A reader that sees a final line without
+# one caught an append in flight; it waits this long and re-reads once. A line that
+# is still unterminated afterwards is reported as is (so truncation still fails).
+_PARTIAL_RETRY_S = 0.05
 _LOCKS: dict[str, threading.Lock] = {}
 _LOCKS_GUARD = threading.Lock()
 
@@ -143,23 +149,46 @@ def _write_all(descriptor: int, content: bytes) -> None:
         remaining = remaining[written:]
 
 
+def read_stable_text(path: str) -> str:
+    """Read the ledger; re-read once if the last line is an unterminated (in-flight) append."""
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    if text and not text.endswith("\n"):
+        time.sleep(_PARTIAL_RETRY_S)
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+    return text
+
+
+def read_records(path: str) -> list[dict]:
+    """Parsed ledger records. Only an unterminated, unparsable FINAL line (an append
+    still in flight) is skipped; any other malformed line raises ``ValueError``."""
+    text = read_stable_text(path)
+    lines = text.split("\n")
+    records: list[dict] = []
+    for index, line in enumerate(lines):
+        if not line.strip():
+            continue
+        try:
+            rec = json.loads(line)
+        except json.JSONDecodeError:
+            if index == len(lines) - 1:
+                continue
+            raise
+        if isinstance(rec, dict):
+            records.append(rec)
+    return records
+
+
 def head_hash(path: str) -> str | None:
     """Return the verified chain tip, or ``None`` when no valid chain exists."""
-    if not verify(path):
-        return None
-    last_hash = None
-    with open(path, encoding="utf-8") as ledger:
-        for line in ledger:
-            if line.strip():
-                last_hash = json.loads(line)["entry_hash"]
-    return last_hash
+    return verify_detail(path)["head_hash"]
 
 
 def verify(path: str) -> bool:
     """True iff every line links (prev_hash) and hashes (entry_hash) correctly."""
     try:
-        with open(path, encoding="utf-8") as f:
-            return _verify_lines(f)
+        return _verify_lines(io.StringIO(read_stable_text(path)))
     except (OSError, UnicodeError):
         return False
 
@@ -205,8 +234,7 @@ def verify_detail(path: str) -> dict:
     result = {"valid": False, "entries": 0, "head_hash": None,
               "broken_at_seq": None, "reason": None}
     try:
-        with open(path, encoding="utf-8") as f:
-            lines = [ln.strip() for ln in f if ln.strip()]
+        lines = [ln.strip() for ln in read_stable_text(path).split("\n") if ln.strip()]
     except (OSError, UnicodeError):
         result["reason"] = "ledger unreadable or missing"
         return result

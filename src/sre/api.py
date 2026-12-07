@@ -19,7 +19,7 @@ from src.gate.approval import (
     consume_approval,
     issue_approval,
 )
-from src.ledger.worm import append, verify as verify_worm
+from src.ledger.worm import append, read_records, verify as verify_worm
 from src.sre.dangling import analyze_webhooks
 
 
@@ -263,12 +263,10 @@ def _approvable_check(evidence_id: str) -> dict[str, Any] | None:
         return None
     try:
         matching_check: dict[str, Any] | None = None
-        with open(ledger_path, encoding="utf-8") as ledger:
-            for line in ledger:
-                record = json.loads(line)
-                entry = record.get("entry") or {}
-                if entry.get("action") == "sre.check" and entry.get("evidence_id") == evidence_id:
-                    matching_check = entry
+        for record in read_records(ledger_path):
+            entry = record.get("entry") or {}
+            if entry.get("action") == "sre.check" and entry.get("evidence_id") == evidence_id:
+                matching_check = entry
     except (json.JSONDecodeError, OSError, AttributeError):
         return None
     is_approvable = bool(

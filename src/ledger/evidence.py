@@ -20,7 +20,7 @@ import shutil
 import subprocess
 import tempfile
 
-from .worm import head_hash, verify as verify_worm
+from .worm import head_hash, read_records, verify as verify_worm, verify_detail
 
 SCHEMA = "batonGate/v1"
 POLICY_PATH = "policies/guard.yaml"
@@ -224,11 +224,9 @@ def build_run_evidence(
     warm_ms: int | None,
 ) -> dict:
     """Build the required run-level evidence document without inventing metrics."""
-    chain_valid = verify_worm(worm_path)
-    entries = 0
-    if chain_valid:
-        with open(worm_path, encoding="utf-8") as ledger:
-            entries = sum(1 for line in ledger if line.strip())
+    snapshot = verify_detail(worm_path)  # one read: validity, count and head stay consistent
+    chain_valid = snapshot["valid"]
+    entries = snapshot["entries"] if chain_valid else 0
     has_warm_measurement = (
         isinstance(warm_ms, int) and not isinstance(warm_ms, bool) and warm_ms >= 0
     )
@@ -248,7 +246,7 @@ def build_run_evidence(
             "path": worm_path,
             "entries": entries,
             "chain_valid": chain_valid,
-            "head_hash": head_hash(worm_path),
+            "head_hash": snapshot["head_hash"],
         },
         "demo": list(demo),
         "warm_ms": warm_ms,
@@ -277,14 +275,7 @@ def _ledger_entries(worm_path: str) -> list[dict]:
         )
     if not verify_worm(worm_path):
         raise EvidenceSourceError(f"ledger chain is invalid: {worm_path}")
-    records = []
-    with open(worm_path, encoding="utf-8") as f:
-        for line in f:
-            if line.strip():
-                rec = json.loads(line)
-                if isinstance(rec, dict) and isinstance(rec.get("entry"), dict):
-                    records.append(rec)
-    return records
+    return [rec for rec in read_records(worm_path) if isinstance(rec.get("entry"), dict)]
 
 
 def _demo_action_of(entry: dict) -> str | None:
@@ -396,15 +387,10 @@ def validate_run_evidence(evidence: object) -> bool:
         return False
     if not isinstance(worm.get("chain_valid"), bool):
         return False
-    actual_chain_valid = verify_worm(worm_path)
-    actual_entries = 0
-    if actual_chain_valid:
-        try:
-            with open(worm_path, encoding="utf-8") as ledger:
-                actual_entries = sum(1 for line in ledger if line.strip())
-        except OSError:
-            return False
-    actual_head = head_hash(worm_path)
+    snapshot = verify_detail(worm_path)
+    actual_chain_valid = snapshot["valid"]
+    actual_entries = snapshot["entries"] if actual_chain_valid else 0
+    actual_head = snapshot["head_hash"]
     if (
         worm["chain_valid"] != actual_chain_valid
         or entries != actual_entries
