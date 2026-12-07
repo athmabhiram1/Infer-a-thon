@@ -61,7 +61,7 @@ Ports and optional variables:
 |---|---|---|
 | API | host port 8000 | Set `BATONGATE_API_PORT` before `docker compose up` to move it. Another project may hold 8000. |
 | Web app | port 3000 (`npm run start`; `npm run dev` also uses 3000) | Another app on this machine may already hold 3000. Next.js then picks the next free port or fails; start it explicitly, for example `npm run start -- -p 3200`. |
-| `BATONGATE_API_URL` | `http://localhost:8001` (default in `web/next.config.ts`) | Server-side only. The web app proxies `/api/gate/*` to it. Rewrites are baked in at build time, so set it before `npm run build`. For the default Docker port use `http://localhost:8000`. |
+| `BATONGATE_API_URL` | `http://localhost:8000` (default in `web/next.config.ts`, the default Docker port) | Server-side only. The web app proxies `/api/gate/*` to it. Rewrites are baked in at build time, so set it before `npm run build` if your API is on another port. |
 | `GITHUB_TOKEN` | unset | Optional. Used only to call `api.github.com` when gating a PR by link. Without it GitHub allows 60 requests per hour per IP (2 per new PR); with a fine-grained read-only token (Pull requests and Contents) 5,000 per hour and private repos. Never logged or returned. Recreate the container after setting it. |
 | `BATONGATE_BUILDER_ID`, `BATONGATE_APPROVER_ID`, `BATONGATE_APPROVER_TOKEN` | unset | Only needed for the SRE approval step. Without them `POST /sre/approve` returns HTTP 503. |
 
@@ -93,7 +93,7 @@ Offline helpers (no key or network): `python scripts/run_eval.py` (offline eval)
 6. Repository verifier: `make verify` runs the freezer, evidence, WORM chain, metering and lane-eval checks plus pytest. It needs `ledger/audit.jsonl` and `evidence/evidence.json`, which are not in a fresh clone (the running API writes the ledger; `make evidence` builds the evidence file), so it stays red until those exist and `make freeze` has been re-run after the last commit.
 7. Eval, see the next section for the exact numbers and how to read them.
 
-Measured gate results on 2026-12-06 (from `demo/EXPECTED-RESULTS.md`, API at `http://localhost:8001`):
+Measured gate results on 2026-12-06 (from `demo/EXPECTED-RESULTS.md`, API on port 8001 that day because 8000 was taken; the default is 8000):
 
 | Input | Verdict | Latency | Evidence id |
 |---|---|---|---|

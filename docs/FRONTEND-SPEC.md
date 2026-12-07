@@ -14,7 +14,7 @@ Reference exports on the user's machine (read-only, untracked, never commit or c
 - Light "Press Room" theme is default; "Night Press" is the dark variant via `[data-theme="night"]` on `<html>` with a toggle in the shell (persist in localStorage, default light; do not follow OS).
 - Everything respects `prefers-reduced-motion` (final states, no transitions/animations).
 - Honesty rule: never render an invented verdict, id, hash, cost, latency, count, or model. Unknown = em dash + reason. Placeholders from the design (`{{x}}`) are replaced by live data or an em dash. No fake PASS/FAIL, no sample data presented as real. Decorative/illustrative visuals must be captioned "illustrative".
-- Browser talks only to same-origin `/api/gate/*`, rewritten in `next.config.ts` to `${BATONGATE_API_URL ?? "http://localhost:8001"}/*`. No CORS reliance. Do not reference `SIE_BASE_URL`.
+- Browser talks only to same-origin `/api/gate/*`, rewritten in `next.config.ts` to `${BATONGATE_API_URL ?? "http://localhost:8000"}/*`. No CORS reliance. Do not reference `SIE_BASE_URL`.
 - Never put secrets in the web app. Never show env values.
 
 ## 2. Tokens (exact)

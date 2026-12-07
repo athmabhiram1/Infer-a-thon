@@ -16,10 +16,10 @@ The browser only calls same-origin `/api/gate/*`. `next.config.ts` rewrites that
 
 | Variable | Where | Default | Purpose |
 |---|---|---|---|
-| `BATONGATE_API_URL` | server only (read when `next dev` / `next build` starts) | `http://localhost:8001` | Target of the `/api/gate/*` rewrite |
+| `BATONGATE_API_URL` | server only (read when `next dev` / `next build` starts) | `http://localhost:8000` | Target of the `/api/gate/*` rewrite |
 
 `next start` bakes rewrites at build time, so set `BATONGATE_API_URL` before `npm run build`.
-The server-rendered `/decision/[id]` page also reads it at runtime, so set it for `npm start` too (otherwise it falls back to `http://localhost:8001` and shows the API as offline).
+The server-rendered `/decision/[id]` page also reads it at runtime, so set it for `npm start` too (otherwise it falls back to `http://localhost:8000`, which is wrong if your API runs on another port, and shows the API as offline).
 No secrets belong in the web app.
 
 ## Checks

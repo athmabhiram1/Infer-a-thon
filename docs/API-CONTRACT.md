@@ -1,6 +1,6 @@
 # BatonGate API contract
 
-Base URL (local container): `http://localhost:8001`. All bodies are JSON. CORS allows
+Base URL (local container): `http://localhost:8000` (the default `BATONGATE_API_PORT`). All bodies are JSON. CORS allows
 `BATONGATE_CORS_ORIGINS` (default `http://localhost:3000,http://127.0.0.1:3000`), methods GET/POST,
 headers `Content-Type, X-Approver-ID, X-Approver-Token, X-Approval-Token`; `X-BatonGate-Route` is exposed.
 

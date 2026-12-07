@@ -41,7 +41,7 @@ make freeze                            # LAST, after all commits; commit only fr
 make verify                            # red until ledger/audit.jsonl and evidence/evidence.json exist (make evidence)
 ```
 
-`demo/README.md` has the ports used when recording (API 8001, web 3200), the recording order and troubleshooting. `docs/RUNBOOK.md` has port, env and Docker details. `GITHUB_TOKEN` is optional (raises the PR-by-link limit from 60 to 5,000 requests per hour).
+`demo/README.md` has the default ports (API 8000, web 3000; every script takes `-ApiPort`/`-WebPort` if yours are taken), the recording order and troubleshooting. `docs/RUNBOOK.md` has port, env and Docker details. `GITHUB_TOKEN` is optional (raises the PR-by-link limit from 60 to 5,000 requests per hour).
 
 ## 4. TODO for the human
 
