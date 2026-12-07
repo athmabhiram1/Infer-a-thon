@@ -81,7 +81,7 @@ Demo kit (`demo/`, Windows PowerShell): `demo/01-start.ps1` starts API and web, 
 
 ## Deck assets
 
-Slide-ready screenshots of the landing page and cockpit live in [`ppt/`](ppt/) (full index with per-shot notes: [`ppt/README.md`](ppt/README.md)):
+Slide-ready screenshots of the landing page and cockpit live in [`ppt/`](ppt/):
 
 | Shot | Deck slide | File |
 |---|---|---|
