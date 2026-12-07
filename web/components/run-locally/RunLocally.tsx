@@ -58,6 +58,7 @@ function allCommands(shell: Shell): string {
   return STEPS.map((s) => `# ${s.n}. ${s.title}\n${s[shell]}`).join("\n\n");
 }
 
+const SHELLS = ["bash", "powershell"] as const;
 export function RunLocally() {
   const [shell, setShell] = useState<Shell>("bash");
   return (
@@ -65,13 +66,23 @@ export function RunLocally() {
       <div>
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3">
           <div role="tablist" aria-label="Shell" className="flex gap-1">
-            {(["bash", "powershell"] as const).map((s) => (
+            {SHELLS.map((s) => (
               <button
                 key={s}
+                id={`shell-tab-${s}`}
                 role="tab"
                 type="button"
                 aria-selected={shell === s}
+                tabIndex={shell === s ? 0 : -1}
                 onClick={() => setShell(s)}
+                onKeyDown={(e) => {
+                  const i = SHELLS.indexOf(s);
+                  const to = e.key === "ArrowRight" ? (i + 1) % SHELLS.length : e.key === "ArrowLeft" ? (i + SHELLS.length - 1) % SHELLS.length : e.key === "Home" ? 0 : e.key === "End" ? SHELLS.length - 1 : -1;
+                  if (to < 0) return;
+                  e.preventDefault();
+                  setShell(SHELLS[to]);
+                  document.getElementById(`shell-tab-${SHELLS[to]}`)?.focus();
+                }}
                 className={cn(
                   "t-label h-9 rounded-sm border px-3.5 transition-colors",
                   shell === s ? "border-accent bg-accent-wash text-accent" : "border-transparent text-text-muted hover:text-text",
