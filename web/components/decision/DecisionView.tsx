@@ -74,7 +74,7 @@ export function DecisionView({ detail, prev, next }: { detail: DecisionDetail; p
             The ledger stores a hash of the input, never the diff itself. This receipt is a view of one ledger row. The verifiable bundle is fetched from the API and can be checked on the Verify page.
           </p>
           <div className="mt-6 flex flex-wrap gap-3">
-            <Button variant="secondary" onClick={copyVerifiable} disabled={copying} aria-label="Copy verifiable decision bundle as JSON">
+            <Button variant="secondary" onClick={copyVerifiable} disabled={copying} aria-label="Copy verifiable bundle (decision JSON)">
               {copying ? "Fetching\u2026" : "Copy verifiable bundle"}
             </Button>
             <ButtonLink href={`/verify?id=${encodeURIComponent(detail.evidence_id)}`} variant="ghost">
