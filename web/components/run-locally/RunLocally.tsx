@@ -25,9 +25,9 @@ const STEPS: readonly Step[] = [
   {
     n: 2,
     title: "Warm the models",
-    note: "Writes the warm-up receipt the gate requires. Default API port is 8000. For port 8001 set BATONGATE_HEALTHZ_URL first.",
-    bash: 'BATONGATE_HEALTHZ_URL="http://localhost:8001/healthz" python scripts/prewarm.py',
-    powershell: '$env:BATONGATE_HEALTHZ_URL="http://localhost:8001/healthz"; python scripts/prewarm.py',
+    note: "Writes the warm-up receipt the gate requires. Default API port is 8000. For port 8001 set BATONGATE_HEALTHZ_URL=http://localhost:8001/healthz first.",
+    bash: "python scripts/prewarm.py",
+    powershell: "python scripts/prewarm.py",
   },
   {
     n: 3,
