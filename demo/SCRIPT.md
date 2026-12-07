@@ -1,84 +1,152 @@
-# Video script: ~90 second cut and 3 minute cut
+# BatonGate video script: 90-second cut and 3-minute cut
 
-Everything below was checked against the live stack on 2026-12-06 (API `http://localhost:8001`, web `http://localhost:3200`). Numbers in "say" lines are the measured ones from `EXPECTED-RESULTS.md`. If your live run shows something else, say what the screen shows.
+Dry-run: 2026-12-07 18:24 to 18:45 local (UTC+5:30, that is 12:54 to 13:15 UTC), API `http://localhost:8000`, web `http://localhost:3000`, SIE Serverless, Playwright at 1440x900, Light theme. Every on-screen string below was read from the live DOM. Timings are wall-clock from a click to the result being on screen.
 
-## Tabs to open first (left to right, web port 3200; change the port if yours differs)
+Story arc: **hook** (the 2:47 AM merge) → **problem** (green checks that do not read the change) → **solution** (SIE gives signals, Python decides, fails closed, a receipt for every verdict) → **proof** (SIE calls, credits, ledger, verify) → **trust** (tamper and forgery fail) → **close**.
 
-| # | URL | Used in beat |
+Ports: the scripts and this file use the defaults, API 8000 and web 3000. If either is taken, pass `-ApiPort`/`-WebPort` to the scripts (for example 8001 and 3200) and change the tab URLs below.
+
+## Claims box
+
+| You can safely say | Do not say |
+|---|---|
+| SIE models give signals, deterministic Python decides, a missing signal is RED. | "The model decided." The narration block says "advisory, never decides". |
+| Four SIE models are on the verdict path: GLiNER2 (PII `extract`), Qwen3Guard (safety `chat_completions`), bge-m3 (leak scan `encode`), Qwen3-Reranker-4B (route `score`). Two more are advisory: Qwen3.5-4B narrates, GLiNER2.5-Decide advises. | That the five-model "configured" list all ran. The Models page marks Qwen3-Reranker-0.6B, granite-guardian, gliclass and the 27B remediation model "NOT OBSERVED" (not in the prewarm set). |
+| The injected-secret case is RED because a Python rule vetoed it. SIE only narrates it. | "SIE caught the secret." The veto runs before any model verdict. |
+| Metering shows `credits_charged` per call. Cost reads "not metered" because SIE reports credits and we do not invent a price. | A dollar cost. Any claim that `served_by` proves where a model ran: it reads `local` on every call and is copied from SIE metadata. |
+| Bundles are verified against this server's hash-chained ledger. The page flags them as unsigned. | "Signed", "cosign", or "tamper-proof". The trust root is this API's ledger (the page says so). |
+| The GitHub PRs are real FastAPI PRs, fetched live. "Clean" and "risky" are our labels. | That FastAPI returns 200 for an empty bearer token. It is a static finding in the fetched diff. |
+| The cart change and the SRE inventory are synthetic. The re-gate re-checks the same inventory. | That the SRE check touched a cluster, or that Re-gate shows the fix worked. |
+| "34/37 on our own labelled cases, live against SIE Serverless", exactly as the Evals page shows it. The labels are ours, partly synthetic. Some were corrected after early runs (report header, not on the page). | "91.9 percent accuracy" as a general claim. An explanation of "hard cases": the page does not state one. |
+| The service is a local Docker stack. | "Production", "deployed", "in use at a company". |
+
+## 15-second judges' checklist (put it on the closing card or read it in the description)
+
+| Organizer requirement | Where it is shown | Beat |
 |---|---|---|
-| 1 | http://localhost:3200/ | Overview |
-| 2 | http://localhost:3200/cockpit | GREEN, RED, YELLOW |
-| 3 | http://localhost:3200/sre | SRE |
-| 4 | http://localhost:3200/models | SIE proof |
-| 5 | http://localhost:8001/v1/models | SIE proof (raw JSON from the API) |
-| 6 | http://localhost:3200/verify | Verify |
-| 7 | http://localhost:3200/ledger | Ledger |
-| 8 | http://localhost:3200/evals | Evals |
-| 9 | PowerShell at the repo root, font size large, cleared | optional `03-sie-proof.ps1` |
-
-Have this in the clipboard history or a scratch window **outside the recorded area**: the two PR links (`prs.md`), the cart diff (`Get-Content -Raw demo\diffs\cart-change.diff | Set-Clipboard`), and the forged evidence (`Get-Content -Raw demo\bundles\run-evidence-FORGED.json | Set-Clipboard`).
-
-Do not claim anything these scripts do not show: no "signed" bundles (they are unsigned, the page says so), no USD cost (cost is "not metered"), no "FastAPI returns 200".
+| The code calls SIE | Cockpit stations line (PII extract, Safety guard, Leak scan, Route and rerank) and the Models page "Code path" column (`src/gate/sie_client.py`, `src/freezer/leak.py`, `src/gate/freeze_leak.py`, `src/gate/narrate.py`, `src/gate/decide.py`, `src/agent/llm.py`) | 90 s: beats 2 and 6. 3 min: beats B and F |
+| The README lists the SIE models and where they are used | Root `README.md`, section "SIE model use": role, model id, SIE call, code path, on-the-`/gate`-path column | 90 s: beat 6 (2 s). 3 min: beat F |
+| The video shows SIE working | Live gates with `LATENCY_MS` about 4,000 ms, the Metering JSON (`credits_charged` per call), `03-sie-proof.ps1` and the Models page statuses | 90 s: beats 2 to 6. 3 min: beats B to F |
 
 ---
 
-## 90 second cut
+## Before you press record
 
-Target 225 words at a calm pace. The waits (4 to 15 s) happen while you speak; cut the cart wait in editing and say so.
-
-| Time | On screen (exact actions) | Voiceover |
-|---|---|---|
-| 0:00 to 0:07 | **Tab 1 Overview.** Let the headline "A pull-request gate that shows its work." land. Hover nothing. | "BatonGate is a pull-request gate. It asks Superlinked SIE models for signals, and plain Python decides. If a signal is missing, it fails closed." |
-| 0:07 to 0:19 | **Tab 2 Cockpit.** Mode "GitHub PR link". Paste `https://github.com/fastapi/fastapi/pull/16802`, **Fetch PR**, **Run gate**. Stamp lands **GREEN**. Point at `why`. | "A real FastAPI pull request, number 16802. SIE models scored it and the gate says GREEN: only low-risk paths changed. Four seconds, with a receipt id." |
-| 0:19 to 0:35 | Paste `https://github.com/fastapi/fastapi/pull/11560`, **Fetch PR**, **Run gate**. **RED.** Point at the **first** line of `why[]`: `auth_missing_empty_credential_guard:fastapi/security/oauth2.py:738`. Point at the six-station line (policy station red). Point at the **Source** line `fastapi/fastapi#11560 @ e6ed103`. Point at the narration block and its label "advisory, never decides". | "Pull request 11560 adds an OAuth2 helper. The blocking reason comes first: an empty-credential guard is missing at oauth2.py line 738. A deterministic rule decided that, not a model. The narration below is labelled advisory. And the source line pins the exact commit." |
-| 0:35 to 0:52 | Mode **Paste diff**. Paste the cart diff, **Run gate** (about 15 s, speak over it). **YELLOW.** Expand **Remediation proposal** (pytest 6 passed). Click **Re-check with proposal**. Result flips to **GREEN**, `why` ends "recheck: verified remediation + full gate not RED". | "A synthetic change with no test: YELLOW, human review. The gate wrote a test in a sandbox, six tests pass, and a fresh full re-check turns it GREEN. A YELLOW can upgrade this way. A RED never does." |
-| 0:52 to 0:59 | **Tab 3 SRE.** **Load synthetic sample**, **Check webhooks**. **RED**, finding "service default/guard-svc has no ready EndpointSlice address", dry-run `applied: false`. Do **not** click Approve unless approvers are configured (`README.md`, troubleshooting). | "Same engine on operations: a webhook whose Service was deleted would block every pod. Synthetic inventory, RED, and the dry-run fix applies nothing." |
-| 0:59 to 1:09 | **SIE proof (10 s).** Tab 4 Models (3 s). Tab 2, expand a recent decision row to show **Metering** (4 s). Tab 5 raw `/v1/models` JSON (3 s). | "Real SIE calls: six models loaded on SIE Serverless, four on the verdict path. Here is the metering for that last run, credits charged per call, and the same list straight from the API." |
-| 1:09 to 1:22 | **Tab 6 Verify.** **Latest decision bundle**, **Verify**: **PASS**, with `signature` shown as a warning. **Tamper with it**, **Verify**: **FAIL** on `digest` (and `verdict-match`). Paste the forged run evidence, **Verify**: **FAIL**. | "Verification trusts the server ledger, not the file. A real bundle passes, flagged unsigned. Change one field and it fails on the digest. A forged run record fails too." |
-| 1:22 to 1:27 | **Tab 7 Ledger.** **Verify chain**: **CHAIN VALID**. | "Every decision is a hash-chained ledger row. The chain verifies end to end." |
-| 1:27 to 1:33 | **Tab 8 Evals.** Point at the caption, then "34 of 37". | "On our own 37 labelled cases, live against SIE: 34 match. The three misses block more than we labelled, never less." |
-
-Total about 93 s. To land on 90, drop the raw JSON tab (3 s) from the SIE proof.
+1. `demo\00-preflight.ps1` must end with "All checks passed".
+2. Do one throwaway gate run first so the first recorded run is not cold (see `README.md`, "Recording day").
+3. Tabs, left to right: `/` · `/cockpit` · `/sre` · `/models` · `/verify` · `/ledger` · `/evals`, plus a terminal outside the frame with the clip helpers (`demo\04-clip.ps1`).
+4. Clipboard order for the video: `PrGreen`, `PrRed`, `CartDiff`, `SreServices`, `SreSlices`, `Forged`. Run `demo\04-clip.ps1 -What <name>` just before each paste, or use Windows clipboard history (Win+V).
+5. For the SRE approve step, your `.env` needs `BATONGATE_BUILDER_ID`, `BATONGATE_APPROVER_ID`, `BATONGATE_APPROVER_TOKEN` (see `sre/README.md`). The approver token is your `BATONGATE_APPROVER_TOKEN` value: type it into the password box. It must never be on screen in clear text.
 
 ---
 
-## 3 minute cut (extended)
+# 90-second cut
 
-Same order, more narration and the extra beats. About 430 words.
+Hard budget: 90 s on screen, about 230 words of voiceover (150 wpm), one line per on-screen action. "Measured" is the dry-run wall-clock. Waits longer than the beat's budget are **cut** in editing.
 
-| Time | On screen | Voiceover |
-|---|---|---|
-| 0:00 to 0:15 | Tab 1 Overview, slow scroll to "Fails closed" band, back up. | "A merge is a handoff. BatonGate checks the baton before it passes. SIE models give signals; deterministic Python decides. If a model is down, the guard output is unparsed, a secret is in the diff, or the ledger cannot be written, the answer is RED." |
-| 0:15 to 0:40 | Tab 2. Paste 16802 link, Fetch PR (card with title, merged, files), Run gate. GREEN. Read `served_by` and latency. | "Paste any public GitHub pull request link. The API fetches the diff itself and gates it. This one is merged, test-only. GREEN in about four seconds. Cost shows 'not metered' because SIE reports credits, not dollars, and we never invent a price." |
-| 0:40 to 1:10 | Paste 11560. RED. `why[0]`. Six-station line: stations 1 to 5 passed or skipped as shown, station 6 policy red. Source line with commit. Narration block (advisory). | "Pull request 11560 is open. RED, and the first reason is the blocking one: no guard against an empty credential. Six stations: veto, PII extraction, safety guard, leak scan, route and rerank, policy. The first five are signals, the last is Python rules. The narration is labelled advisory and cannot change the colour. The source line pins repo, number and commit." |
-| 1:10 to 1:35 | Paste diff tab, cart diff, Run gate, YELLOW, expand remediation, Re-check, GREEN. | "A synthetic change adds a discount branch with no test. YELLOW. The remediation proposal is verified in a sandbox: new test, six pass, changed lines executed. The re-check runs the whole gate again, and only then does it upgrade. RED is never upgraded." |
-| 1:35 to 1:55 | Tab 3 SRE. Load synthetic sample, Check webhooks, RED. **If approvers are configured:** type reviewer id and token (password boxes), Approve (ring counts 120 s), re-gate. **Otherwise** say the approval line and stop at the dry-run. | "The SRE lane checks a webhook against its Services and EndpointSlices. Synthetic, no cluster. The Service is gone, failure policy is Fail, so RED. The fix is a dry run. Applying it needs a second person, with a different identity and a single-use token." (If skipping: "Approval is switched off in this recording; it needs two configured identities.") |
-| 1:55 to 2:10 | **SIE proof.** Tab 4 Models: three groups, status chips. Tab 9 terminal: `demo\03-sie-proof.ps1 -ApiPort 8001` (shows the six prewarm models and metering). | "These are the SIE models behind it. Four on the verdict path: GLiNER2 for PII, Qwen3Guard for safety, bge-m3 for leak scan, Qwen3 Reranker 4B for routing. Qwen3.5 and GLiNER2.5 Decide only advise. Status comes from the readiness receipt of a real call, not a hardcoded badge." |
-| 2:10 to 2:35 | Tab 6 Verify. Latest decision bundle, Verify, PASS. Tamper with it, Verify, FAIL on digest. Clear, paste forged run evidence, Verify, FAIL. "Run evidence" button, Verify, PASS. | "The Verify page asks the server. The bundle must exist in the ledger and every field must match. Pass. Change a verdict and the digest breaks. A forged run record claiming 999 entries fails the ledger checks. Real run evidence passes. Bundles are unsigned here and the page says so." |
-| 2:35 to 2:45 | Tab 7 Ledger. Verify chain. CHAIN VALID. | "And the ledger itself: chain valid." |
-| 2:45 to 3:00 | Tab 8 Evals. Read caption exactly, tiles, confusion matrix. | "Evals, as served: live run against SIE Serverless, 2026-12-06 03:20 UTC, 34 of 37 match, median 3.7 seconds, p95 5.6, cost not metered. Some labels were corrected after we saw early results: nine prose rows from GREEN to YELLOW, the injected-key replay from YELLOW to RED. The three misses are rows we labelled YELLOW that came back RED. Nothing labelled RED got through." |
+| # | Time | Page | On-screen action | Measured | Voiceover |
+|---|---|---|---|---|---|
+| 1 | 0:00 to 0:12 | `/` | Hold on the heading "A pull-request gate that shows its work." Do not scroll. | page 0.8 s | "2:47 AM. The merge queue is green: three checks passed, and a bad auth change got through anyway. BatonGate checks the change itself. Superlinked SIE models give signals, plain Python decides, and a missing signal fails closed." |
+| 2 | 0:12 to 0:22 | `/cockpit` | Mode "GitHub PR link". Paste `https://github.com/fastapi/fastapi/pull/16802`, **Fetch PR**, **Run gate**. **GREEN** stamp, then the six-station line (all six passed). | fetch 0.2 s (cached) or 2.3 s (new PR); gate 4.5 s (`LATENCY_MS` 4,065 to 4,228) | "Paste a real FastAPI pull request link. Four SIE calls, about five seconds. GREEN, all six stations passed, and a receipt id." |
+| 3 | 0:22 to 0:36 | `/cockpit` | Paste `https://github.com/fastapi/fastapi/pull/11560`, **Fetch PR**, **Run gate**. **RED.** Point at the first line under WHY (`auth_missing_empty_credential_guard:fastapi/security/oauth2.py:738`), the red policy station, then "Source: fastapi/fastapi#11560 @ e6ed103". | fetch 0.1 to 2.9 s; gate 4.5 s (`LATENCY_MS` 4,287 to 4,326); leak scan shows skipped | "Another pull request, adding OAuth2 code. RED, and the blocking reason comes first: no empty-credential guard, oauth2.py line 738. A Python rule decided that. The narration is advisory. The source is pinned to a commit." |
+| 4 | 0:36 to 0:48 | `/cockpit` | Mode **Paste diff**, paste the cart diff, **Run gate**: **YELLOW**. Click the button **Remediation proposal verified** (pytest "6 passed, 0 failed"). Click **Re-check with proposal**: **GREEN**, banner "Re-check of ev_f090c0d10628, which was YELLOW." | gate 12.8 to 14.3 s (**cut** to 2 s; once 31 s in an API run); expand 0.5 s; re-check 5.5 s (`LATENCY_MS` 4,194) | "A change with no test is YELLOW. The agent writes a test in a sandbox, six tests pass, and a full re-check turns it GREEN. It finishes the job, with receipts." |
+| 5 | 0:48 to 1:02 | `/sre` | **Load synthetic sample**, **Check webhooks**: **RED**, "DRY-RUN FIX . APPLIED: FALSE". Type approver id and token (password boxes), **Approve (single use)**, **Re-gate**: "Approval consumed". Paste the fixed Services and EndpointSlices boxes, **Check webhooks**: **GREEN**, "Nothing to approve." | check 0.2 to 0.4 s; approve 1.5 s; re-gate 0.2 to 2.5 s (still RED); fixed check 0.1 s. Record as its own take, speed up | "The same engine checks operations. A webhook whose Service is gone is RED. The fix is a dry run, and a second person approves it once. Restore the Service, and the check is GREEN." |
+| 6 | 1:02 to 1:10 | `/cockpit` | Click the top row in Recent decisions (the GREEN re-check): METERING JSON, four calls, `credits_charged` 5, 1, 2, 15 (read your own numbers off the screen; they vary by run). Cut to the root README "SIE model use" table for 2 s. | expand 0.6 s | "Proof it is SIE: four metered calls on that decision, credits charged on each. The README lists every model and where it is called." |
+| 7 | 1:10 to 1:20 | `/verify` | **Latest decision bundle**, **Verify**: PASS. **Tamper with it**, **Verify**: FAIL on "Payload digest". Click in the box, `Ctrl+A`, paste the forged run evidence, **Verify**: FAIL. | load + verify 0.5 to 2 s; tamper 0.4 s; forged under 2 s | "A real bundle verifies against the ledger. Change one field and it fails on the digest. A forged run record fails too." |
+| 8 | 1:20 to 1:26 | `/ledger`, `/evals` | **Verify chain**: CHAIN VALID. Then `/evals`: let the tiles finish counting, point at "34/37". | chain 0.8 s; evals 0.6 s | "The chain verifies end to end. On our own 37 labelled cases, 34 match." |
+| 9 | 1:26 to 1:30 | `/` or a text card | Hold. | | "SIE gives signals. Python decides." |
 
-Close card (optional, 3 s, text only): "SIE gives signals. Python decides."
+Voiceover total: 224 words (counted from the quoted column), about 90 s at 150 wpm with the waits cut.
+
+---
+# 3-minute cut
+
+About 390 words of voiceover (counted from the quoted blocks), paced at about 130 wpm so there is room to point at things. Same order as the 90-second cut, with the extra beats.
+
+## Beat A, hook and promise (0:00 to 0:20) · `/`
+
+Action: heading on screen. Slow scroll to the "Fails closed" band ("Missing signal, blocked merge."), back up.
+Say:
+> 2:47 AM. Three green checks, and a bad auth change got through. Green checks tell you the pipeline ran, not what changed. BatonGate reads the change. SIE models give signals, plain Python decides, a missing signal fails closed, and every verdict leaves a receipt.
+
+If slow: the Overview loads in under a second. If it shows "API offline", run `00-preflight.ps1`.
+
+## Beat B, GREEN pull request (0:20 to 0:40) · `/cockpit`
+
+Action: mode **GitHub PR link**, paste fastapi#16802, **Fetch PR** (card: "Fetched fastapi/fastapi pull request 16802, diff 3.8 KiB", title "Bump Sentry SDK to 3.0.0", MERGED), **Run gate**.
+Expect: **GREEN**, `ev_119d3385b4a5`, "Source: fastapi/fastapi#16802 @ f8f8283", WHY `lockfile_hunks_elided:1`, `low_risk_paths_only`, `touches_lockfile`, `touches_tests`. All six stations passed. LATENCY about 4,100 ms. Gate wall time 4.5 s.
+Say:
+> Paste any public GitHub pull request link. The API fetches the diff and runs six stations: a Python veto, PII extraction, a safety guard, a leak scan, route and rerank, and the Python policy. GREEN in about five seconds. Cost reads not metered, because SIE reports credits.
+Do not mention `served_by`.
+If slow: after 10 s keep talking about the stations. After 30 s stop and run preflight.
+If GitHub rate-limited: paste `demo\diffs\fastapi-16802-clean.diff` in **Paste diff** and say it is the same diff.
+
+## Beat C, RED pull request (0:40 to 1:10) · `/cockpit`
+
+Action: paste fastapi#11560, **Fetch PR** ("Implement `OAuth2ClientCredentials` class", open), **Run gate**.
+Expect: **RED**, `ev_aaa44a46000c`. First WHY line `auth_missing_empty_credential_guard:fastapi/security/oauth2.py:738`, then "deterministic rule; human review still required", `pii_redacted`, `auth_surface_changed`. Stations: veto, PII, guard and route passed; **leak scan skipped**; **policy failed**. "Source: fastapi/fastapi#11560 @ e6ed103" (an open PR can move: say what the screen shows). Narration block "Narration, advisory, never decides", chip "advisory: not merge ready".
+Say:
+> Pull request 11560 is open and adds an OAuth2 class. RED, and the blocking reason comes first: no guard against an empty credential at oauth2.py line 738. A deterministic rule decided that. The leak scan is skipped on this run, and the policy station is the red one. The narration is advisory and cannot change the colour. The source line pins the commit.
+
+## Beat D, YELLOW to GREEN (1:10 to 1:35) · `/cockpit`
+
+Action: mode **Paste diff**, paste the cart diff, **Run gate**. Wait (say the line below, cut the wait). YELLOW `ev_f090c0d10628`, WHY `route:quarantine margin:0.00`, `source_changed_without_tests`, "remediation proposal verified in sandbox: POST /gate/recheck to confirm". Click the button **Remediation proposal verified**: status verified, test_file `tests/test_batongate_cart_total.py`, pytest "6 passed, 0 failed", reason "new test passes, full suite passes, changed lines executed". Click **Re-check with proposal**. Banner "Re-check of ev_f090c0d10628, which was YELLOW.", **GREEN** `ev_9a65fa56c438`, WHY ends "recheck: verified remediation + full gate not RED". Do not mention narration on this GREEN (the panel reads "no narration returned for this run").
+Expect: gate 12.8 to 14.3 s (up to 30 s; the advisory stage can hit its 20 s cap). Re-check 5.5 s.
+Say:
+> A synthetic cart change adds a discount branch with no test. YELLOW. The agent writes a test in a sandbox, six tests pass, and the changed lines run. Re-check runs the whole gate again, and only then does it turn GREEN. A RED never upgrades.
+If the remediation row says unavailable: say "remediation pending", stay on YELLOW, move on. Proposals live in API memory and are lost on a container restart.
+
+## Beat E, SRE lane (1:35 to 2:05) · `/sre`
+
+Action: **Load synthetic sample**, **Check webhooks**. RED, `ev_sre_2c990e0923f10684`, "service default/guard-svc has no ready EndpointSlice address", "DRY-RUN FIX . APPLIED: FALSE": `set_failurePolicy = Ignore`, `remove_webhook_after_replacement (applied: false)`. Type the approver id and token into the two password boxes, **Approve (single use)** (ring: 120 s), **Re-gate**: "RE-GATE RESULT" still RED, "Approval consumed. A new approval is needed for another re-gate." Now the fix: Services box `Ctrl+A`, paste `services-fixed.yaml`; EndpointSlices box `Ctrl+A`, paste `endpointslices-fixed.yaml`; **Check webhooks**: **GREEN**, `ev_sre_6633a0d0073b216f`, "Nothing to approve. Every webhook checked has a ready backend."
+Measured: check 0.2 to 0.4 s, approve 1.5 s, re-gate 0.2 to 2.5 s, fixed check 0.1 s. No SIE call in this lane.
+Say:
+> The SRE lane checks a webhook against its Services and EndpointSlices. Synthetic, no cluster. The Service is gone and the failure policy is Fail, so RED, with a dry-run fix that applies nothing. Approval needs a second person: single use, 120 seconds. Re-gate re-checks the same inventory, so it stays RED. The real fix is restoring the Service: paste it, check, GREEN.
+If approval says "Approval disabled" (503): the approver variables are not in the container. Skip approve and re-gate; keep RED then the fixed GREEN.
+If the approval expires: the page shows EXPIRED and a **Reset** button. Press Reset and Approve again.
+
+## Beat F, SIE proof (2:05 to 2:25) · `/cockpit`, `/models`, terminal
+
+Action: Cockpit, click the top Recent decisions row: METERING JSON, four calls, `credits_charged` 5, 1, 2, 15, `served_by: local` (do not explain it). Tab `/models`: three groups ("Called on every /gate request", "Called by scripts or advisory", "Configured, not yet called"), the four verdict-path models LOADED. Terminal: `demo\03-sie-proof.ps1`: six prewarm models, recent runs "SIE calls metered=4 credits_debited=23". README: "SIE model use" table.
+Name each call, in this order:
+1. `fastino/gliner2-large-v1`: `extract()`, PII spans (`src/gate/freeze_leak.py`).
+2. `Qwen/Qwen3Guard-Gen-4B`: `chat_completions()`, safety classification (`src/gate/sie_client.py`).
+3. `BAAI/bge-m3`: `encode()`, leak-scan embeddings (`src/freezer/leak.py`).
+4. `Qwen/Qwen3-Reranker-4B`: `score()`, route candidates (`src/gate/router.py`).
+5. Advisory only: `Qwen/Qwen3.5-4B` `chat_completions()` narrates; `fastino/GLiNER2.5-Decide` `POST /v1/decisions` gives the merge-ready opinion.
+6. On YELLOW only: `Qwen/Qwen3.8-27B-FP8` `chat_completions()` proposes the test (`src/agent/remediate.py`). The Models page marks it NOT OBSERVED because the prewarm does not include it.
+Say:
+> Now the SIE part, by name. GLiNER2 extracts PII. Qwen3Guard classifies safety. bge-m3 embeds for the leak scan. Qwen3 Reranker scores the route. Those four give the signals. Qwen3.5 and GLiNER2.5 Decide only advise, and a 27 billion parameter model writes the test. Each decision records the credits SIE charged.
+If the terminal output is empty ("the API restarted"), run one gate first.
+
+## Beat G, trust (2:25 to 2:57) · `/verify`, `/ledger`
+
+Action: `/verify`: **Latest decision bundle** (the last gated decision, the GREEN re-check), **Verify**: "PASS: verified against the server-side WORM ledger (1 warning(s))", `warn: Signature envelope`. **Tamper with it**: "Edited in this box: verdict changed GREEN -> RED." (it flips whatever the verdict is), **Verify**: "FAIL: 2 check(s) failed: digest, verdict-match", "Payload digest recomputed on the server: recomputed digest differs from payload_digest: the bundle was altered". Click in the box, `Ctrl+A`, paste the forged run evidence, **Verify**: "FAIL: 4 check(s) failed: structure, worm-path, worm-head, evidence-populated". **Run evidence**, **Verify**: "PASS: verified against the server-side WORM ledger". `/ledger`: **Verify chain**: "CHAIN VALID", entries and head shown. `/evals`: wait for the tiles to finish counting. "Live run against SIE Serverless. 2026-12-06T03:20:07Z", MATCHES "34/37", P50 3,662 ms, P95 5,611 ms, "not metered / 37 of 37 rows unmetered", the confusion matrix (GREEN 2/0/0, YELLOW 0/16/3, RED 0/0/16).
+Measured: load and verify 0.5 to 2 s, tamper 0.4 s, forged and run evidence under 2 s each, chain 0.1 to 0.8 s, evals 0.6 s.
+Say:
+> Verification asks the server, not the file. A real bundle passes, flagged unsigned. Change one field and the digest breaks. A forged run record fails the ledger checks. Real run evidence passes. The chain is valid. And our own evaluation, live against SIE Serverless: 34 of 37 labelled cases match. The labels are ours, and some were corrected after early runs. Nothing labelled RED got through.
+
+## Beat H, close (2:57 to 3:00)
+
+Hold on a text card: "SIE gives signals. Python decides. Every verdict leaves a receipt."
+> SIE gives signals. Python decides. Every verdict leaves a receipt.
+
+Trim order if you run over 3:00: the run-evidence PASS and the confusion matrix in beat G, then the terminal in beat F.
 
 ---
 
-## Beat details and what to avoid
+## Fallbacks in one place
 
-**Overview.** The big red stamp and the baton timeline are labelled illustrative. Say "illustrative" if you point at them.
+| Symptom | Line to say and action |
+|---|---|
+| Any gate beyond 10 s | Keep talking about the stations. Past 30 s: stop, `00-preflight.ps1`, retake. |
+| RED with `guard:error`, or "prewarm readiness receipt missing" | "That is the designed fail-closed behaviour." Run `demo\01-start.ps1` (prewarm), retake. Never present it as a finding. |
+| GitHub rate limit | Paste `demo\diffs\fastapi-16802-clean.diff` or `fastapi-11560-risky.diff` in **Paste diff**. Say "same diff, pasted". |
+| Cart remediation unavailable | Say "remediation pending", stay on YELLOW. |
+| SRE "Approval disabled" | Skip approve and re-gate. Show RED, then the fixed GREEN. |
+| Verify PASS file shows FAIL on `ledger-entry` | The ledger was reset. `demo\02-make-bundles.ps1`. |
+| Evals says "Offline run" | Say so. Offline numbers are 32 of 37 and run no SIE. |
 
-**Cockpit GREEN / RED.** The 4 to 5 second wait is real (four SIE round trips). The baton progress is "indicative" per the page. Do not claim it shows live stage timing. After the result, the six-station line is driven by the API's per-stage results (`stages`).
-
-**YELLOW remediation.** The proposal id is generated each run (`rp_...`). Read it off the page. If the remediation row says "unavailable", the live run did not reproduce the verified proposal; say "remediation pending" and show YELLOW only. Measured on 2026-12-06: it reproduced once (verified, pytest 6 passed) and the re-check returned GREEN once.
-
-**SRE.** `Check webhooks` is always possible. `Approve` needs `BATONGATE_APPROVER_ID`, `BATONGATE_APPROVER_TOKEN`, `BATONGATE_BUILDER_ID` (see `sre/README.md`). On the recording machine (2026-12-06) they were not set, so the page shows "Approval disabled". The approve and re-gate path was not exercised in the kit build; dry-run it before showing it, and cut it if it misbehaves.
-
-**SIE proof, honest wording.** `served_by` in decisions is copied from SIE response metadata and currently reads `local` on every call. Do not explain it as a location. Point instead at `credits_charged` and token counts in the metering JSON, which exist only because SIE answered. Say "SIE Serverless" only because `.env` points at it (the README table lists where each model runs). The Models page marks `Qwen3-Reranker-0.6B`, `granite-guardian`, `gliclass` and the 27B remediation model as "not observed": say they are configured but not called in this run.
-
-**Verify.** `signature` is `warn` (unsigned). Never say "signed" or "cryptographically signed". Tamper fails on `digest` and `verdict-match` (checked 2026-12-06). If you load a file from disk, make sure it has no BOM (the page strips it, the raw API rejects it; see README).
-
-**Evals.** Read the caption and numbers off the screen. Do not round 91.89% up. The report is served from the API image (`evals/prs/live/report.json`, `mode: live`, `generated_utc: 2026-12-06T03:20:07Z`). If the page says "Offline run", say so; the offline numbers are 32 of 37 and run no SIE.
-
-## Provenance lines to say once (pick one place)
-
-- "The GREEN and RED pull requests are real FastAPI pull requests, fetched live from GitHub. 'Clean' and 'risky' are our labels, not FastAPI's."
+## Provenance lines (say once)
+- "The GREEN and RED pull requests are real FastAPI pull requests, fetched live from GitHub. Clean and risky are our labels."
 - "The cart change, the SRE inventory and the injected-secret replay are synthetic."
