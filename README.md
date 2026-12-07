@@ -79,6 +79,25 @@ Pages: `/` overview, `/cockpit` (paste a diff or a GitHub PR link, gate it, reme
 
 Demo kit (`demo/`, Windows PowerShell): `demo/01-start.ps1` starts API and web, `demo/00-preflight.ps1` is a read-only PASS/WARN/FAIL check, `demo/02-make-bundles.ps1` regenerates the Verify-page files from the live API, `demo/03-sie-proof.ps1` shows loaded models and metering, `demo/SCRIPT.md` is the timed script, and `demo/EXPECTED-RESULTS.md` records every measured result. Pass `-ApiPort` and `-WebPort` if you use non-default ports. Details in `demo/README.md`.
 
+## Deck assets
+
+Slide-ready screenshots of the landing page and cockpit live in [`ppt/`](ppt/) (full index with per-shot notes: [`ppt/README.md`](ppt/README.md)):
+
+| Shot | Deck slide | File |
+|---|---|---|
+| Landing hero | Slide 1 (title) | [`01-landing-hero-1440.png`](ppt/01-landing-hero-1440.png) |
+| Command deck | Slide 3 | [`03-zone-command-deck.png`](ppt/03-zone-command-deck.png) |
+| Cockpit brief | Slide 4 | [`04-zone-brief.png`](ppt/04-zone-brief.png) |
+| YELLOW verdict (`ev_1805d35e7910`) | Slide 5 | [`05-zone-gate-verdict.png`](ppt/05-zone-gate-verdict.png) |
+| Evidence & audit | Slides 6/7 | [`06-zone-evidence-audit.png`](ppt/06-zone-evidence-audit.png) |
+| Decision loop | Slide 7 | [`07-zone-decision-loop.png`](ppt/07-zone-decision-loop.png) |
+| Cost strip (COST_USD "not metered") | Slide 8 | [`08-cost-strip.png`](ppt/08-cost-strip.png) |
+| Mobile cockpit | Slide 9 | [`m2-cockpit-top-390.png`](ppt/m2-cockpit-top-390.png) |
+| Full-page captures | Appendix only | [`02-cockpit-full-1440.png`](ppt/02-cockpit-full-1440.png), [`m4-cockpit-full-390.png`](ppt/m4-cockpit-full-390.png) |
+
+<img src="ppt/01-landing-hero-1440.png" width="600" alt="BatonGate landing hero">
+<img src="ppt/05-zone-gate-verdict.png" width="600" alt="Real YELLOW gate verdict ev_1805d35e7910">
+
 Offline helpers (no key or network): `python scripts/run_eval.py` (offline eval), `python scripts/demo.py` (`make demo`, offline local-policy simulation over 3 fixtures). With the API running: `python scripts/run_eval.py --live`.
 
 `docker compose down` stops the stack. Bare `docker compose up` starts `api`, `web`, and the one-shot `prewarm` (which warms SIE models against the healthy API, then exits). The CPU `sie` service stays behind the optional `local-sie` profile and cannot run the 4B+ models.
