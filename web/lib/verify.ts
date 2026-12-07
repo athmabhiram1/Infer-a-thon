@@ -1,5 +1,5 @@
-﻿/**
- * Evidence-bundle checks â€” TypeScript port of scripts/check_evidence.py semantics
+/**
+ * Evidence-bundle checks — TypeScript port of scripts/check_evidence.py semantics
  * (which delegates to src/ledger/evidence.py: verify_bundle + validate_run_evidence).
  *
  * Covers BOTH bundle shapes:
@@ -64,13 +64,23 @@ async function sha256Hex(canonical: string): Promise<string> {
   return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+/** Python json.dumps(sort_keys=True) sorts nested objects too (bundles carry a nested `ledger` object). */
+function sortDeep(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(sortDeep);
+  if (v && typeof v === "object") {
+    const o = v as Record<string, unknown>;
+    return Object.fromEntries(Object.keys(o).sort().map((k) => [k, sortDeep(o[k])]));
+  }
+  return v;
+}
 function canonicalPayload(bundle: Record<string, unknown>): string {
   const body: Record<string, unknown> = {};
   for (const k of Object.keys(bundle).sort()) {
     if (k === "payload_digest" || k === "signature") continue;
-    body[k] = bundle[k];
+    body[k] = sortDeep(bundle[k]);
   }
-  return JSON.stringify(body);
+  // json.dumps default ensure_ascii=True: non-ASCII as lowercase \uXXXX (UTF-16 units, like Python)
+  return JSON.stringify(body).replace(/[\u0080-\uffff]/g, (ch) => "\\u" + ch.charCodeAt(0).toString(16).padStart(4, "0"));
 }
 
 export async function verifyDecisionBundle(bundle: unknown): Promise<CheckResult> {
@@ -109,11 +119,11 @@ export async function verifyDecisionBundle(bundle: unknown): Promise<CheckResult
   if (!sig || typeof sig !== "object" || !("unsigned" in (sig as Record<string, unknown>))) {
     reasons.push("bad-signature-envelope");
   } else if ((sig as Record<string, unknown>).unsigned === true) {
-    reasons.push("note: UNSIGNED fallback signature â€” flagged, not fabricated");
+    reasons.push("note: UNSIGNED fallback signature — flagged, not fabricated");
   }
   if (b.parent_evidence_id !== null && b.parent_evidence_id !== undefined) {
     reasons.push(
-      "note: parent-link continuity NOT verifiable in browser (no filesystem access) â€” check out parent bundle separately"
+      "note: parent-link continuity NOT verifiable in browser (no filesystem access) — check out parent bundle separately"
     );
   }
   const fail = reasons.some((r) => !r.startsWith("note:"));
@@ -164,7 +174,7 @@ export function verifyRunEvidence(evidence: unknown): CheckResult {
   const warm = e.warm_ms;
   const warmOk = typeof warm === "number" && Number.isInteger(warm) && warm >= 0;
   if (!warmOk) reasons.push("bad-warm_ms (must be a non-negative integer)");
-  reasons.push("note: worm chain re-hash NOT performed in browser (no ledger file) â€” structural checks only");
+  reasons.push("note: worm chain re-hash NOT performed in browser (no ledger file) — structural checks only");
   // Verdict consistency against the claims inside the bundle itself.
   const claimedChain = w.chain_valid === true;
   const demoActions = Array.isArray(e.demo)
