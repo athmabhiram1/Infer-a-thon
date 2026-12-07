@@ -28,6 +28,7 @@ from src.api.read_routes import router as read_router
 from src.api.verify_routes import router as verify_router
 from src.api import github_pr
 from src.api.github_pr import GitHubPRError
+from src.api.body_cap import BodyCapMiddleware
 from src.api.readiness import (
     DEFAULT_PREWARM_RECEIPT_PATH,
     PrewarmStatus,
@@ -83,6 +84,7 @@ CORS_ORIGINS = [
     for origin in os.environ.get("BATONGATE_CORS_ORIGINS", _DEFAULT_CORS).split(",")
     if origin.strip() and origin.strip() != "*"
 ]
+app.add_middleware(BodyCapMiddleware)  # inside CORS so 413s carry CORS headers
 app.add_middleware(
     CORSMiddleware,
     allow_origins=CORS_ORIGINS,
