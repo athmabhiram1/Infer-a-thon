@@ -1,6 +1,10 @@
 """Demo: 3 cases — secret BLOCK, injection BLOCK, risky-dep BLOCK/REDACT. Prints reason+redact+audit hash."""
-from src.guard.policy import evaluate
-from src.ledger.worm import append
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from src.guard.policy import evaluate  # noqa: E402
+from src.ledger.worm import append  # noqa: E402
 import hashlib
 
 CASES = [

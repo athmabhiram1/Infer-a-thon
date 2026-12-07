@@ -46,3 +46,14 @@ def test_offline_main_writes_report(tmp_path):
 def test_live_default_url_matches_documented_api_port():
     assert run_eval.DEFAULT_URL == "http://localhost:8000/gate"
 
+
+
+def test_demo_script_runs_as_documented_from_a_foreign_cwd(tmp_path):
+    """`python scripts/demo.py` must import src.* without PYTHONPATH (README / make demo)."""
+    import subprocess
+    import sys
+    script = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts", "demo.py")
+    (tmp_path / "ledger").mkdir()
+    proc = subprocess.run([sys.executable, script], cwd=tmp_path, capture_output=True, text=True, timeout=60)
+    assert proc.returncode == 0, proc.stderr
+    assert "block-secret" in proc.stdout
