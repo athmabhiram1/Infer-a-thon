@@ -312,3 +312,50 @@ def test_index_lists_new_routes(client, env):
     eps = client.get("/").json()["endpoints"]
     for key in ("GET /v1/decisions/{evidence_id}/bundle", "GET /v1/evidence/run", "POST /v1/verify"):
         assert key in eps
+
+
+# ---- run evidence stays verifiable after the ledger grows -----------------
+
+def test_run_evidence_still_verifies_after_the_ledger_grows(client, env):
+    """A genuine earlier snapshot must keep verifying: the ledger is append-only, so more
+    entries after the snapshot do not make the snapshot false. (Regression: the shared
+    validator demanded equality with the CURRENT ledger, so any later gate run broke it.)"""
+    ev = client.get("/v1/evidence/run").json()
+    assert ev["worm"]["entries"] == 4
+    worm.append(str(env["ledger"]), _verdict(7, "GREEN"))
+    worm.append(str(env["ledger"]), _verdict(8, "RED"))
+    res = _verify(client, ev)
+    assert res["pass"] is True, [c for c in res["checks"] if c["status"] == "fail"]
+    assert "structure" not in _failed(res)
+
+
+def test_grown_ledger_does_not_excuse_a_wrong_head_hash(client, env):
+    ev = client.get("/v1/evidence/run").json()
+    worm.append(str(env["ledger"]), _verdict(7, "GREEN"))
+    ev["worm"]["head_hash"] = "f" * 64
+    res = _verify(client, ev)
+    assert not res["pass"] and "worm-head" in _failed(res)
+
+
+def test_grown_ledger_does_not_excuse_inflated_entries(client, env):
+    ev = client.get("/v1/evidence/run").json()
+    worm.append(str(env["ledger"]), _verdict(7, "GREEN"))
+    ev["worm"]["entries"] = 6  # real ledger has 5
+    res = _verify(client, ev)
+    assert not res["pass"] and "worm-entries" in _failed(res)
+
+
+def test_old_snapshot_with_a_head_from_another_position_fails(client, env):
+    ev = client.get("/v1/evidence/run").json()
+    worm.append(str(env["ledger"]), _verdict(7, "GREEN"))
+    ev["worm"]["entries"] = 3  # head_hash is entry #4's hash, not #3's
+    res = _verify(client, ev)
+    assert not res["pass"] and "worm-head" in _failed(res)
+
+
+def test_snapshot_claiming_chain_invalid_fails_even_if_ledger_grew(client, env):
+    ev = client.get("/v1/evidence/run").json()
+    worm.append(str(env["ledger"]), _verdict(7, "GREEN"))
+    ev["worm"]["chain_valid"] = False
+    res = _verify(client, ev)
+    assert not res["pass"]
