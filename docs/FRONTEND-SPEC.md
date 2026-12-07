@@ -3,7 +3,7 @@
 Source of truth for building `web/` (Next.js). Derived from the Stitch v4 design and corrected against the real backend.
 The Stitch HTML is a visual reference only; where it disagrees with this document, this document wins.
 Reference exports on the user's machine (read-only, untracked, never commit or copy into the repo):
-`c:\Users\athma\OneDrive\Desktop\my projects\​Infer-a-Thon\stitch_batongate_pr_assurance_platform\stitch_batongate_pr_assurance_platform\<screen>\code.html`
+`<repo root>\stitch_batongate_pr_assurance_platform\stitch_batongate_pr_assurance_platform\<screen>\code.html`
 (zero-width space before "Infer-a-Thon" in the path). That folder holds the v3 export; v4 changes are specified below.
 
 ## 1. Stack and rules
