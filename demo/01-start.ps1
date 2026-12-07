@@ -20,7 +20,8 @@
 .PARAMETER RebuildWeb   Rebuild web/.next even if a build exists (do not use while the web app is running from it).
 
 .EXAMPLE
-  powershell -ExecutionPolicy Bypass -File demo\01-start.ps1 -ApiPort 8001 -WebPort 3200
+  powershell -ExecutionPolicy Bypass -File demo\01-start.ps1                      # defaults: API 8000, web 3000
+  powershell -ExecutionPolicy Bypass -File demo\01-start.ps1 -ApiPort 8001 -WebPort 3200   # only if 8000 or 3000 is taken
 #>
 param(
   [int]$ApiPort = 8000,

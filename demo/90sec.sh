@@ -5,7 +5,7 @@
 # exits 2 and shows the fallback message instead of inventing a result.
 # Costs about 4 SIE gate runs. Prints no secrets (the API never returns any).
 #
-#   BASE=http://localhost:8001 bash demo/90sec.sh
+#   BASE=http://localhost:8000 bash demo/90sec.sh   # 8000 is the default; set BASE if you moved the API
 #   REPLAY_URL=<your recording> bash demo/90sec.sh   # shown only if the live API fails
 set -eu
 BASE="${BASE:-http://localhost:8000}"

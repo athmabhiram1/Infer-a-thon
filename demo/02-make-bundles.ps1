@@ -17,7 +17,7 @@
   GitHub calls. Prints no secrets (the API never returns any).
 
 .EXAMPLE
-  powershell -ExecutionPolicy Bypass -File demo\02-make-bundles.ps1 -ApiPort 8001
+  powershell -ExecutionPolicy Bypass -File demo\02-make-bundles.ps1            # default API port 8000; add -ApiPort 8001 if you moved it
 #>
 param(
   [int]$ApiPort = 8000,
@@ -132,7 +132,9 @@ foreach ($c in $cases) {
 [void]$md.AppendLine('## Per-check detail (as returned by the API)')
 [void]$md.AppendLine('')
 [void]$md.Append($detail.ToString())
-[IO.File]::WriteAllText((Join-Path $OutDir 'EXPECTED.md'), $md.ToString(), $utf8)
+[IO.File]::WriteAllText((Join-Path $OutDir 'EXPECTED.md'), $md.ToString().Replace("
+", "
+"), $utf8)   # LF endings like the JSON files
 
 if ($mismatch.Count -gt 0) {
   Write-Host ''

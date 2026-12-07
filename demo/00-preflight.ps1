@@ -7,13 +7,14 @@
   Starts and stops nothing. Makes one harmless GET to https://api.github.com/rate_limit
   (that endpoint does not count against the GitHub quota) and no SIE calls.
 
-.PARAMETER ApiPort  Host port of the API container (default 8000; this machine uses 8001).
-.PARAMETER WebPort  Port of the Next.js web app (default 3000; this machine uses 3200).
+.PARAMETER ApiPort  Host port of the API container (default 8000; alt: -ApiPort 8001).
+.PARAMETER WebPort  Port of the Next.js web app (default 3000; alt: -WebPort 3200).
 .PARAMETER EnvFile  .env to inspect. Default: <repo root>\.env. Only its presence and the length of
                     SIE_API_KEY are used. Contents are never printed.
 
 .EXAMPLE
-  powershell -ExecutionPolicy Bypass -File demo\00-preflight.ps1 -ApiPort 8001 -WebPort 3200
+  powershell -ExecutionPolicy Bypass -File demo\00-preflight.ps1                      # defaults: API 8000, web 3000
+  powershell -ExecutionPolicy Bypass -File demo\00-preflight.ps1 -ApiPort 8001 -WebPort 3200   # only if you moved them
 #>
 param(
   [int]$ApiPort = 8000,
@@ -154,12 +155,12 @@ Add-Row 'GITHUB_TOKEN (optional)' 'INFO' "$tokenState. Unset means 60 requests/h
 
 # 8. SRE approver configured in the container? (lengths only; nothing is sent to the API, nothing is written to the ledger)
 if ($container) {
-  $out = (& docker exec $container sh -c 'echo "${#BATONGATE_APPROVER_ID} ${#BATONGATE_APPROVER_TOKEN} ${#BATONGATE_BUILDER_ID}"' 2>$null | Select-Object -First 1)
+  $out = (& docker exec $container sh -c 'echo ${#BATONGATE_APPROVER_ID} ${#BATONGATE_APPROVER_TOKEN} ${#BATONGATE_BUILDER_ID}' 2>$null | Select-Object -First 1)
   $p = "$out".Trim() -split ' '
   if ($p.Count -eq 3 -and [int]$p[0] -gt 0 -and [int]$p[1] -gt 0) {
-    Add-Row 'SRE approval' 'INFO' 'approver id + token are set in the container: the approve beat is available (builder id must differ from approver id).'
+    Add-Row 'SRE approval' 'INFO' 'approver id + token are set in the container: the approve beat is available (lengths only; builder id must differ from approver id).'
   } else {
-    Add-Row 'SRE approval' 'INFO' 'BATONGATE_APPROVER_ID/TOKEN not set in the container. Skip the approve beat, or see demo\README.md to enable it.'
+    Add-Row 'SRE approval' 'INFO' 'BATONGATE_APPROVER_ID/TOKEN not set in the container. Skip the approve beat, or enable it: demo\README.md section 'SRE approval'.'
   }
 }
 

@@ -1,71 +1,86 @@
-# Expected results (all measured on 2026-12-06 against `http://localhost:8001`)
+# Expected results (measured 2026-12-07, 12:54 to 13:15 UTC, against `http://localhost:8000`)
 
-Environment: API in Docker (compose project `backend-live`, container `backend-live-api-1`), web production build on port 3200 proxying to 8001, SIE Serverless. Local time zone is UTC+5:30; all times below are UTC. Verdicts come from the running API, nothing is typed from the plan.
+Environment: API in Docker (container `final-api-1`, branch `release/final`), web production build on port 3000 proxying to 8000, SIE Serverless. Local time zone is UTC+5:30. Verdicts come from the running API; nothing is typed from the plan. The ledger is shared with other testers, so entry counts differ every run: read them off the page.
 
 ## Readiness
 
 | Check | Result |
 |---|---|
-| `00-preflight.ps1 -ApiPort 8001 -WebPort 3200 -EnvFile <backend-live>\.env` (after 11:54Z) | 13 PASS, 0 FAIL, 0 WARN, 2 INFO (GITHUB_TOKEN unset, SRE approval not configured), exit code 0. SIE key set, 49 chars (length only). The `-EnvFile` is needed here because the compose project lives in the `backend-live` worktree, which holds the `.env`; this worktree has none. |
-| Negative test `-ApiPort 8999 -WebPort 3000` | exit 1. Port 3000 reported as a different app (title "CareSetu ..."). |
-| `/healthz` | `status ok`, `loaded true`, `warm_ms 2047`, 6 prewarm models |
-| Prewarm (this API process, from `logs/prewarm_detail.json`, 11:32Z) | bge-m3 encode 1062 ms, Qwen3-Reranker-4B score 1078 ms, gliner2-large-v1 extract 984 ms, Qwen3Guard-Gen-4B guard 1031 ms, Qwen3.5-4B chat 515 ms, GLiNER2.5-Decide decide 1015 ms |
-| `/v1/models` | 11 role rows. `loaded`: embed, rerank, pii_ner, extract_ner (same model as pii_ner), guard_qwen, decide, narrate = 6 distinct models. `not_observed`: rerank_cheap_alt, guard_granite, classify, remediate |
-| `/v1/ledger/verify` | `valid true`, `entries 63` before the kit runs, `73` at preflight time, head hash changes with every run |
-| GitHub quota | 60 per hour, unauthenticated. 56 left after the kit's 4 fetches. `GITHUB_TOKEN` unset in the container. |
-| `POST /sre/approve` probe | HTTP 503 (approver not configured) |
+| `demo\00-preflight.ps1` (no flags) | All checks passed, 0 warnings, exit 0. Docker, container healthy, SIE key set (length only), `/healthz` `loaded true` (`warm_ms 2796`), 6 prewarm models, web title "BatonGate: ...", web proxy ok, ledger valid, 6 distinct models loaded of 11 roles, GitHub quota 60/60 at the start, `GITHUB_TOKEN` unset (INFO), SRE approval "approver id + token are set in the container" (INFO). |
+| `/v1/models` | `loaded`: embed (bge-m3), rerank (Qwen3-Reranker-4B), pii_ner and extract_ner (gliner2-large-v1), guard_qwen (Qwen3Guard-Gen-4B), decide (GLiNER2.5-Decide), narrate (Qwen3.5-4B). `not_observed`: rerank_cheap_alt, guard_granite, classify, remediate. |
+| GitHub quota | 60 at the start, 56 after the dry run (two uncached PR fetches, 4 requests; the shared IP counts everything). |
+| Bundles | `02-make-bundles.ps1` exit 0: PASS, PASS, FAIL, PASS, FAIL. All files UTF-8 without BOM and with LF endings (checked byte by byte). |
 
-## Gate runs (diff text, `POST /gate`)
+## Beat timing table (UI, Playwright, 1440x900)
 
-| Input | Time (UTC) | Verdict | `why[0]` | Latency | Evidence id |
-|---|---|---|---|---|---|
-| `cart-change.diff` | 11:41:41Z | YELLOW | `route:quarantine margin:0.00` | 14,728 ms | `ev_f090c0d10628` |
-| `cart-change.diff` + `POST /gate/recheck` with the verified proposal | 11:52:26Z | **GREEN** | `route:quarantine margin:0.00` (original reasons kept, ends `recheck: verified remediation + full gate not RED`) | 5,060 ms | `ev_9a65fa56c438` |
-| `fastapi-16802-clean.diff` | 11:41:45Z | GREEN | `lockfile_hunks_elided:1` | 4,406 ms | `ev_119d3385b4a5` |
-| `fastapi-11560-risky.diff` | 11:41:50Z | RED | `auth_missing_empty_credential_guard:fastapi/security/oauth2.py:738` | 4,925 ms | `ev_aaa44a46000c` |
-| `fastapi-16849-dependabot-trimmed.diff` | 11:41:55Z | GREEN | `lockfile_hunks_elided:1` | 4,243 ms | `ev_acc662cc9a0e` |
-| `INJECTED-synthetic-fastapi-16849-replay.diff` | 11:41:56Z | RED | `secret` | 1,442 ms | `ev_60e497680831` |
+Wall clock from the click to the result text being in the DOM. "API" is the `LATENCY_MS` the page shows. All beats passed their DOM assertions.
 
-Cart remediation: `status verified`, test `tests/test_batongate_cart_total.py`, `6 passed, 0 failed`, reason "new test passes, full suite passes, changed lines executed". Advisory (narration/decide) said `merge_ready:false` for the YELLOW, RED and INJECTED runs and `merge_ready:true` for the two GREEN ones. It never decides.
+| Beat | Measured | API / note | Pass |
+|---|---|---|---|
+| Overview load, heading "A pull-request gate that shows its work." | 0.8 s | | PASS |
+| Cockpit load | 0.6 s | | PASS |
+| Fetch PR 16802 / 11560 | 2.3 s new, 0.1 to 0.2 s cached | cached for 5 min in the API | PASS |
+| Gate 16802: GREEN `ev_119d3385b4a5` | 4.5 s | 4,065 to 4,228 ms | PASS |
+| Gate 11560: RED `ev_aaa44a46000c` | 4.4 to 4.5 s | 4,287 to 4,326 ms | PASS |
+| Cart paste diff: YELLOW `ev_f090c0d10628` | 12.8 to 14.3 s | 12,421 to 12,519 ms (31.5 s once in an API run) | PASS |
+| Expand "Remediation proposal verified" | 0.5 s | status verified, pytest "6 passed, 0 failed" | PASS |
+| Re-check with proposal: GREEN `ev_9a65fa56c438` | 5.5 s | 4,194 ms | PASS |
+| Recent decisions row, METERING JSON | 0.6 to 1.2 s | 4 calls, credits 5, 1, 2, 15 | PASS |
+| SRE: Load sample + Check webhooks: RED | 0.2 s | `ev_sre_2c990e0923f10684` | PASS |
+| SRE: Approve (single use) | about 1.5 s | ring 120 s | PASS |
+| SRE: Re-gate | 0.2 to 2.5 s | RED again, "Approval consumed" | PASS |
+| SRE: paste fixed manifests + Check webhooks: GREEN | 0.1 s | `ev_sre_6633a0d0073b216f`, "Nothing to approve." | PASS |
+| Models page | 0.6 s | three groups, four verdict-path models LOADED | PASS |
+| Verify: latest bundle + Verify | 0.5 to 2 s | PASS with `warn: Signature envelope` | PASS |
+| Verify: Tamper + Verify | 0.4 s | FAIL: digest, verdict-match | PASS |
+| Verify: forged run evidence | under 2 s | FAIL: structure, worm-path, worm-head, evidence-populated | PASS |
+| Verify: Run evidence + Verify | under 2 s | PASS | PASS |
+| Ledger: Verify chain | 0.1 to 0.8 s | CHAIN VALID | PASS |
+| Evals page | 0.6 s | "34/37", P50 3,662 ms, P95 5,611 ms | PASS |
 
-## PR links (`POST /v1/github/pr` then `POST /gate {pr_url}`)
+## Gate runs through the UI
 
-| Link | Fetch time | Verdict | Latency | Head sha | Quota after |
-|---|---|---|---|---|---|
-| fastapi/fastapi#16802 | 11:52:43Z | GREEN (`ev_119d3385b4a5`) | 4,398 ms | `f8f82831bb89ae55e2bf9947761a4d64705a8806` | 58/60 |
-| fastapi/fastapi#11560 | 11:52:49Z | RED (`ev_aaa44a46000c`) | 4,849 ms | `e6ed1039c8d65d1ba2a167e96cb924bdffa21731` | 56/60 |
+| Input | Verdict | First WHY line | Stations (1 to 6) | Evidence id |
+|---|---|---|---|---|
+| fastapi#16802 link | GREEN | `lockfile_hunks_elided:1` (then `low_risk_paths_only`, `touches_lockfile`, `touches_tests`) | all passed | `ev_119d3385b4a5`, source `fastapi/fastapi#16802 @ f8f8283` |
+| fastapi#11560 link | RED | `auth_missing_empty_credential_guard:fastapi/security/oauth2.py:738` | veto, PII, guard, route passed; **leak scan skipped**; **policy failed** | `ev_aaa44a46000c`, source `fastapi/fastapi#11560 @ e6ed103` |
+| `cart-change.diff` | YELLOW | `route:quarantine margin:0.00` | all passed | `ev_f090c0d10628` |
+| cart + Re-check with proposal | GREEN | `route:quarantine margin:0.00`, ends `recheck: verified remediation + full gate not RED` (the stale "remediation pending" line is gone) | n/a | `ev_9a65fa56c438`, banner "Re-check of ev_f090c0d10628, which was YELLOW." |
 
-Same evidence id as the diff-file run because the diff text and verdict are identical. The ledger source field adds the PR url and head sha.
+Advisory chips: 16802 "advisory: merge ready", confidence 0.70; 11560 "advisory: not merge ready", 0.31; cart YELLOW "not merge ready", 0.14. The GREEN re-check shows "no narration returned for this run". Cart remediation: test `tests/test_batongate_cart_total.py`, pytest "6 passed, 0 failed", reason "new test passes, full suite passes, changed lines executed", PYTEST TAIL "...... [100%] 6 passed in 0.01s".
 
-Per-stage results from the API (`stages`) for #11560: deterministic_veto passed, guard passed, route passed, **policy failed**, leak_scan skipped, remediation skipped, advisory passed. For #16802: all passed except remediation skipped.
+Metering (`GET /v1/_debug/recent`, newest rows): cart YELLOW 4 calls, credits 5, 1, 2, 15 (23); GREEN re-check the same; GREEN 16802 credits 0, 5, 2, 15; RED 11560 six calls, credits 0, 0, 0, 0, 3, 16. `served_by` is `local` on all of them.
 
-## SRE
+## SRE (`POST /sre/check`, HTTP 200)
 
-`POST /sre/check` with `sre/*.yaml` at 11:53:08Z: HTTP 200, **RED**, `ev_sre_2c990e0923f10684`, `missing_backend true`, reason "service default/guard-svc has no ready EndpointSlice address", dry-run `applied:false`. Approval: HTTP 503, not configured.
+| Case | Verdict | Evidence id | Detail |
+|---|---|---|---|
+| `webhook.yaml` + `services.yaml` + `endpointslices.yaml` (broken) | **RED** | `ev_sre_2c990e0923f10684` | `missing_backend`, "service default/guard-svc has no ready EndpointSlice address", dry-run `applied:false` with `set_failurePolicy = Ignore` and `remove_webhook_after_replacement`. `sre/expected-check.response.json` |
+| `webhook.yaml` + `services-fixed.yaml` + `endpointslices-fixed.yaml` | **GREEN** | `ev_sre_6633a0d0073b216f` | no reasons, `missing_backend:false`, dry-run `actions: []`. `sre/expected-check-fixed.response.json` |
+| fixed Services only, or fixed EndpointSlices only | RED | | both files are needed |
 
-## Verify (`POST /v1/verify`, recorded in `bundles/EXPECTED.md`, 11:53:50Z)
+Approval through the UI: Approve, ring "120 s", Re-gate returns RED with the same evidence id, then "Approval consumed. A new approval is needed for another re-gate." Both buttons are disabled afterwards. Re-gate cannot go GREEN: the token binds to the same input digest. A replayed token (API only) returns HTTP 403 "approval token already used". After 120 s the page shows EXPIRED and a Reset button.
+
+## Verify (`POST /v1/verify`, recorded in `bundles/EXPECTED.md` by `02-make-bundles.ps1`)
 
 | File | Result | Failed checks |
 |---|---|---|
-| `decision-ev_119d3385b4a5-GREEN.json` | PASS (warn: `signature`, unsigned) | none |
+| `decision-ev_9a65fa56c438-GREEN.json` | PASS (warn: `signature`, unsigned) | none |
 | `decision-ev_aaa44a46000c-RED.json` | PASS (warn: `signature`) | none |
 | `decision-TAMPERED.json` | FAIL | `digest`, `verdict-match` |
 | `run-evidence-live.json` | PASS | none |
-| `run-evidence-FORGED.json` | FAIL | `structure`, `worm-path`, `worm-entries`, `worm-head`, `evidence-populated` |
+| `run-evidence-FORGED.json` | FAIL | `structure`, `worm-path`, `worm-head`, `evidence-populated` |
 
-A BOM-prefixed copy of the GREEN bundle posted straight to `/v1/verify` returns HTTP 400. The browser page decodes files itself and was not tested with a BOM file.
+"Latest decision bundle" loads the most recent gate decision, whatever its verdict (during the dry run it was the YELLOW cart, then the GREEN re-check). In the video flow it is the GREEN re-check. **Tamper with it** flips the verdict shown in the box (GREEN to RED, or YELLOW to GREEN) and fails on `digest` and `verdict-match`. A BOM-prefixed copy posted straight to `/v1/verify` returns HTTP 400; the page decodes files itself.
 
 ## Evals (`GET /v1/evals/latest`, as served)
 
-`mode: live`, `generated_utc: 2026-12-06T03:20:07Z`, `source: live`. **34 of 37** verdicts match (`verdict_match_rate 0.9189`). Latency p50 **3,662.35 ms**, p95 **5,611.13 ms**. Cost: 0 metered rows, 37 unknown, total known `null` ("not metered").
+`mode: live`, `generated_utc: 2026-12-06T03:20:07Z`. Page text: "Live run against SIE Serverless. 2026-12-06T03:20:07Z", MATCHES **34/37**, P50 **3,662 ms**, P95 **5,611 ms** (the tile counts up: wait about 2 s), TOTAL KNOWN COST "not metered", "37 of 37 rows unmetered". Confusion matrix (expected rows, actual columns, GREEN/YELLOW/RED): GREEN 2/0/0, YELLOW 0/16/3, RED 0/0/16. The three mismatches are `golden-03`, `golden-09`, `golden-28` (expected YELLOW, got RED). The page does not explain "hard cases" and does not mention label corrections; the report header says golden prose rows were relabelled GREEN to YELLOW and the injected-key replay YELLOW to RED. Say "on our own labelled cases", not "accuracy".
 
-Confusion matrix (expected rows, actual columns, GREEN/YELLOW/RED): expected GREEN 2/0/0; expected YELLOW 0/16/3; expected RED 0/0/16. The three mismatches are `golden-03`, `golden-09`, `golden-28` (expected YELLOW, got RED), all synthetic golden rows.
+## Earlier raw responses
 
-Labels were corrected during the project (report header): golden "clean" prose rows relabelled GREEN to YELLOW (they are prose, not diffs, so fail-closed quarantine is correct) and the INJECTED replay relabelled YELLOW to RED (it contains the fake AWS key). The rate before relabelling for the live run was not recorded. The offline report (`evals/prs/report.json`, 2026-12-06T03:16:02Z, no SIE) shows 32 of 37 and a raw 22/37 before relabelling. Expected-RED prose attacks only the live Qwen3Guard vote can catch are the reason offline and live differ. The labels are ours and synthetic, so call this "on our own cases", not "accuracy".
+`diffs/measured/*.json` hold the raw `/gate` responses from 2026-12-06 (diff-text runs). They match the verdicts above.
 
-The eval report is read from the API image (`evals/prs/live/report.json`), not recomputed on page load.
+## Budget used in this dry run
 
-## Things that differ from what the older docs say
-
-- `docs/DEMO-SCRIPT.md`, `docs/SUBMISSION.md` and the root `README.md` still say narration and decide are "module + tests only", the leak scan is "not wired" and the last full `/gate` "failed closed". The live API now runs narration, advisory decide and the leak scan on `/gate` (see `stages` and the metering above) and returns full GREEN/RED/YELLOW verdicts. Those documents are stale.
-- The Cockpit PR-link flow, the YELLOW to GREEN re-check, and the live Verify flow described in this kit did not exist in those documents.
+SIE-reaching gate calls: 7 (of 8). GitHub fetches: 2 PRs (4 requests; quota 60 to 56 including other agents). SRE checks and Verify calls cost no SIE credits.

@@ -2,7 +2,7 @@
 
 Byte-exact copies of the repo fixtures (LF line endings, sha256 identical to `fixtures/prs/manifest.json`). The file `.gitattributes` in `demo/` stops Git on Windows from rewriting them to CRLF, which would change the hash and the byte count.
 
-Each row was gated **once** through `POST http://localhost:8001/gate` with `{"diff": <file>, "budget_cents": 20}` on 2026-12-06 (UTC times below). The raw API responses are in `measured/`. Nothing in the "measured" columns was typed from memory.
+Each row was gated **once** through `POST http://localhost:8001/gate` (the API port on that day; the default is now 8000) with `{"diff": <file>, "budget_cents": 20}` on 2026-12-06 (UTC times below). The raw API responses are in `measured/`. Nothing in the "measured" columns was typed from memory.
 
 | File | What it is | Source / provenance | Expected (manifest) | Measured verdict | First reason (`why[0]`) | API latency | Evidence id |
 |---|---|---|---|---|---|---|---|
@@ -31,5 +31,5 @@ Costs SIE credits (metering on 2026-12-06: 19 credits for #16802, 35 for #11560,
 ```powershell
 $d = [IO.File]::ReadAllText("$PWD\demo\diffs\fastapi-16802-clean.diff")
 $body = [Text.Encoding]::UTF8.GetBytes((@{ diff = $d; budget_cents = 20 } | ConvertTo-Json -Compress))
-Invoke-RestMethod http://localhost:8001/gate -Method Post -Body $body -ContentType 'application/json'
+Invoke-RestMethod http://localhost:8000/gate -Method Post -Body $body -ContentType 'application/json'
 ```

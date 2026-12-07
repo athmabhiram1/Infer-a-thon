@@ -4,7 +4,8 @@
   recorded on the latest gate decisions. Read-only: no SIE calls, no GitHub calls, no ledger writes, no secrets.
 
 .EXAMPLE
-  powershell -ExecutionPolicy Bypass -File demo\03-sie-proof.ps1 -ApiPort 8001
+  powershell -ExecutionPolicy Bypass -File demo\03-sie-proof.ps1                 # API on 8000
+  powershell -ExecutionPolicy Bypass -File demo\03-sie-proof.ps1 -ApiPort 8001   # if you moved the API
 #>
 param([int]$ApiPort = 8000)
 $ErrorActionPreference = 'Stop'
