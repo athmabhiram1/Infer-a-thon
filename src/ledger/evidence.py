@@ -356,8 +356,13 @@ def collect_run_evidence(
     )
 
 
-def validate_run_evidence(evidence: object) -> bool:
-    """Validate the mandatory run-evidence shape and its internally honest verdict."""
+def validate_run_evidence(evidence: object, *, snapshot: dict | None = None) -> bool:
+    """Validate the mandatory run-evidence shape and its internally honest verdict.
+
+    ``snapshot`` is an optional ledger snapshot (``verify_detail`` output). Callers that
+    already hold one (the API verifier) pass it so the comparison uses a single consistent
+    view of the ledger instead of re-reading a file that may be growing.
+    """
     if not isinstance(evidence, dict) or any(key not in evidence for key in RUN_REQUIRED_KEYS):
         return False
     worm = evidence.get("worm")
@@ -387,7 +392,8 @@ def validate_run_evidence(evidence: object) -> bool:
         return False
     if not isinstance(worm.get("chain_valid"), bool):
         return False
-    snapshot = verify_detail(worm_path)
+    if snapshot is None:
+        snapshot = verify_detail(worm_path)
     actual_chain_valid = snapshot["valid"]
     actual_entries = snapshot["entries"] if actual_chain_valid else 0
     actual_head = snapshot["head_hash"]

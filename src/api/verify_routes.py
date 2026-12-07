@@ -324,7 +324,19 @@ def _verify_run(ev: dict) -> dict:
     else:
         probe = dict(ev)
         probe["worm"] = dict(worm, path=ledger_path)
-        good = validate_run_evidence(probe)
+        # The ledger is append-only, so a genuine earlier snapshot stays true after later
+        # writes. If the claimed head hash is exactly the real entry hash at the claimed
+        # position, compare the rest of the evidence against the CURRENT totals of the
+        # same snapshot we already hold. Any other claim (wrong head, entries too high,
+        # wrong position, broken chain) is left unchanged and fails here and in the
+        # dedicated worm-* checks below.
+        claimed = worm.get("entries")
+        if (detail["valid"] and isinstance(claimed, int) and not isinstance(claimed, bool)
+                and 1 <= claimed <= detail["entries"] and len(records) >= claimed
+                and _eq(worm.get("head_hash"), records[claimed - 1].get("entry_hash"))):
+            probe["worm"]["entries"] = detail["entries"]
+            probe["worm"]["head_hash"] = detail["head_hash"]
+        good = validate_run_evidence(probe, snapshot=detail)
         _check(checks, "structure", "Run evidence structure and self-consistency",
                "pass" if good else "fail",
                "structure valid and consistent with the live ledger" if good
