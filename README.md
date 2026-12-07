@@ -67,28 +67,37 @@ Two caveats on metering. First, `served_by` reads `local` on every Serverless ca
 
 ## Quickstart
 
-Requires Docker, an SIE key, and Python 3.12 for the helper scripts (`sie-sdk` 0.11.6 needs >=3.12). The web app needs Node.js and npm.
+Requires Docker and an SIE key. The containerized stack needs no host Python or Node — those are only for the manual host paths further below.
 
 ```powershell
-Copy-Item .env.example .env                  # then set SIE_API_KEY in .env (never commit it)
-docker compose up -d --build api             # API on http://localhost:8000 (BATONGATE_API_PORT to change)
-py -3.12 -m pip install -r requirements.txt  # for scripts/prewarm.py and the other helper scripts
-python scripts/prewarm.py                    # required after every API restart; see below
+Copy-Item .env.example .env   # then set SIE_API_KEY in .env (never commit it)
+docker compose up -d --build  # API :8000 + web :3000 + one-shot SIE prewarm
 ```
 
-Prewarm is not optional. The API only accepts gate calls when the prewarm receipt in `logs/prewarm.json` matches the running process. After any container restart or recreate, `/healthz` shows `loaded:false` and `POST /gate` returns a RED "prewarm readiness receipt missing" until you run `python scripts/prewarm.py` again. If the API is not on port 8000, set `$env:BATONGATE_HEALTHZ_URL='http://localhost:8001/healthz'` first.
+### Startup menu
+
+| Want | Run / open |
+|---|---|
+| Web UI | http://localhost:3000 → Cockpit at http://localhost:3000/cockpit |
+| API health | http://localhost:8000/healthz (`loaded:true` means the SIE models are warm) |
+| Pre-recording check | `powershell -ExecutionPolicy Bypass -File demo\00-preflight.ps1` (read-only PASS/WARN/FAIL) |
+| Stop everything | `docker compose down` |
+| Ports taken? | `$env:BATONGATE_API_PORT='8001'; $env:BATONGATE_WEB_PORT='3001'; docker compose up -d --build` |
+| API restarted since? | `docker compose up prewarm` (the warm receipt is bound to the API startup, see below) |
+
+Prewarm is not optional, but `docker compose up` already runs it: the one-shot `prewarm` service warms the 6 SIE models against the healthy API, then exits. The API only accepts gate calls when the prewarm receipt in `logs/prewarm.json` matches the running process. After any API restart or recreate outside of `up` (e.g. `docker compose restart api`), `/healthz` shows `loaded:false` and `POST /gate` returns a RED "prewarm readiness receipt missing" until you run `docker compose up prewarm` again — or host-side `python scripts/prewarm.py` (needs `py -3.12 -m pip install -r requirements.txt` first for `sie-sdk`, and `$env:BATONGATE_HEALTHZ_URL` pointed at your API port, e.g. `http://localhost:8001/healthz`).
 
 Ports and optional variables:
 
 | Item | Default | Notes |
 |---|---|---|
 | API | host port 8000 | Set `BATONGATE_API_PORT` before `docker compose up` to move it. Another project may hold 8000. |
-| Web app | port 3000 (`npm run start`; `npm run dev` also uses 3000) | Another app on this machine may already hold 3000. Next.js then picks the next free port or fails; start it explicitly, for example `npm run start -- -p 3200`. |
+| Web app | host port 3000 (compose `web` service) | Set `BATONGATE_WEB_PORT` before `docker compose up` to move it. The compose web image bakes the proxy target `http://api:8000`, so it follows the API inside the container network regardless of host ports. |
 | `BATONGATE_API_URL` | `http://localhost:8000` (default in `web/next.config.ts`, the default Docker port) | Server-side only. The web app proxies `/api/gate/*` to it. Rewrites are baked in at build time, so set it before `npm run build` if your API is on another port. |
 | `GITHUB_TOKEN` | unset | Optional. Used only to call `api.github.com` when gating a PR by link. Without it GitHub allows 60 requests per hour per IP (2 per new PR); with a fine-grained read-only token (Pull requests and Contents) 5,000 per hour and private repos. Never logged or returned. Recreate the container after setting it. |
 | `BATONGATE_BUILDER_ID`, `BATONGATE_APPROVER_ID`, `BATONGATE_APPROVER_TOKEN` | unset | Only needed for the SRE approval step. Without them `POST /sre/approve` returns HTTP 503. |
 
-Web app (`web/`, Next.js 16, React 19, Tailwind 4):
+Prefer the compose `web` service above (zero host setup). To run the web app on the host instead, you need Node.js and npm. Web app (`web/`, Next.js 16, React 19, Tailwind 4):
 
 ```powershell
 cd web
@@ -97,6 +106,8 @@ $env:BATONGATE_API_URL = 'http://localhost:8000'   # match your API port
 npm run build
 npm run start                                      # http://localhost:3000
 ```
+
+On the host, move the web port with `npm run start -- -p 3200`.
 
 Pages: `/` overview, `/cockpit` (paste a diff or a GitHub PR link, gate it, remediate, re-check), `/decision/[id]`, `/ledger` (verify the hash chain), `/verify` (check a decision bundle or run evidence), `/models` (live `/v1/models` status), `/evals`, `/sre`, `/how-it-works`, `/run-locally`. The browser calls only same-origin `/api/gate/*`. More in `web/README.md`.
 
