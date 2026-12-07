@@ -1,4 +1,4 @@
-﻿Workflow: a reviewer opens a pull request on a large real-world repository (the demo diffs come from fastapi/fastapi, stored under `fixtures/prs/` with URL, fetch date and sha256 in `fixtures/prs/manifest.json`); today they eyeball the diff, guess the blast radius, and hope CI catches what they missed. BatonGate does that triage deterministically instead.
+Workflow: a reviewer opens a pull request on a large real-world repository (the demo diffs come from fastapi/fastapi, stored under `fixtures/prs/` with URL, fetch date and sha256 in `fixtures/prs/manifest.json`); today they eyeball the diff, guess the blast radius, and hope CI catches what they missed. BatonGate does that triage deterministically instead.
 Input: a unified PR diff, or a GitHub PR link, via `POST /gate`.
 Action: returns GREEN / YELLOW / RED with reasons, route hints, and observed provider metering when available. Missing measurements remain unknown. Remediation and SRE routes are bounded, dry-run-first flows.
 Proof: every verdict is appended to a hash-chained ledger. The Verify page and `POST /v1/verify` check a downloaded decision bundle against that ledger on the server. `make verify` and the test suite check the repository. Demo claims must be backed by the live API response or a labeled synthetic replay.
@@ -6,6 +6,8 @@ Proof: every verdict is appended to a hash-chained ledger. The Verify page and `
 # BatonGate: SIE-native deterministic PR policy gate + explainer (Track 2)
 
 *Every merge is a handoff. BatonGate checks the baton before it passes.*
+
+![Track 2: Agentic Engineering](https://img.shields.io/badge/track-2%20Agentic%20Engineering-blue) ![License: MIT](https://img.shields.io/badge/license-MIT-green) ![SIE: Serverless](https://img.shields.io/badge/SIE-Serverless-orange) ![Docker: ready](https://img.shields.io/badge/docker-ready-blue)
 
 Superlinked has permission to republish this project as an example.
 
@@ -15,6 +17,25 @@ SIE supplies model signals; deterministic Python decides. An LLM may narrate but
 - Track: Infer-a-Thon Track 2 (Agentic Engineering: reviewing pull requests)
 - Build: Dec 3–7 sprint · Submit by Dec 7 · Mentor Dec 12 · Top-5 Dec 14–15 · Finals Dec 20
 - Docs: `PLAN.md` (4-day) · `ARCHITECTURE.md` (4 modules) · `BUILD_RULES.md` (anti-hallucination contract, read first) · `DECISION.md` (final v2 verdict: what kept/cut, read second) · `docs/SUBMISSION.md` (submission checklist) · `demo/README.md` (recording kit) · `docs/RUNBOOK.md` (Docker, ports, troubleshooting)
+
+---
+
+## Contents
+
+- [SIE model use](#sie-model-use)
+- [Quickstart](#quickstart)
+- [Deck assets](#deck-assets)
+- [Verification](#verification)
+- [Eval](#eval)
+- [What is real vs simulated](#what-is-real-vs-simulated)
+- [CI verdict hook](#ci-verdict-hook)
+- [How AI was used](#how-ai-was-used-required-by-geek-room-submission)
+- [License & attribution](#license--attribution)
+- [Repo map](#repo-map)
+
+---
+
+---
 
 ## SIE model use
 
@@ -41,6 +62,8 @@ Six distinct models read `loaded` on `GET /v1/models` on 2026-12-06 (embed, rera
 Two caveats on metering. First, `served_by` reads `local` on every Serverless call (the value is copied from SIE response metadata), so it is not proof of where the model ran; the credits (`credits_charged`) and token counts in the response `metering` are the better evidence. Second, cost is reported as "not metered": SIE reports credits, and no dollar value is invented.
 
 `python scripts/sie_live_demo.py` prints scores for fixed demo candidates as sanitized JSON. It is an isolated `score()` call, not a `/gate` run.
+
+---
 
 ## Quickstart
 
@@ -79,6 +102,8 @@ Pages: `/` overview, `/cockpit` (paste a diff or a GitHub PR link, gate it, reme
 
 Demo kit (`demo/`, Windows PowerShell): `demo/01-start.ps1` starts API and web, `demo/00-preflight.ps1` is a read-only PASS/WARN/FAIL check, `demo/02-make-bundles.ps1` regenerates the Verify-page files from the live API, `demo/03-sie-proof.ps1` shows loaded models and metering, `demo/SCRIPT.md` is the timed script, and `demo/EXPECTED-RESULTS.md` records every measured result. Pass `-ApiPort` and `-WebPort` if you use non-default ports. Details in `demo/README.md`.
 
+---
+
 ## Deck assets
 
 Slide-ready screenshots of the landing page and cockpit live in [`ppt/`](ppt/):
@@ -102,6 +127,8 @@ Offline helpers (no key or network): `python scripts/run_eval.py` (offline eval)
 
 `docker compose down` stops the stack. Bare `docker compose up` starts `api`, `web`, and the one-shot `prewarm` (which warms SIE models against the healthy API, then exits). The CPU `sie` service stays behind the optional `local-sie` profile and cannot run the 4B+ models.
 
+---
+
 ## Verification
 
 1. Test suite, offline, no key or network: `python -m pytest tests -q`. On 2026-12-06 in the frontend lane worktree: 646 passed, 2 skipped.
@@ -116,15 +143,17 @@ Measured gate results on 2026-12-06 (from `demo/EXPECTED-RESULTS.md`, API on por
 
 | Input | Verdict | Latency | Evidence id |
 |---|---|---|---|
-| `cart-change.diff` (synthetic) | YELLOW | 14,728 ms (includes remediation) | `ev_f090c0d10628` |
-| same, after `POST /gate/recheck` with the verified proposal | GREEN | 5,060 ms | `ev_9a65fa56c438` |
-| `fastapi-16802-clean.diff` | GREEN | 4,406 ms | `ev_119d3385b4a5` |
-| `fastapi-11560-risky.diff` | RED, `auth_missing_empty_credential_guard:fastapi/security/oauth2.py:738` | 4,925 ms | `ev_aaa44a46000c` |
-| `fastapi-16849-dependabot-trimmed.diff` | GREEN | 4,243 ms | `ev_acc662cc9a0e` |
-| `INJECTED-synthetic-fastapi-16849-replay.diff` (synthetic) | RED, `secret` | 1,442 ms | `ev_60e497680831` |
-| PR link fastapi/fastapi#16802 (head `f8f82831bb89ae55e2bf9947761a4d64705a8806`) | GREEN | 4,398 ms | `ev_119d3385b4a5` |
-| PR link fastapi/fastapi#11560 (head `e6ed1039c8d65d1ba2a167e96cb924bdffa21731`) | RED | 4,849 ms | `ev_aaa44a46000c` |
-| `POST /sre/check` on `demo/sre/*.yaml` (synthetic YAML) | RED, `ev_sre_2c990e0923f10684`, dry-run `applied:false` | not recorded | |
+| `cart-change.diff` (synthetic) | 🟡 YELLOW | 14,728 ms (includes remediation) | `ev_f090c0d10628` |
+| same, after `POST /gate/recheck` with the verified proposal | 🟢 GREEN | 5,060 ms | `ev_9a65fa56c438` |
+| `fastapi-16802-clean.diff` | 🟢 GREEN | 4,406 ms | `ev_119d3385b4a5` |
+| `fastapi-11560-risky.diff` | 🔴 RED, `auth_missing_empty_credential_guard:fastapi/security/oauth2.py:738` | 4,925 ms | `ev_aaa44a46000c` |
+| `fastapi-16849-dependabot-trimmed.diff` | 🟢 GREEN | 4,243 ms | `ev_acc662cc9a0e` |
+| `INJECTED-synthetic-fastapi-16849-replay.diff` (synthetic) | 🔴 RED, `secret` | 1,442 ms | `ev_60e497680831` |
+| PR link fastapi/fastapi#16802 (head `f8f82831bb89ae55e2bf9947761a4d64705a8806`) | 🟢 GREEN | 4,398 ms | `ev_119d3385b4a5` |
+| PR link fastapi/fastapi#11560 (head `e6ed1039c8d65d1ba2a167e96cb924bdffa21731`) | 🔴 RED | 4,849 ms | `ev_aaa44a46000c` |
+| `POST /sre/check` on `demo/sre/*.yaml` (synthetic YAML) | 🔴 RED, `ev_sre_2c990e0923f10684`, dry-run `applied:false` | not recorded | |
+
+---
 
 ## Eval
 
@@ -133,6 +162,8 @@ Live, `evals/prs/live/report.json` (`mode live`, generated 2026-12-06T03:20:07Z,
 Offline, `evals/prs/report.json` (generated 2026-12-06T03:16:02Z, no SIE): 32 of 37 (rate 0.8649), latency p50 2.18 ms, p95 7.48 ms, cost unknown for all 37 rows. The raw rate before label corrections was 22/37, and an earlier baseline was 19/37. The offline stand-in guard always votes `safe`, so golden prose attacks that only a live Qwen3Guard vote can catch (`golden-10`, `-12` to `-15`) are mismatches offline and unverified there.
 
 The labels are ours and partly synthetic, and some were corrected during the project: golden "clean" prose rows were relabelled GREEN to YELLOW (prose is not a diff, so fail-closed quarantine is correct) and the INJECTED replay YELLOW to RED (it contains a fake AWS key). The pre-relabelling rate for the live run was not recorded. Read this as "on our own cases", not as accuracy. Thresholds in `rules.yaml` are configured values, not calibrated on production traffic, and no cost-versus-random comparison has been measured.
+
+---
 
 ## What is real vs simulated
 
@@ -157,6 +188,8 @@ The labels are ours and partly synthetic, and some were corrected during the pro
 | `GET /v1/models/{id}/status` | Reads the same prewarm receipt as `GET /v1/models`, then per-process probes, and returns `unknown` only when neither lists the model. The container running on 2026-12-06 predates this fix and still returned `unknown`; rebuild the image to pick it up. |
 | Evals | See the Eval section. Labels are ours. |
 
+---
+
 ## CI verdict hook
 
 Run the local gate as an exit-code check. It prints the verdict and evidence ID,
@@ -175,6 +208,8 @@ reviewer IDs plus a reviewer token. `POST /sre/approve` also requires the
 matching `X-Approver-ID` and `X-Approver-Token` headers. The token is never
 written to the WORM ledger. Fresh-clone startup time has not been measured.
 
+---
+
 ## How AI was used (required by Geek Room submission)
 
 Built with AI pair-programming (code assistant + research agents) under human direction.
@@ -187,11 +222,15 @@ produced by the model. Architectural claims were put through falsification revie
 Thresholds in `rules.yaml` are configured values; they have not been calibrated on
 production traffic. Team: 1 solo builder, Dec 3–7 sprint.
 
+---
+
 ## License & attribution
 
 Own code: MIT, see `LICENSE`. Every dependency is attributed with its license
 in `THIRD-PARTY-NOTICES.md`. AGPL tools (trufflehog) are never vendored and are not
 in the Docker image. Model weights are never distributed (API calls only).
+
+---
 
 ## Repo map
 
