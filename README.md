@@ -23,6 +23,7 @@ SIE supplies model signals; deterministic Python decides. An LLM may narrate but
 ## Contents
 
 - [SIE model use](#sie-model-use)
+- [Demo video](#demo-video)
 - [Quickstart](#quickstart)
 - [Deck assets](#deck-assets)
 - [Verification](#verification)
@@ -34,6 +35,14 @@ SIE supplies model signals; deterministic Python decides. An LLM may narrate but
 - [Repo map](#repo-map)
 
 ---
+
+---
+
+## Demo video
+
+[![BatonGate demo — SIE gives signals, Python decides](ppt/01-landing-hero-1440.png)](https://youtu.be/oZ98-LPMgBc)
+
+**[▶ Watch the demo (3 min)](https://youtu.be/oZ98-LPMgBc)** — real FastAPI PRs gated live (GREEN + RED), YELLOW quarantined and fixed by the sandboxed agent, SRE dry-run approval, and bundle verification where tampered evidence fails.
 
 ---
 
