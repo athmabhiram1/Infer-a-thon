@@ -17,6 +17,13 @@ NAMESPACE_NAME_LABEL = "kubernetes.io/metadata.name"
 VIRTUAL_RESOURCES = {"tokenreviews", "subjectaccessreviews"}
 READY_CERT_WINDOW = timedelta(days=30)
 
+# Machine-readable backend/CA failure codes. The human `reasons` strings stay
+# byte-identical so UI/evidence/tests that assert them keep passing; these
+# codes distinguish causes that share one `reasons` message.
+SERVICE_NOT_FOUND = "SERVICE_NOT_FOUND"
+NO_READY_ENDPOINTS = "NO_READY_ENDPOINTS"
+INVALID_CA_BUNDLE = "INVALID_CA_BUNDLE"
+
 
 def analyze_webhooks(
     webhook_yaml: str,
@@ -242,12 +249,19 @@ def _analyze_one(
     if not isinstance(service_name, str) or not service_name or not isinstance(namespace, str):
         return _parse_error("webhook service name or namespace is invalid", hook_name)
     service = services.get((namespace, service_name))
-    backend_ready = service is not None and _has_ready_endpoint(
-        endpoint_slices,
-        namespace,
-        service_name,
-        bool(((service.get("spec") or {}).get("publishNotReadyAddresses"))),
-    )
+    reason_codes: list[str] = []
+    if service is None:
+        backend_ready = False
+        reason_codes.append(SERVICE_NOT_FOUND)
+    else:
+        backend_ready = _has_ready_endpoint(
+            endpoint_slices,
+            namespace,
+            service_name,
+            bool(((service.get("spec") or {}).get("publishNotReadyAddresses"))),
+        )
+        if not backend_ready:
+            reason_codes.append(NO_READY_ENDPOINTS)
     missing_backend = not backend_ready
     if missing_backend:
         reasons.append(f"service {namespace}/{service_name} has no ready EndpointSlice address")
@@ -257,6 +271,7 @@ def _analyze_one(
     )
     if not cert_ok:
         reasons.append(cert_reason)
+        reason_codes.append(INVALID_CA_BUNDLE)
 
     valid_failure_policy = failure_policy in {"Fail", "Ignore"}
     if not valid_failure_policy:
@@ -280,6 +295,7 @@ def _analyze_one(
         "excluded": False,
         "verdict": verdict,
         "reasons": reasons,
+        "reason_codes": reason_codes,
         "parse_error": None,
     }
 
@@ -413,6 +429,7 @@ def _excluded_finding(webhook: str, failure_policy: Any, reason: str) -> dict[st
         "excluded": True,
         "verdict": "SKIP",
         "reasons": [reason],
+        "reason_codes": [],
         "parse_error": None,
     }
 
@@ -427,5 +444,6 @@ def _parse_error(message: str, webhook: str = "unknown") -> dict[str, Any]:
         "excluded": False,
         "verdict": "RED",
         "reasons": [message],
+        "reason_codes": [],
         "parse_error": message,
     }

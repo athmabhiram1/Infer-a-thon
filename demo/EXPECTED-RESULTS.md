@@ -55,8 +55,8 @@ Metering (`GET /v1/_debug/recent`, newest rows): cart YELLOW 4 calls, credits 5,
 
 | Case | Verdict | Evidence id | Detail |
 |---|---|---|---|
-| `webhook.yaml` + `services.yaml` + `endpointslices.yaml` (broken) | **RED** | `ev_sre_2c990e0923f10684` | `missing_backend`, "service default/guard-svc has no ready EndpointSlice address", dry-run `applied:false` with `set_failurePolicy = Ignore` and `remove_webhook_after_replacement`. `sre/expected-check.response.json` |
-| `webhook.yaml` + `services-fixed.yaml` + `endpointslices-fixed.yaml` | **GREEN** | `ev_sre_6633a0d0073b216f` | no reasons, `missing_backend:false`, dry-run `actions: []`. `sre/expected-check-fixed.response.json` |
+| `webhook.yaml` + `services.yaml` + `endpointslices.yaml` (broken) | **RED** | `ev_sre_7cf99aa65636caf7` | `missing_backend`, "service default/guard-svc has no ready EndpointSlice address" (`reason_codes: ["SERVICE_NOT_FOUND"]`), dry-run `applied:false` with `set_failurePolicy = Ignore` and `remove_webhook_after_replacement`. `sre/expected-check.response.json` |
+| `webhook.yaml` + `services-fixed.yaml` + `endpointslices-fixed.yaml` | **GREEN** | `ev_sre_522381be5bc5e27a` | no reasons, `reason_codes: []`, `missing_backend:false`, dry-run `actions: []`. `sre/expected-check-fixed.response.json` |
 | fixed Services only, or fixed EndpointSlices only | RED | | both files are needed |
 
 Approval through the UI: Approve, ring "120 s", Re-gate returns RED with the same evidence id, then "Approval consumed. A new approval is needed for another re-gate." Both buttons are disabled afterwards. Re-gate cannot go GREEN: the token binds to the same input digest. A replayed token (API only) returns HTTP 403 "approval token already used". After 120 s the page shows EXPIRED and a Reset button.

@@ -61,6 +61,7 @@ def check_sre(request: SRECheckRequest, response: Response) -> dict[str, Any]:
             "evidence_id": evidence_id,
             "input_sha256": _input_digest(request),
             "builder_id": BUILDER_ID,
+            "findings": _finding_summary(findings),
         },
     )
     return {
@@ -178,6 +179,7 @@ def regate_sre(
             "evidence_id": request.evidence_id,
             "input_sha256": _input_digest(request),
             "approver_id": approver_id,
+            "findings": _finding_summary(findings),
         },
     )
     return {"evidence_id": request.evidence_id, "verdict": verdict, "findings": findings}
@@ -190,6 +192,19 @@ def _findings(request: SRECheckRequest) -> list[dict[str, Any]]:
         request.endpointslices_yaml,
         own_namespace=OWN_NAMESPACE,
     )
+
+
+def _finding_summary(findings: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Ledger-safe per-finding record: every individual failure reason and code."""
+    return [
+        {
+            "webhook": finding.get("webhook"),
+            "verdict": finding.get("verdict"),
+            "reasons": finding.get("reasons"),
+            "reason_codes": finding.get("reason_codes"),
+        }
+        for finding in findings
+    ]
 
 
 def _overall_verdict(findings: list[dict[str, Any]]) -> str:
