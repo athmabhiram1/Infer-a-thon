@@ -2,7 +2,7 @@
 
 // Server-side only: where the browser's same-origin /api/gate/* calls are proxied.
 // Never exposed to client code.
-const API_URL = (process.env.BATONGATE_API_URL ?? "http://localhost:8001").replace(/\/+$/, "");
+const API_URL = (process.env.BATONGATE_API_URL ?? "http://localhost:8000").replace(/\/+$/, "");
 
 const nextConfig: NextConfig = {
   // Parallel agents/dev servers can use their own build dir: NEXT_DIST_DIR=.next-cockpit

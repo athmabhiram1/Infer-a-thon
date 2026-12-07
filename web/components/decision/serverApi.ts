@@ -1,7 +1,7 @@
 import { parseDetail, type DecisionDetail } from "@/components/ledger/ledgerApi";
 
 /** Server-side only (reads BATONGATE_API_URL, same default as next.config.ts). Never exposed to the client. */
-const API_URL = (process.env.BATONGATE_API_URL ?? "http://localhost:8001").replace(/\/+$/, "");
+const API_URL = (process.env.BATONGATE_API_URL ?? "http://localhost:8000").replace(/\/+$/, "");
 
 export type DetailResult = { kind: "ok"; detail: DecisionDetail } | { kind: "notfound" } | { kind: "offline"; error: string } | { kind: "error"; error: string };
 
