@@ -64,7 +64,7 @@ export function VerdictStamp({
       </span>
       <span className={cn("leading-none", WORD[size])}>{known ? verdict : "unknown"}</span>
       {label && size !== "sm" && (
-        <span className={cn("leading-none opacity-90", size === "xl" ? "mt-1 text-[12px] tracking-[0.18em]" : "text-[10px] tracking-[0.14em]")}>
+        <span className={cn("leading-none", size === "xl" ? "mt-1 text-[12px] tracking-[0.18em]" : "text-[10px] tracking-[0.14em]")}>
           {label}
         </span>
       )}

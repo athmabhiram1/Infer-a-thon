@@ -121,7 +121,7 @@ export function BatonTimeline({
                         <i />
                       </>
                     )}
-                    {state === "failed" && <span className="t-label text-red">blocked here</span>}
+                    {state === "failed" && <span className="t-label text-red-ink">blocked here</span>}
                     {state === "skipped" && (
                       <span className="t-label inline-block border border-dashed border-line px-1.5 text-text-dim" title="An earlier station blocked, so this one did not run">
                         skipped

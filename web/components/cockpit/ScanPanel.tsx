@@ -119,7 +119,7 @@ export function ScanPanel(p: ScanPanelProps) {
                 </Button>
               </div>
               {p.urlHint ? (
-                <p id="pr-hint" className="t-body mt-1.5 font-bold text-red">
+                <p id="pr-hint" className="t-body mt-1.5 font-bold text-red-ink">
                   {p.urlHint}
                 </p>
               ) : (
@@ -202,7 +202,7 @@ export function ScanPanel(p: ScanPanelProps) {
           {p.mode === "pr" && prOk && !p.running && <span className="t-mono-sm pb-3 text-text-dim">Sends the link, not the diff. The API re-fetches and verifies it.</span>}
         </form>
         {p.budgetError && (
-          <p id="budget-error" className="t-body -mt-2 font-bold text-red">
+          <p id="budget-error" className="t-body -mt-2 font-bold text-red-ink">
             {p.budgetError}
           </p>
         )}
@@ -293,7 +293,7 @@ function DiffEditor(p: ScanPanelProps) {
         )}
       </p>
       {p.diffError && (
-        <p id="diff-error" className="t-body mt-1 font-bold text-red">
+        <p id="diff-error" className="t-body mt-1 font-bold text-red-ink">
           {p.diffError}
         </p>
       )}

@@ -61,7 +61,7 @@ export function ResultPanel({
       <div className="space-y-5">
         {run.failClosed && (
           <div role="alert" className="border border-red border-l-4 bg-bg p-4">
-            <p className="t-label text-red">Fail-closed, HTTP 503</p>
+            <p className="t-label text-red-ink">Fail-closed, HTTP 503</p>
             <p className="t-body mt-1 font-bold">{v.why[0] ?? "The API refused to decide, so the merge is blocked."}</p>
             <p className="t-mono-sm mt-1 text-text-muted">The API returns a RED verdict whenever it cannot decide safely.</p>
           </div>

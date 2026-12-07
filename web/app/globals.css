@@ -24,6 +24,10 @@
   --on-yellow: #1e1a17;
   --red: #b3261e;
   --on-red: #f5efe4;
+  /* Verdict colours used as text on paper/surface (AA 4.5:1 on bg, surface, surface-2). */
+  --green-ink: #3f6330;
+  --yellow-ink: #7a5600;
+  --red-ink: #b3261e;
   --hard-shadow: 3px 3px 0 var(--line);
   color-scheme: light;
 }
@@ -47,6 +51,9 @@
   --on-yellow: #171310;
   --red: #e0534a;
   --on-red: #171310;
+  --green-ink: #6fa355;
+  --yellow-ink: #f0b429;
+  --red-ink: #ea6d64;
   color-scheme: dark;
 }
 
@@ -68,6 +75,9 @@
   --color-on-yellow: var(--on-yellow);
   --color-red: var(--red);
   --color-on-red: var(--on-red);
+  --color-green-ink: var(--green-ink);
+  --color-yellow-ink: var(--yellow-ink);
+  --color-red-ink: var(--red-ink);
 
   --font-display: var(--font-gelasio), Georgia, "Times New Roman", serif;
   --font-sans: var(--font-lato), system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -279,7 +289,8 @@ body::before {
   border-radius: 2px;
   pointer-events: none;
   opacity: 0;
-  animation: stamp-ring 420ms ease-out 200ms both;
+  /* backwards (not both): the finished ring must not keep its 1.5x box, it caused horizontal scroll at 1024px. */
+  animation: stamp-ring 420ms ease-out 200ms backwards;
 }
 
 @keyframes baton-squash {

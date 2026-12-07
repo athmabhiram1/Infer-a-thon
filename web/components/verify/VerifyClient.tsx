@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
 import { useSearchParams } from "next/navigation";
@@ -31,9 +31,9 @@ type Outcome =
 
 const MAX_BYTES = 2_000_000;
 const MARK: Record<CheckStatus, { glyph: string; cls: string; word: string }> = {
-  pass: { glyph: "\u25CF", cls: "text-green", word: "pass" },
-  fail: { glyph: "\u25A0", cls: "text-red", word: "fail" },
-  warn: { glyph: "\u25B2", cls: "text-yellow", word: "warn" },
+  pass: { glyph: "\u25CF", cls: "text-green-ink", word: "pass" },
+  fail: { glyph: "\u25A0", cls: "text-red-ink", word: "fail" },
+  warn: { glyph: "\u25B2", cls: "text-yellow-ink", word: "warn" },
   skip: { glyph: "\u25CB", cls: "text-text-dim", word: "skipped" },
 };
 
@@ -350,7 +350,7 @@ export function VerifyClient() {
                 <span
                   className={cn(
                     "t-headline inline-flex items-center rounded-sm border-2 px-3 py-1 font-display tracking-[0.08em]",
-                    outcome.data.pass ? "border-green text-green" : "border-red text-red",
+                    outcome.data.pass ? "border-green text-green-ink" : "border-red text-red-ink",
                   )}
                 >
                   {outcome.data.pass ? "\u25CF PASS" : "\u25A0 FAIL"}

@@ -15,9 +15,9 @@ export const VERDICT_FILL: Record<Verdict, string> = {
   RED: "bg-red text-on-red",
 };
 export const VERDICT_TEXT: Record<Verdict, string> = {
-  GREEN: "text-green",
-  YELLOW: "text-yellow",
-  RED: "text-red",
+  GREEN: "text-green-ink",
+  YELLOW: "text-yellow-ink",
+  RED: "text-red-ink",
 };
 export const VERDICT_VAR: Record<Verdict, string> = {
   GREEN: "var(--green)",
