@@ -5,6 +5,8 @@ import hashlib
 import hmac
 import json
 import os
+import time
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -121,6 +123,20 @@ def approve_sre(
             },
         )
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+    # Audit the grant (never the token or its digest) before the token is released.
+    append(
+        str(AUDIT_LOG),
+        {
+            "action": "approval.granted",
+            "evidence_id": request.evidence_id,
+            "approver_id": approver_id,
+            "builder_id": BUILDER_ID,
+            "ttl_seconds": APPROVAL_TTL_SECONDS,
+            "expires_at": datetime.fromtimestamp(
+                time.time() + APPROVAL_TTL_SECONDS, timezone.utc
+            ).isoformat(),
+        },
+    )
     response.headers["X-BatonGate-Route"] = "sre-approval"
     response.headers["X-Approval-Token"] = token
     return {
@@ -161,6 +177,7 @@ def regate_sre(
             "verdict": verdict,
             "evidence_id": request.evidence_id,
             "input_sha256": _input_digest(request),
+            "approver_id": approver_id,
         },
     )
     return {"evidence_id": request.evidence_id, "verdict": verdict, "findings": findings}
