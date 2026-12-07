@@ -63,10 +63,12 @@ Approval through the UI: Approve, ring "120 s", Re-gate returns RED with the sam
 
 ## Verify (`POST /v1/verify`, recorded in `bundles/EXPECTED.md` by `02-make-bundles.ps1`)
 
+The script takes the newest GREEN and RED gate decisions in the ledger when it runs, so the file names change with every run (shared ledger). Regenerate right before recording.
+
 | File | Result | Failed checks |
 |---|---|---|
-| `decision-ev_9a65fa56c438-GREEN.json` | PASS (warn: `signature`, unsigned) | none |
-| `decision-ev_aaa44a46000c-RED.json` | PASS (warn: `signature`) | none |
+| `decision-<id>-GREEN.json` (committed: `ev_119d3385b4a5`) | PASS (warn: `signature`, unsigned) | none |
+| `decision-<id>-RED.json` (committed: `ev_505d70e52109`, an injected-secret decision, `why: secret`) | PASS (warn: `signature`) | none |
 | `decision-TAMPERED.json` | FAIL | `digest`, `verdict-match` |
 | `run-evidence-live.json` | PASS | none |
 | `run-evidence-FORGED.json` | FAIL | `structure`, `worm-path`, `worm-head`, `evidence-populated` |
