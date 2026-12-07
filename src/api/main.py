@@ -914,7 +914,9 @@ def gate_recheck(req: RecheckRequest, response: Response):
     )
     if result["verdict"] == "YELLOW" and trusted:
         result["verdict"] = "GREEN"
-        result["why"] = (result["why"] + ["recheck: verified remediation + full gate not RED"])[:8]
+        # The pending-remediation note described the YELLOW result this recheck replaces.
+        kept = [r for r in result["why"] if not r.startswith("remediation pending")]
+        result["why"] = (kept + ["recheck: verified remediation + full gate not RED"])[:8]
         result["evidence_id"] = make_evidence_id(req.diff, "GREEN")
         result["summary"] = result["advisory"] = None  # they described the YELLOW result
     elif result["verdict"] != "RED" and not trusted:

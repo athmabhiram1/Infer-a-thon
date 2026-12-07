@@ -327,3 +327,13 @@ def test_no_static_mounts_expose_repo_dirs():
     assert not [r for r in api.app.routes if type(r).__name__ == "Mount" and getattr(r, "name", "") == "static"]
     for path in ("/ledger/audit.jsonl", "/.env", "/evidence/evidence.json"):
         assert TestClient(api.app).get(path).status_code == 404
+
+
+def test_recheck_upgrade_drops_stale_remediation_pending_reason(monkeypatch):
+    pid = _verified_proposal_id(monkeypatch, QUARANTINE_DIFF)
+    body = TestClient(api.app).post("/gate/recheck", json={"diff": QUARANTINE_DIFF, "proposal_id": pid}).json()
+    assert body["verdict"] == "GREEN"
+    assert not any(r.startswith("remediation pending") for r in body["why"])
+    assert "recheck: verified remediation + full gate not RED" in body["why"]
+    assert any(r.startswith("quarantine") for r in body["why"])  # other reasons are kept
+
