@@ -8,8 +8,10 @@ import secrets
 import time
 from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field, model_validator
 
 from src.guard.policy import deterministic_veto
@@ -43,6 +45,32 @@ except Exception:
     _METRICS = False
 
 app = FastAPI(title="BatonGate")
+
+
+def _printable(value):
+    """Make a validation-error structure safe to serialise as UTF-8 JSON.
+
+    Echoed client input can hold lone surrogates (a JSON U+D800 escape is
+    accepted by the parser but cannot be encoded as UTF-8); echoing one would
+    turn a 422 into a 500.
+    """
+    if isinstance(value, str):
+        return value.encode("utf-8", "replace").decode("utf-8")
+    if isinstance(value, dict):
+        return {_printable(k): _printable(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_printable(v) for v in value]
+    return value
+
+
+@app.exception_handler(RequestValidationError)
+async def _validation_error(_request: Request, exc: RequestValidationError) -> JSONResponse:
+    try:
+        detail = _printable(jsonable_encoder(exc.errors()))
+    except Exception:
+        detail = [{"type": "value_error", "msg": "invalid request"}]
+    return JSONResponse(status_code=422, content={"detail": detail})
+
 app.include_router(sre_router)
 app.include_router(read_router)
 app.include_router(verify_router)

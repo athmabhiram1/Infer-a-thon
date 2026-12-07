@@ -404,7 +404,7 @@ async def verify(request: Request):
             return JSONResponse(status_code=413, content={"detail": "body exceeds 1 MB"})
     try:
         body = json.loads(bytes(raw).decode("utf-8"))
-    except (ValueError, UnicodeError):
+    except (ValueError, UnicodeError, RecursionError, MemoryError):
         return JSONResponse(status_code=400, content={"detail": "body is not valid JSON"})
     if not isinstance(body, dict):
         return JSONResponse(status_code=400, content={"detail": "body must be a JSON object"})
