@@ -11,20 +11,53 @@ import { ThemeToggle } from "./ThemeToggle";
 /** Full-screen sheet below 1024px, same grouping as the desktop nav. Esc closes, body scroll locked. */
 export function MobileMenu({ open, onClose, pathname }: { open: boolean; onClose: () => void; pathname: string }) {
   const closeRef = useRef<HTMLButtonElement | null>(null);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  // onClose is a new function on every header render: read it through a ref so a re-render
+  // does not re-run the effect below and pull focus back to the close button.
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  });
+  /** Esc / close button: close and give focus back to the menu button. */
+  const dismiss = () => {
+    onCloseRef.current();
+    document.querySelector<HTMLElement>('[aria-controls="mobile-menu"]')?.focus();
+  };
 
   useEffect(() => {
     if (!open) return;
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     closeRef.current?.focus();
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        onCloseRef.current();
+        document.querySelector<HTMLElement>('[aria-controls="mobile-menu"]')?.focus();
+        return;
+      }
+      if (e.key !== "Tab") return;
+      // aria-modal: keep Tab / Shift+Tab inside the sheet
+      const root = dialogRef.current;
+      if (!root) return;
+      const items = [...root.querySelectorAll<HTMLElement>("a[href], button:not([disabled])")];
+      if (items.length === 0) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      const inside = root.contains(document.activeElement);
+      if (e.shiftKey && (!inside || document.activeElement === first)) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && (!inside || document.activeElement === last)) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
     window.addEventListener("keydown", onKey);
     return () => {
       document.body.style.overflow = prev;
       window.removeEventListener("keydown", onKey);
     };
-  }, [open, onClose]);
-
+  }, [open]);
   if (!open) return null;
 
   const group = (title: string, items: readonly NavItem[]) => (
@@ -55,13 +88,13 @@ export function MobileMenu({ open, onClose, pathname }: { open: boolean; onClose
   );
 
   return (
-    <div id="mobile-menu" role="dialog" aria-modal="true" aria-label="Menu" className="fixed inset-0 z-[120] overflow-y-auto bg-bg lg:hidden">
+    <div ref={dialogRef} id="mobile-menu" role="dialog" aria-modal="true" aria-label="Menu" className="fixed inset-0 z-[120] overflow-y-auto bg-bg lg:hidden">
       <div className="container-page flex h-16 items-center justify-between border-b border-line">
         <span className="font-display text-[21px] font-bold">BatonGate</span>
         <button
           ref={closeRef}
           type="button"
-          onClick={onClose}
+          onClick={dismiss}
           aria-label="Close menu"
           className="inline-flex h-9 w-9 items-center justify-center rounded-sm border border-line"
         >
