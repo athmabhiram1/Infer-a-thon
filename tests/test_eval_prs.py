@@ -41,3 +41,8 @@ def test_offline_main_writes_report(tmp_path):
     row = next(r for r in rep["rows"] if r["id"] == "change.diff")
     assert row["actual"] == "YELLOW" and row["match"]
     assert os.path.isfile(tmp_path / "report.md")
+
+
+def test_live_default_url_matches_documented_api_port():
+    assert run_eval.DEFAULT_URL == "http://localhost:8000/gate"
+

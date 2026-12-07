@@ -5,7 +5,7 @@ with an offline guard stand-in ``{"guard_label": "safe"}``, so only the determin
 policy/AST path is measured. No SIE call is made.
 
 ``--live``: POST each diff to a running API (``--url`` / env ``BATONGATE_GATE_URL``,
-default http://localhost:8001/gate). No credentials are read or sent by this script.
+default http://localhost:8000/gate). No credentials are read or sent by this script.
 
 Only measured values are reported. Cost is reported only when the response carries
 ``cost_usd``; otherwise it is ``null`` (unknown). ``expected`` for PR fixtures comes
@@ -23,7 +23,7 @@ import urllib.error
 import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DEFAULT_URL = "http://localhost:8001/gate"
+DEFAULT_URL = "http://localhost:8000/gate"
 VERDICTS = ("GREEN", "YELLOW", "RED")
 
 

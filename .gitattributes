@@ -1,0 +1,4 @@
+# Shell scripts and Makefile must stay LF even with core.autocrlf=true on Windows.
+*.sh text eol=lf
+Makefile text eol=lf
+Dockerfile text eol=lf
