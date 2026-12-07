@@ -27,7 +27,6 @@ export function SourceLine({
         onClick={stop ? onClick : undefined}
         onKeyDown={stop ? (e) => e.stopPropagation() : undefined}
         className="text-accent underline underline-offset-4"
-        aria-label={`Source: ${source.owner}/${source.repo} pull request ${source.number} at ${source.head_sha.slice(0, 7)}, opens GitHub in a new tab`}
       >
         {source.owner}/{source.repo}#{source.number} @ {source.head_sha.slice(0, 7)}
       </a>

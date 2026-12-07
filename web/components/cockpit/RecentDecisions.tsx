@@ -21,7 +21,18 @@ export function RecentDecisions({ refreshKey }: { refreshKey: number }) {
     if (refreshKey > 0) refresh();
   }, [refreshKey, refresh]);
 
-  const entries = useMemo(() => (data?.ok ? [...data.data].reverse() : []), [data]);
+  // Identical inputs give identical evidence ids, so row identity is id + occurrence number (counted oldest first).
+  const entries = useMemo(() => {
+    if (!data?.ok) return [];
+    const seen = new Map<string, number>();
+    return data.data
+      .map((e) => {
+        const n = (seen.get(e.id) ?? 0) + 1;
+        seen.set(e.id, n);
+        return { ...e, rid: `${e.id}#${n}` };
+      })
+      .reverse();
+  }, [data]);
   const stats = useMemo(
     () => ({
       count: entries.length,
@@ -30,7 +41,7 @@ export function RecentDecisions({ refreshKey }: { refreshKey: number }) {
     }),
     [entries],
   );
-  const selectedId = selected ?? entries[0]?.id ?? null;
+  const selectedId = selected ?? entries[0]?.rid ?? null;
 
   return (
     <section aria-labelledby="recent-h" className="border-t border-line pt-6">
@@ -65,16 +76,16 @@ export function RecentDecisions({ refreshKey }: { refreshKey: number }) {
             </THead>
             <TBody>
               {entries.map((e, i) => {
-                const open = expanded === e.id;
+                const open = expanded === e.rid;
                 return (
-                  <Fragment key={`${e.id}-${i}`}>
+                  <Fragment key={e.rid}>
                     <TR
                       verdict={e.verdict}
-                      selected={selectedId === e.id}
+                      selected={selectedId === e.rid}
                       expanded={open}
                       onClick={() => {
-                        setSelected(e.id);
-                        setExpanded(open ? null : e.id);
+                        setSelected(e.rid);
+                        setExpanded(open ? null : e.rid);
                       }}
                       aria-label={`${e.verdict ?? "unknown"} ${e.id}. ${open ? "Collapse" : "Expand"} details`}
                     >
