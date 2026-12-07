@@ -2,7 +2,7 @@
 
 Everything needed to record the submission video, in one folder. Windows + PowerShell 5. Run commands from the **repo root** of this worktree.
 
-**Ports.** The defaults are API **8000** and web **3000**, and every script works with no flags. If either port is taken on your machine (on the author's machine another project once held 3000), pass `-ApiPort 8001` and/or `-WebPort 3200` to the scripts (`00-preflight.ps1`, `01-start.ps1`, `02-make-bundles.ps1`, `03-sie-proof.ps1`) and change the URLs in `SCRIPT.md`. The web app proxies to the API port it was **built** with, so rebuild the web app (`01-start.ps1 -RebuildWeb`) if you move the API.
+**Ports.** The defaults are API **8000** and web **3000**, and every script works with no flags. If either port is taken on your machine (on the author's machine another project once held 3000), pass `-ApiPort 8001` and/or `-WebPort 3200` to the scripts (`00-preflight.ps1` and `01-start.ps1` take both; `02-make-bundles.ps1` and `03-sie-proof.ps1` take `-ApiPort` only) and change the URLs in `SCRIPT.md`. The web app proxies to the API port it was **built** with, so rebuild the web app (`01-start.ps1 -RebuildWeb`) if you move the API.
 
 ## What is in here
 

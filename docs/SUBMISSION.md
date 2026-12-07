@@ -28,6 +28,7 @@ Measured on 2026-12-06 (API in Docker, SIE Serverless): prewarm of 6 models, `/h
 ```powershell
 Copy-Item .env.example .env            # set SIE_API_KEY in .env, do not show it
 docker compose up -d --build api       # API on http://localhost:8000 (BATONGATE_API_PORT to change)
+py -3.12 -m pip install -r requirements.txt  # host prewarm needs sie-sdk; or run the compose prewarm service instead (no host Python)
 python scripts/prewarm.py              # after every API restart; set BATONGATE_HEALTHZ_URL if the port is not 8000
 cd web; npm install; $env:BATONGATE_API_URL='http://localhost:8000'; npm run build; npm run start   # http://localhost:3000 (another app may hold 3000: npm run start -- -p 3200)
 powershell -ExecutionPolicy Bypass -File demo\00-preflight.ps1    # read-only readiness table
@@ -41,7 +42,7 @@ make freeze                            # LAST, after all commits; commit only fr
 make verify                            # red until ledger/audit.jsonl and evidence/evidence.json exist (make evidence)
 ```
 
-`demo/README.md` has the default ports (API 8000, web 3000; every script takes `-ApiPort`/`-WebPort` if yours are taken), the recording order and troubleshooting. `docs/RUNBOOK.md` has port, env and Docker details. `GITHUB_TOKEN` is optional (raises the PR-by-link limit from 60 to 5,000 requests per hour).
+`demo/README.md` has the default ports (API 8000, web 3000; `00-preflight.ps1` and `01-start.ps1` take `-ApiPort`/`-WebPort` if yours are taken, `02-make-bundles.ps1` and `03-sie-proof.ps1` take `-ApiPort` only), the recording order and troubleshooting. `docs/RUNBOOK.md` has port, env and Docker details. Full-stack alternative to the host web build above: `docker compose up -d --build` starts api + one-shot prewarm + web (`BATONGATE_WEB_PORT` for the web host port, `BATONGATE_API_URL` is baked at web build time). Non-default API ports: `gate_ci` via `--endpoint` / `BATONGATE_URL` (full `/gate` URL, e.g. `http://localhost:8001/gate`), `run_eval.py --live` via `--url` / `BATONGATE_GATE_URL`, `90sec.sh` via `BASE=http://localhost:8001`. `GITHUB_TOKEN` is optional (raises the PR-by-link limit from 60 to 5,000 requests per hour).
 
 ## 4. TODO for the human
 

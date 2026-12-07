@@ -9,7 +9,7 @@ cd web
 npm install
 npm run dev          # http://localhost:3000
 # or
-npm run build; npm start
+npm run build; npm run start
 ```
 
 The browser only calls same-origin `/api/gate/*`. `next.config.ts` rewrites that to the API.
@@ -19,7 +19,7 @@ The browser only calls same-origin `/api/gate/*`. `next.config.ts` rewrites that
 | `BATONGATE_API_URL` | server only (read when `next dev` / `next build` starts) | `http://localhost:8000` | Target of the `/api/gate/*` rewrite |
 
 `next start` bakes rewrites at build time, so set `BATONGATE_API_URL` before `npm run build`.
-The server-rendered `/decision/[id]` page also reads it at runtime, so set it for `npm start` too (otherwise it falls back to `http://localhost:8000`, which is wrong if your API runs on another port, and shows the API as offline).
+The server-rendered `/decision/[id]` page also reads it at runtime, so set it for `npm run start` too (otherwise it falls back to `http://localhost:8000`, which is wrong if your API runs on another port, and shows the API as offline).
 No secrets belong in the web app.
 
 ## Checks

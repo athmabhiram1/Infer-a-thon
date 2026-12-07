@@ -31,6 +31,40 @@ services:
       start_period: 20s
     restart: unless-stopped
 
+  # One-shot SIE prewarm: warms configured models against the healthy api,
+  # then exits. Spends Serverless credits — run explicitly when wanted.
+  prewarm:
+    build: .
+    command: ["python", "scripts/prewarm.py"]
+    depends_on:
+      api:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      BATONGATE_HEALTHZ_URL: http://api:8000/healthz
+      SIE_BASE_URL: ${BATONGATE_SIE_BASE_URL:-}
+    volumes:
+      - ./logs:/app/logs
+    restart: "no"
+
+  # Next.js standalone UI. Same-origin /api/gate/* is proxied server-side to
+  # the api (BATONGATE_API_URL is baked at build time, non-secret). Starts
+  # once the api is healthy; intentionally NOT gated on prewarm completion.
+  web:
+    build:
+      context: ./web
+      args:
+        BATONGATE_API_URL: ${BATONGATE_API_URL:-http://api:8000}
+    ports:
+      - "${BATONGATE_WEB_PORT:-3000}:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      BATONGATE_API_URL: http://api:8000
+    restart: unless-stopped
+
   sie:
     profiles: ["local-sie"]
     image: ghcr.io/superlinked/sie-server:latest-cpu-default

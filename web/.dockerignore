@@ -1,0 +1,8 @@
+# Build context is ./web (root .dockerignore does not apply here).
+# Keep secrets and build noise out of the image; standalone output must not
+# bake in .env files (runtime env provides secrets instead).
+node_modules
+.next*
+.shots
+*.log
+.env*

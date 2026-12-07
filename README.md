@@ -1,11 +1,11 @@
-﻿# BatonGate: SIE-native deterministic PR policy gate + explainer (Track 2)
-
-*Every merge is a handoff. BatonGate checks the baton before it passes.*
-
-Workflow: a reviewer opens a pull request on a large real-world repository (the demo diffs come from fastapi/fastapi, stored under `fixtures/prs/` with URL, fetch date and sha256 in `fixtures/prs/manifest.json`); today they eyeball the diff, guess the blast radius, and hope CI catches what they missed. BatonGate does that triage deterministically instead.
+﻿Workflow: a reviewer opens a pull request on a large real-world repository (the demo diffs come from fastapi/fastapi, stored under `fixtures/prs/` with URL, fetch date and sha256 in `fixtures/prs/manifest.json`); today they eyeball the diff, guess the blast radius, and hope CI catches what they missed. BatonGate does that triage deterministically instead.
 Input: a unified PR diff, or a GitHub PR link, via `POST /gate`.
 Action: returns GREEN / YELLOW / RED with reasons, route hints, and observed provider metering when available. Missing measurements remain unknown. Remediation and SRE routes are bounded, dry-run-first flows.
 Proof: every verdict is appended to a hash-chained ledger. The Verify page and `POST /v1/verify` check a downloaded decision bundle against that ledger on the server. `make verify` and the test suite check the repository. Demo claims must be backed by the live API response or a labeled synthetic replay.
+
+# BatonGate: SIE-native deterministic PR policy gate + explainer (Track 2)
+
+*Every merge is a handoff. BatonGate checks the baton before it passes.*
 
 Superlinked has permission to republish this project as an example.
 
@@ -81,7 +81,7 @@ Demo kit (`demo/`, Windows PowerShell): `demo/01-start.ps1` starts API and web, 
 
 Offline helpers (no key or network): `python scripts/run_eval.py` (offline eval), `python scripts/demo.py` (`make demo`, offline local-policy simulation over 3 fixtures). With the API running: `python scripts/run_eval.py --live`.
 
-`docker compose down` stops the stack. The default Docker stack is the `api` service only. The CPU `sie` service (`ghcr.io/superlinked/sie-server`) is behind the optional `local-sie` profile and cannot run the 4B+ models.
+`docker compose down` stops the stack. Bare `docker compose up` starts `api`, `web`, and the one-shot `prewarm` (which warms SIE models against the healthy API, then exits). The CPU `sie` service stays behind the optional `local-sie` profile and cannot run the 4B+ models.
 
 ## Verification
 
@@ -141,7 +141,7 @@ The labels are ours and partly synthetic, and some were corrected during the pro
 ## CI verdict hook
 
 Run the local gate as an exit-code check. It prints the verdict and evidence ID,
-not the submitted diff. Set `BATONGATE_URL` to override the default endpoint.
+not the submitted diff. Set `BATONGATE_URL` (full `/gate` URL, e.g. `http://localhost:8000/gate`) to override the default endpoint.
 
 ```bash
 git diff origin/main...HEAD | python scripts/gate_ci.py -

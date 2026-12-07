@@ -5,6 +5,9 @@
 const API_URL = (process.env.BATONGATE_API_URL ?? "http://localhost:8000").replace(/\/+$/, "");
 
 const nextConfig: NextConfig = {
+  // Standalone output for the production Docker image (web/Dockerfile runner
+  // serves .next/standalone/server.js). Build-time only; no secrets here.
+  output: "standalone",
   // Parallel agents/dev servers can use their own build dir: NEXT_DIST_DIR=.next-cockpit
   distDir: process.env.NEXT_DIST_DIR ?? ".next",
   reactStrictMode: true,
