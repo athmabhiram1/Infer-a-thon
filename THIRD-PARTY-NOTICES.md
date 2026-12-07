@@ -43,6 +43,7 @@ not re-verified against the npm registry in the 2026-12 truth pass. Run `npx lic
 before redistribution.
 - `next`, `react`, `react-dom`, `tailwindcss`, `@tailwindcss/postcss`, `clsx`, `tailwind-merge` — MIT
 - `typescript`, `playwright` (dev only, used for screenshots) — Apache-2.0
+- `@types/node`, `@types/react`, `@types/react-dom` (dev only, type definitions from DefinitelyTyped) — MIT
 - Transitive npm packages are not individually audited here.
 
 ## Binaries: scope in this repository
