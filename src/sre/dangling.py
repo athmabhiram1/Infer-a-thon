@@ -61,7 +61,7 @@ def _load_yaml_objects(content: str, label: str) -> list[dict[str, Any]]:
         raise ValueError(f"{label} YAML exceeds {MAX_INVENTORY_BYTES} bytes")
     try:
         documents = list(yaml.safe_load_all(content))
-    except yaml.YAMLError as exc:
+    except Exception as exc:  # YAMLError, RecursionError, MemoryError: fail closed (RED)
         raise ValueError(f"{label} YAML is invalid") from exc
 
     objects: list[dict[str, Any]] = []
