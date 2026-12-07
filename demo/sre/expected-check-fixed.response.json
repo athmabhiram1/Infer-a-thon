@@ -1,0 +1,1 @@
+{"evidence_id":"ev_sre_6633a0d0073b216f","verdict":"GREEN","findings":[{"webhook":"guard.example.test","missing_backend":false,"failure_policy":"Fail","cert_ok":true,"blast_radius_rules":[],"excluded":false,"verdict":"GREEN","reasons":[],"parse_error":null}],"dry_run":{"applied":false,"actions":[]}}

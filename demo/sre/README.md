@@ -1,38 +1,63 @@
-# SRE sample (synthetic)
+# SRE sample (synthetic): broken to RED, fixed to GREEN
 
-| File | Copied from | Content |
-|---|---|---|
-| `webhook.yaml` | `fixtures/webhooks/validating-deleted.yaml` | `ValidatingWebhookConfiguration` `guard-webhook`, webhook `guard.example.test`, `failurePolicy: Fail`, backend service `default/guard-svc`, valid test CA bundle |
-| `services.yaml` | `fixtures/inventory/services.yaml` | empty `List` (the `guard-svc` Service is gone) |
-| `endpointslices.yaml` | `fixtures/inventory/endpointslices.yaml` | empty `List` |
+Everything here is synthetic. No cluster is contacted. The page says "Read only. Nothing is applied to a cluster." and so should you.
 
-These are the same three texts the SRE page puts into its boxes when you press **Load synthetic sample** (`web/components/sre/sample.ts` copies them verbatim). All of it is synthetic. No cluster is contacted; the page says "Not a real cluster", and so should you.
+## The two pairs
 
-## Expected result (verified by a real `POST /sre/check` on 2026-12-06T11:53:08Z, HTTP 200)
+| Case | Webhook box | Services box | EndpointSlices box | `POST /sre/check` verdict |
+|---|---|---|---|---|
+| **Broken** | `webhook.yaml` | `services.yaml` (empty `List`) | `endpointslices.yaml` (empty `List`) | **RED**, `service default/guard-svc has no ready EndpointSlice address`, `missing_backend: yes` |
+| **Fixed** | `webhook.yaml` (unchanged) | `services-fixed.yaml` | `endpointslices-fixed.yaml` | **GREEN**, no reasons, `missing_backend: no`, dry-run "No fix proposed" |
 
-**RED**, evidence id `ev_sre_2c990e0923f10684` (this id is from the kit run; the page will show its own id for your check).
+| File | Origin |
+|---|---|
+| `webhook.yaml` | `fixtures/webhooks/validating-deleted.yaml`: `ValidatingWebhookConfiguration` `guard-webhook`, webhook `guard.example.test`, `failurePolicy: Fail`, backend `default/guard-svc`, valid test CA bundle |
+| `services.yaml`, `endpointslices.yaml` | `fixtures/inventory/services.yaml`, `endpointslices.yaml`: both empty (the Service is gone). Same text the page loads with **Load synthetic sample** (`web/components/sre/sample.ts`) |
+| `services-fixed.yaml` | `fixtures/inventory/services-ready.yaml`: the `guard-svc` Service restored (LF line endings) |
+| `endpointslices-fixed.yaml` | `fixtures/inventory/endpointslices-ready.yaml`: one EndpointSlice for `guard-svc` with a ready address `10.0.0.8` |
+| `expected-check.response.json`, `expected-check-fixed.response.json` | Real `POST /sre/check` responses (see below) |
 
+The "fix" is restoring the backend. The webhook itself is not edited. **Both** fixed files are needed: with the Service restored but no EndpointSlice, or a ready EndpointSlice but no Service, the verdict stays RED (both checked live on 2026-12-07).
+
+## Exact paste instructions for the SRE page (`/sre`)
+
+Broken case:
+1. Press **Load synthetic sample**. It fills all three boxes with the broken case.
+2. Press **Check webhooks**. RED, evidence id `ev_sre_2c990e0923f10684`, "DRY-RUN FIX . APPLIED: FALSE" with `set_failurePolicy = Ignore` and `remove_webhook_after_replacement (applied: false)`.
+
+Fixed case, straight after the broken one (the webhook box stays as it is):
+1. Click into the **Services YAML** box, `Ctrl+A`, paste the contents of `services-fixed.yaml`.
+2. Click into the **EndpointSlices YAML** box, `Ctrl+A`, paste the contents of `endpointslices-fixed.yaml`.
+   (Clipboard helpers, run in a terminal outside the recorded area: `powershell -File demo\04-clip.ps1 -What SreServices`, then `-What SreSlices`. Or `Get-Content -Raw demo\sre\services-fixed.yaml | Set-Clipboard`.)
+3. Press **Check webhooks**. Editing any box clears the old result, so the page asks again. GREEN, evidence id `ev_sre_6633a0d0073b216f`, and under Approval: "Nothing to approve. Every webhook checked has a ready backend."
+
+## Measured on the live stack (2026-12-07, API :8000, web :3000)
+
+Broken, `POST /sre/check` (HTTP 200): RED, `ev_sre_2c990e0923f10684`.
+Fixed, same endpoint (HTTP 200):
 ```json
-{"verdict":"RED",
- "findings":[{"webhook":"guard.example.test","missing_backend":true,"failure_policy":"Fail","cert_ok":true,
-              "blast_radius_rules":["policy-guard -> svc/guard-svc MISSING"],"excluded":false,"verdict":"RED",
-              "reasons":["service default/guard-svc has no ready EndpointSlice address"],"parse_error":null}],
- "dry_run":{"applied":false,"actions":[{"action":"set_failurePolicy","value":"Ignore"},
-                                       {"action":"remove_webhook_after_replacement","applied":false}]}}
+{"evidence_id":"ev_sre_6633a0d0073b216f","verdict":"GREEN","findings":[{"webhook":"guard.example.test","missing_backend":false,"failure_policy":"Fail","cert_ok":true,"blast_radius_rules":[],"excluded":false,"verdict":"GREEN","reasons":[],"parse_error":null}],"dry_run":{"applied":false,"actions":[]}}
 ```
+The evidence id is a digest of the input text. The fixed files have LF line endings and the browser textarea keeps LF, so the page shows the id above. If you paste CRLF text you get a different id (`ev_sre_ce90869f624b8dec` for the CRLF copy). Read the id off your screen.
 
-Full response: `expected-check.response.json`.
+Page timings in a Playwright dry-run: Check webhooks 0.2 to 0.4 s, fixed re-check 0.1 s. No SIE call is involved: the SRE verdict is deterministic Python on the pasted YAML.
 
-Say: a webhook with `failurePolicy: Fail` whose Service no longer exists blocks every pod create. The dry-run suggests two fixes and **applies nothing** (`applied:false`).
+## Approval (the second person) and what the re-gate really does
 
-## Approval (second step) needs two people configured in `.env`
-
-On this machine `POST /sre/approve` answers **HTTP 503** (approver not configured), so the page shows "Approval disabled". Either skip the approve beat, or enable it:
-
+Approval is enabled only when three values are in `.env`. Choose any values; the builder and approver ids must differ (same id is refused with 403):
 ```
-BATONGATE_BUILDER_ID=demo-builder
-BATONGATE_APPROVER_ID=demo-reviewer
-BATONGATE_APPROVER_TOKEN=<pick a long random string yourself>
+BATONGATE_BUILDER_ID=<any id, for example your-builder>
+BATONGATE_APPROVER_ID=<a different id>
+BATONGATE_APPROVER_TOKEN=<any long random string you choose>
 ```
+Then `docker compose up -d` from the repo root (this recreates the API container with the new variables) and run the prewarm again (`demo\01-start.ps1` does this). The page's "Approval disabled" message (HTTP 503) means these are not set in the container.
 
-The three values are placeholders, you choose them. Builder and approver ids must differ (same id is refused with 403). Then recreate the container from the project directory: `docker compose up -d api` (use the same `BATONGATE_API_PORT`), run `python scripts/prewarm.py` again (new startup id), and type the reviewer id and token into the two password boxes on the SRE page. Never open `.env` on camera. The approval token is single use and lives 120 seconds. After **Approve** the page re-gates; that re-gate path was **not** exercised in this session, so dry-run it yourself before promising it.
+On the page, under **Approval**: type the approver id and token into the two password boxes (they show dots; the page keeps them in memory only), press **Approve (single use)**, the ring counts down 120 s, then press **Re-gate**.
+
+What the re-gate means, honestly:
+- The approval token is bound to the digest of the exact input that was checked. Re-gate re-checks **that same input**, so it returns **the same verdict** (RED stays RED, same evidence id). It proves the approval was issued to a second identity, was single use and was bound to this evidence. It does **not** prove the webhook got fixed.
+- After Re-gate the page shows "Approval consumed. A new approval is needed for another re-gate." and both buttons are disabled. A reused token answers HTTP 403 "approval token already used" (visible only through the API). An unused approval expires after 120 s: the page shows EXPIRED and a **Reset** button.
+- Fixing is the separate step: paste the fixed manifests (above), **Check webhooks**, GREEN.
+- Known gap (not in the video): the approval grant is stored in the approvals database but is not an entry in the hash-chained ledger (denials are). Do not claim "who approved is in the ledger".
+
+Never open `.env` on camera. The token is a local throwaway; it must not appear in any file in `demo/`.
