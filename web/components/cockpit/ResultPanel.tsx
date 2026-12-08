@@ -13,6 +13,7 @@ import { AdvisoryBlock } from "./AdvisoryBlock";
 import { GhErrorView } from "./GhErrorView";
 import { SourceLine } from "./SourceLine";
 import { RemediationRow } from "./RemediationRow";
+import { AgentTraceRow } from "./AgentTraceRow";
 import { useIndicative } from "./ProgressLine";
 import type { Run } from "./useGateRun";
 

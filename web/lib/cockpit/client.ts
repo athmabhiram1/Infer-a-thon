@@ -2,7 +2,59 @@ import { API_BASE, parseGateVerdict, type ApiResult, type GateVerdict } from "@/
 
 /** Per-stage timing the API returns beside the verdict (response-only). lib/api.ts does not parse it, so it is read here. */
 export type GateStage = { name: string; ms: number | null; status: "passed" | "failed" | "skipped" | "unknown" };
-export type CockpitVerdict = GateVerdict & { stages: GateStage[] | null };
+export type AgentColor = "GREEN" | "YELLOW" | "RED";
+export type AgentStep = { step: number; tool: string; args: Record<string, unknown>; result_summary: string; ms: number | null };
+/** Advisory agent loop result. Python's verdict is final; this never changes it. */
+export type AgentLoop =
+  | { skipped: string }
+  | {
+      model: string;
+      trace: AgentStep[];
+      agent_proposed: AgentColor | null;
+      python_computed: AgentColor | null;
+      agreement: boolean | null;
+      citations: string[];
+      latency_ms: number | null;
+    };
+export type CockpitVerdict = GateVerdict & { stages: GateStage[] | null; agent_loop: AgentLoop | null };
+
+const COLORS = ["GREEN", "YELLOW", "RED"];
+function color(x: unknown): AgentColor | null {
+  return typeof x === "string" && COLORS.includes(x) ? (x as AgentColor) : null;
+}
+function num(x: unknown): number | null {
+  return typeof x === "number" && Number.isFinite(x) ? x : null;
+}
+function parseAgentLoop(raw: unknown): AgentLoop | null {
+  const o0 = raw && typeof raw === "object" ? (raw as Record<string, unknown>).agent_loop : null;
+  if (!o0 || typeof o0 !== "object" || Array.isArray(o0)) return null;
+  const o = o0 as Record<string, unknown>;
+  if (typeof o.skipped === "string") return { skipped: o.skipped };
+  if (!Array.isArray(o.trace) && typeof o.model !== "string") return null;
+  const trace: AgentStep[] = [];
+  (Array.isArray(o.trace) ? o.trace : []).forEach((e, i) => {
+    if (!e || typeof e !== "object") return;
+    const s = e as Record<string, unknown>;
+    if (typeof s.tool !== "string") return;
+    trace.push({
+      step: num(s.step) ?? i + 1,
+      tool: s.tool,
+      args: s.args && typeof s.args === "object" && !Array.isArray(s.args) ? (s.args as Record<string, unknown>) : {},
+      result_summary: typeof s.result_summary === "string" ? s.result_summary : "",
+      ms: num(s.ms),
+    });
+  });
+  trace.sort((a, b) => a.step - b.step);
+  return {
+    model: typeof o.model === "string" ? o.model : "",
+    trace,
+    agent_proposed: color(o.agent_proposed),
+    python_computed: color(o.python_computed),
+    agreement: typeof o.agreement === "boolean" ? o.agreement : null,
+    citations: Array.isArray(o.citations) ? o.citations.filter((c): c is string => typeof c === "string") : [],
+    latency_ms: num(o.latency_ms),
+  };
+}
 
 function parseStages(raw: unknown): GateStage[] | null {
   const list = raw && typeof raw === "object" ? (raw as Record<string, unknown>).stages : null;
@@ -25,7 +77,7 @@ function parseStages(raw: unknown): GateStage[] | null {
 /** The verdict inside a failed (503) response body, if any. */
 export function verdictFromBody(body: unknown): CockpitVerdict | null {
   const v = parseGateVerdict(body);
-  return v ? { ...v, stages: parseStages(body) } : null;
+  return v ? { ...v, stages: parseStages(body), agent_loop: parseAgentLoop(body) } : null;
 }
 
 /**
@@ -91,7 +143,7 @@ export async function callGate(req: GateRequest, signal: AbortSignal): Promise<G
       return { ok: false, status: res.status, offline: !parsed && res.status >= 500, error, body: parsed ? raw : null };
     }
     const base = parsed ? parseGateVerdict(raw) : null;
-    const data = base ? { ...base, stages: parseStages(raw) } : null;
+    const data = base ? { ...base, stages: parseStages(raw), agent_loop: parseAgentLoop(raw) } : null;
     if (!data) return { ok: false, status: res.status, offline: false, error: "unexpected response shape", body: raw };
     return { ok: true, status: res.status, data };
   } catch {
