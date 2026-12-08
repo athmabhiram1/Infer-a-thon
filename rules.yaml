@@ -24,6 +24,8 @@ thresholds:
   guard_injection_block: 0.72
   guard_pii_redact: 0.55
   leak_cosine: 0.92  # M2 leak scan: max cosine(patch, eval prompt/golden) above this = contaminated
+  decide_blocks_merge_max_p: 0.30  # advisory decide: merge_ready needs p(blocks_merge) <= this
+  decide_risk_max_level: 1.50  # advisory decide: expected risk level (1=low..3=high) must be <= this
 routing:
   top_k_retrieve: 100
   top_k_rerank: 10
