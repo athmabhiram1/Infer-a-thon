@@ -129,6 +129,7 @@ class GateVerdict(BaseModel):
     remediation: dict | None = None
     stages: list[dict] | None = None
     source: dict | None = None
+    agent_loop: dict | None = None
 
 
 class RecheckRequest(BaseModel):
@@ -375,6 +376,19 @@ def sie_decide(summary: dict) -> dict:
     return extras.default_decide(summary)
 
 
+def agent_loop_enabled() -> bool:
+    """BATONGATE_AGENT_LOOP: default on; "0"/"off"/"false"/"no" disables."""
+    return os.environ.get("BATONGATE_AGENT_LOOP", "on").strip().lower() not in (
+        "0", "off", "false", "no")
+def sie_agent_triage(diff: str, verdict: str, ctx: dict) -> dict:
+    """Production triage sidecar (annotate-only). Never raises, never sets verdict."""
+    if not agent_loop_enabled():
+        return {"skipped": "disabled"}
+    try:
+        from src.agent.triage import run_triage
+        return run_triage(diff, verdict, ctx)
+    except Exception as exc:  # noqa: BLE001
+        return {"skipped": f"{type(exc).__name__}"}
 def sie_guard(diff: str) -> dict:
     """Run the pinned PII extractor and generative guard via the SIE adapter."""
     from src.gate.freeze_leak import freeze_or_pass
@@ -447,7 +461,7 @@ def _run_guard(diff: str, guard_fn) -> tuple[dict, dict | None]:
 
 def build_verdict(diff: str, budget_cents: int = 20, sie_results: dict | None = None,
                   sie_request: dict | None = None, remediate_fn="auto", guard_fn=None,
-                  leak_fn=None, narrate_fn=None, decide_fn=None) -> dict:
+                  leak_fn=None, narrate_fn=None, decide_fn=None, agent_fn=None) -> dict:
     """Real pipeline: route_query (AST blast radius) -> policy.evaluate
     (fail-closed) -> remediate when YELLOW. Stamps served_by / cost / latency.
 
@@ -637,6 +651,20 @@ def build_verdict(diff: str, budget_cents: int = 20, sie_results: dict | None = 
     stages.append(advisory_stage)
     latency_ms = int((time.monotonic() - t0) * 1000)
     evidence_id = make_evidence_id(diff or "", color)
+    # Agentic triage sidecar: runs after the verdict is final and only annotates.
+    # ``color`` and everything above are never read back from the sidecar.
+    agent_block = None
+    if agent_fn is not None:
+        t_agent = time.monotonic()
+        try:
+            agent_block = agent_fn(diff or "", color, {
+                "sie_results": dict(sie_results) if isinstance(sie_results, dict) else None})
+            if not isinstance(agent_block, dict):
+                agent_block = {"skipped": "invalid_result"}
+        except Exception as exc:  # noqa: BLE001 - sidecar can never break the gate
+            agent_block = {"skipped": f"{type(exc).__name__}"}
+        stages.append(_stage("agent_loop", (time.monotonic() - t_agent) * 1000,
+                             "skipped" if "skipped" in agent_block else "passed"))
     return {
         "verdict": color,
         "route_source": "deterministic-veto" if local_veto is not None else "sie-guard",
@@ -652,6 +680,7 @@ def build_verdict(diff: str, budget_cents: int = 20, sie_results: dict | None = 
         "advisory": advisory,
         "remediation": remediation,
         "stages": stages,
+        "agent_loop": agent_block,
     }
 
 
@@ -816,6 +845,8 @@ def _finish(result: dict, diff: str, response: Response) -> GateVerdict:
         result["verdict"] = "RED"
         result["evidence_id"] = make_evidence_id(diff, "RED")
         result["why"] = (result["why"] + ["evidence write failed"])[:8]
+        if result.get("agent_loop") is not None:
+            result["agent_loop"] = {"skipped": "evidence_write_failed"}
         response.status_code = 503
     record_recent({
         "id": result["evidence_id"],
@@ -849,6 +880,7 @@ def _finish(result: dict, diff: str, response: Response) -> GateVerdict:
         remediation=result.get("remediation"),
         stages=result.get("stages"),
         source=result.get("source"),
+        agent_loop=result.get("agent_loop"),
     )
 
 
@@ -885,7 +917,8 @@ def gate(req: GateRequest, response: Response, request: Request):
     else:
         result = build_verdict(
             diff, req.budget_cents, guard_fn=sie_guard,
-            leak_fn=sie_leak, narrate_fn=sie_narrate, decide_fn=sie_decide)
+            leak_fn=sie_leak, narrate_fn=sie_narrate, decide_fn=sie_decide,
+            agent_fn=sie_agent_triage)
         if source is not None:
             result["source"] = source
     return _finish(result, diff, response)
