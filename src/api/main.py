@@ -23,6 +23,7 @@ from src.gate.metering import (
     sanitize_metering_call,
 )
 from src.gate import pipeline_extras as extras
+from src.gate import comment_log
 from src.sre.api import router as sre_router
 from src.api.read_routes import router as read_router
 from src.api.verify_routes import router as verify_router
@@ -130,6 +131,7 @@ class GateVerdict(BaseModel):
     stages: list[dict] | None = None
     source: dict | None = None
     agent_loop: dict | None = None
+    would_post: str | None = None
 
 
 class RecheckRequest(BaseModel):
@@ -899,6 +901,15 @@ def _not_ready_result(diff: str) -> dict:
     }
 
 
+@app.get("/v1/comments/{evidence_id}")
+def get_comment(evidence_id: str):
+    """Dry-run PR comment markdown for an evidence id (strict id format; 404 otherwise)."""
+    md = comment_log.read_comment_log(evidence_id)
+    if md is None:
+        raise HTTPException(status_code=404, detail="comment not found")
+    return Response(content=md, media_type="text/markdown; charset=utf-8")
+
+
 @app.post("/gate", response_model=GateVerdict)
 def gate(req: GateRequest, response: Response, request: Request):
     status = _current_prewarm_status()
@@ -921,7 +932,10 @@ def gate(req: GateRequest, response: Response, request: Request):
             agent_fn=sie_agent_triage)
         if source is not None:
             result["source"] = source
-    return _finish(result, diff, response)
+    out = _finish(result, diff, response)
+    # Dry-run comment log: after verdict and ledger are final; display-only.
+    out.would_post = comment_log.would_post(out.model_dump(exclude={"would_post"}))
+    return out
 
 
 @app.post("/gate/recheck", response_model=GateVerdict)

@@ -16,7 +16,7 @@ export type AgentLoop =
       citations: string[];
       latency_ms: number | null;
     };
-export type CockpitVerdict = GateVerdict & { stages: GateStage[] | null; agent_loop: AgentLoop | null };
+export type CockpitVerdict = GateVerdict & { stages: GateStage[] | null; agent_loop: AgentLoop | null; would_post: string | null };
 
 const COLORS = ["GREEN", "YELLOW", "RED"];
 function color(x: unknown): AgentColor | null {
@@ -56,6 +56,11 @@ function parseAgentLoop(raw: unknown): AgentLoop | null {
   };
 }
 
+/** Dry-run PR comment markdown; absent or non-string means none. */
+function parseWouldPost(raw: unknown): string | null {
+  const w = raw && typeof raw === "object" ? (raw as Record<string, unknown>).would_post : null;
+  return typeof w === "string" && w.length > 0 ? w : null;
+}
 function parseStages(raw: unknown): GateStage[] | null {
   const list = raw && typeof raw === "object" ? (raw as Record<string, unknown>).stages : null;
   if (!Array.isArray(list)) return null;
@@ -77,7 +82,7 @@ function parseStages(raw: unknown): GateStage[] | null {
 /** The verdict inside a failed (503) response body, if any. */
 export function verdictFromBody(body: unknown): CockpitVerdict | null {
   const v = parseGateVerdict(body);
-  return v ? { ...v, stages: parseStages(body), agent_loop: parseAgentLoop(body) } : null;
+  return v ? { ...v, stages: parseStages(body), agent_loop: parseAgentLoop(body), would_post: parseWouldPost(body) } : null;
 }
 
 /**
@@ -143,7 +148,7 @@ export async function callGate(req: GateRequest, signal: AbortSignal): Promise<G
       return { ok: false, status: res.status, offline: !parsed && res.status >= 500, error, body: parsed ? raw : null };
     }
     const base = parsed ? parseGateVerdict(raw) : null;
-    const data = base ? { ...base, stages: parseStages(raw), agent_loop: parseAgentLoop(raw) } : null;
+    const data = base ? { ...base, stages: parseStages(raw), agent_loop: parseAgentLoop(raw), would_post: parseWouldPost(raw) } : null;
     if (!data) return { ok: false, status: res.status, offline: false, error: "unexpected response shape", body: raw };
     return { ok: true, status: res.status, data };
   } catch {

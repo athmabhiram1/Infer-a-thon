@@ -14,6 +14,7 @@ import { GhErrorView } from "./GhErrorView";
 import { SourceLine } from "./SourceLine";
 import { RemediationRow } from "./RemediationRow";
 import { AgentTraceRow } from "./AgentTraceRow";
+import { WouldPostRow } from "./WouldPostRow";
 import { useIndicative } from "./ProgressLine";
 import type { Run } from "./useGateRun";
 
@@ -120,6 +121,7 @@ export function ResultPanel({
         </dl>
         <AdvisoryBlock summary={v.summary} advisory={v.advisory} />
         {v.remediation && <RemediationRow remediation={v.remediation} busy={false} onRecheck={onRecheck} />}
+        <WouldPostRow markdown={v.would_post} />
       </div>
     );
   } else if (run.phase === "offline" || (run.phase === "idle" && apiOffline)) {
