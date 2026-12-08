@@ -1,0 +1,327 @@
+"""Offline tests for the agentic triage sidecar (tools + loop). Fake client only."""
+import json
+import os
+import sys
+import time
+
+import pytest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+
+from src.agent import tools as agent_tools  # noqa: E402
+from src.agent import triage  # noqa: E402
+
+CLEAN_DIFF = """diff --git a/pkg/util.py b/pkg/util.py
+--- a/pkg/util.py
++++ b/pkg/util.py
+@@ -1,3 +1,4 @@
+ def helper(x):
++    y = x + 1
+     return x
+"""
+DOCS_DIFF = """diff --git a/docs/readme.md b/docs/readme.md
+--- a/docs/readme.md
++++ b/docs/readme.md
+@@ -1,1 +1,2 @@
+ hello
++world
+"""
+AUTH_DIFF = """diff --git a/app/auth/login.py b/app/auth/login.py
+--- a/app/auth/login.py
++++ b/app/auth/login.py
+@@ -1,2 +1,3 @@
+ def login(u):
++    return True
+     return False
+"""
+
+
+@pytest.fixture(autouse=True)
+def _fresh_cache():
+    triage.clear_cache()
+    yield
+    triage.clear_cache()
+
+
+def tool_call(name, args=None, raw=None, call_id="c1"):
+    return {"choices": [{"finish_reason": "tool_calls", "message": {
+        "role": "assistant", "content": None, "tool_calls": [{
+            "id": call_id, "type": "function", "function": {
+                "name": name,
+                "arguments": raw if raw is not None else json.dumps(args or {})}}]}}]}
+
+
+def text_reply(text=""):
+    return {"choices": [{"finish_reason": "stop", "message": {"role": "assistant", "content": text}}]}
+
+
+def submit(verdict):
+    return tool_call("submit_verdict", {"verdict": verdict, "reason": "x"})
+
+
+class FakeClient:
+    """Scripted ``chat_completions``; entries may be responses, exceptions or callables."""
+
+    def __init__(self, script):
+        self.script = list(script)
+        self.calls = []
+
+    def chat_completions(self, model, messages, **kw):
+        self.calls.append({"model": model, "messages": json.loads(json.dumps(messages)), **kw})
+        if not self.script:
+            raise AssertionError("unexpected extra chat call")
+        item = self.script.pop(0)
+        if isinstance(item, Exception):
+            raise item
+        return item() if callable(item) else item
+
+
+CTX = {"sie_results": {"guard_label": "safe", "reasons": [], "redacted_text": CLEAN_DIFF},
+       "eval_set": []}
+
+
+# --- tools -----------------------------------------------------------------
+
+def test_seven_tools_with_openai_schemas():
+    schemas = agent_tools.tool_schemas()
+    names = [s["function"]["name"] for s in schemas]
+    assert names == ["changed_files", "classify_paths", "blast_radius", "check_pii",
+                     "guard_vote", "find_duplicate", "map_tests"]
+    for s in schemas:
+        assert s["type"] == "function"
+        assert len(s["function"]["description"]) > 40
+        assert s["function"]["parameters"]["type"] == "object"
+
+
+def test_tool_dispatch_wraps_existing_functions():
+    ctx = {"diff": AUTH_DIFF, "sie_results": {"guard_label": "unsafe", "reasons": ["pii_redacted"],
+                                              "redacted_text": "x"}, "eval_set": []}
+    cf = agent_tools.run_tool("changed_files", {}, ctx)
+    assert cf["count"] == 1 and cf["files"][0]["path"] == "app/auth/login.py"
+    assert cf["files"][0]["added"] == 1
+    assert agent_tools.run_tool("classify_paths", {}, ctx)["classes"] == {"app/auth/login.py": "auth"}
+    assert agent_tools.run_tool("classify_paths", {"paths": ["docs/a.md"]}, ctx)["classes"] == {
+        "docs/a.md": "docs"}
+    br = agent_tools.run_tool("blast_radius", {}, ctx)
+    assert "login" in br["changed_funcs"]
+    assert agent_tools.run_tool("guard_vote", {}, ctx) == {"label": "unsafe"}
+    assert agent_tools.run_tool("check_pii", {}, ctx)["pii_found"] is True
+    assert agent_tools.run_tool("find_duplicate", {}, ctx)["verbatim_hits"] == 0
+    mt = agent_tools.run_tool("map_tests", {}, ctx)
+    assert mt["source_without_tests"] is True and mt["tests"]
+
+
+def test_find_duplicate_detects_verbatim_test_string():
+    test_str = "assert compute_total(cart) == 4242424242"
+    diff = ("diff --git a/x.py b/x.py\n--- a/x.py\n+++ b/x.py\n@@ -1 +1,2 @@\n a\n+"
+            + test_str + "\n")
+    ctx = {"diff": diff, "eval_set": [{"id": "e1", "tests": [test_str], "golden_patch": ""}]}
+    out = agent_tools.run_tool("find_duplicate", {}, ctx)
+    assert out["verbatim_hits"] == 1 and out["hits"][0]["eval_id"] == "e1"
+
+
+def test_check_pii_never_returns_values():
+    ctx = {"diff": "a@b.com", "sie_results": {"guard_label": "safe", "reasons": ["pii_redacted"],
+                                              "redacted_text": "[REDACTED]"}}
+    out = json.dumps(agent_tools.run_tool("check_pii", {}, ctx))
+    assert "a@b.com" not in out and '"frozen": true' in out
+
+
+def test_tool_arg_validation():
+    with pytest.raises(agent_tools.ToolArgError):
+        agent_tools.run_tool("changed_files", {"bogus": 1}, {"diff": CLEAN_DIFF})
+    with pytest.raises(agent_tools.ToolArgError):
+        agent_tools.run_tool("classify_paths", {"paths": "nope"}, {"diff": CLEAN_DIFF})
+    with pytest.raises(agent_tools.ToolArgError):
+        agent_tools.run_tool("rm_rf", {}, {"diff": CLEAN_DIFF})
+
+
+# --- loop ------------------------------------------------------------------
+
+def test_happy_path_two_tools_then_submit():
+    client = FakeClient([tool_call("classify_paths"), tool_call("map_tests"), submit("YELLOW")])
+    res = triage.run_triage(CLEAN_DIFF, "YELLOW", CTX, client=client)
+    assert [t["tool"] for t in res["trace"]] == ["classify_paths", "map_tests", "submit_verdict"]
+    assert [t["step"] for t in res["trace"]] == [1, 2, 3]
+    assert res["agent_proposed"] == "YELLOW" and res["python_computed"] == "YELLOW"
+    assert res["agreement"] is True
+    assert res["model"] == "Qwen/Qwen3.5-4B"
+    assert set(res) == {"model", "trace", "agent_proposed", "python_computed",
+                        "agreement", "citations", "latency_ms"}
+    assert all({"step", "tool", "args", "result_summary", "ms"} <= set(t) for t in res["trace"])
+    assert res["citations"] and res["citations"][0].startswith("classify_paths:")
+    first, second, third = client.calls
+    assert first["tool_choice"] == "auto" and first["temperature"] == 0
+    assert first["parallel_tool_calls"] is False
+    assert len(first["tools"]) == 8  # 7 tools + submit_verdict
+    # tool observation fed back with tool_call_id
+    assert second["messages"][-1]["role"] == "tool" and second["messages"][-1]["tool_call_id"] == "c1"
+    # final step offers only submit_verdict, required
+    assert [t["function"]["name"] for t in third["tools"]] == ["submit_verdict"]
+    assert third["tool_choice"] == "required"
+
+
+def test_different_diffs_different_tool_order():
+    c1 = FakeClient([tool_call("classify_paths"), tool_call("map_tests"), submit("GREEN")])
+    c2 = FakeClient([tool_call("check_pii"), tool_call("find_duplicate"), submit("RED")])
+    r1 = triage.run_triage(CLEAN_DIFF, "GREEN", CTX, client=c1)
+    r2 = triage.run_triage(DOCS_DIFF, "RED", CTX, client=c2)
+    assert [t["tool"] for t in r1["trace"][:2]] != [t["tool"] for t in r2["trace"][:2]]
+
+
+def test_two_call_cap_third_tool_request_is_skipped():
+    client = FakeClient([tool_call("changed_files"), tool_call("classify_paths"),
+                         tool_call("map_tests"), tool_call("map_tests")])
+    res = triage.run_triage(CLEAN_DIFF, "GREEN", CTX, client=client)
+    assert "skipped" in res
+    assert len(client.calls) == 4  # 2 tools, final step + its single retry; no 3rd tool ran
+    assert all(c["tool_choice"] == "required" for c in client.calls[2:])
+
+
+def test_model_may_stop_early_with_submit():
+    client = FakeClient([tool_call("guard_vote"), submit("GREEN")])
+    res = triage.run_triage(CLEAN_DIFF, "GREEN", CTX, client=client)
+    assert [t["tool"] for t in res["trace"]] == ["guard_vote", "submit_verdict"]
+    assert len(client.calls) == 2
+
+
+def test_text_stop_forces_submit_step():
+    client = FakeClient([tool_call("guard_vote"), text_reply("done"), submit("GREEN")])
+    res = triage.run_triage(CLEAN_DIFF, "GREEN", CTX, client=client)
+    assert res["agent_proposed"] == "GREEN"
+    assert client.calls[2]["tool_choice"] == "required"
+
+
+def test_first_step_falls_back_to_required():
+    client = FakeClient([text_reply("thinking"), tool_call("changed_files"), submit("GREEN")])
+    res = triage.run_triage(CLEAN_DIFF, "GREEN", CTX, client=client)
+    assert res["agent_proposed"] == "GREEN"
+    assert [c["tool_choice"] for c in client.calls[:2]] == ["auto", "required"]
+
+
+def test_no_tool_call_even_when_required_is_skipped():
+    client = FakeClient([text_reply("a")] * 4)
+    res = triage.run_triage(CLEAN_DIFF, "GREEN", CTX, client=client)
+    assert res == {"skipped": "no_tool_call"}
+
+
+def test_final_json_text_verdict_accepted():
+    client = FakeClient([tool_call("guard_vote"), tool_call("changed_files"),
+                         text_reply('<think>x</think>{"verdict": "RED"}')])
+    res = triage.run_triage(CLEAN_DIFF, "RED", CTX, client=client)
+    assert res["agent_proposed"] == "RED"
+
+
+def test_timeout_is_skipped(monkeypatch):
+    monkeypatch.setattr(triage, "CALL_TIMEOUT_S", 0.05)
+    client = FakeClient([lambda: time.sleep(0.5) or submit("GREEN")] * 2)
+    t = time.monotonic()
+    res = triage.run_triage(CLEAN_DIFF, "GREEN", CTX, client=client)
+    assert res == {"skipped": "call_timeout"}
+    assert time.monotonic() - t < 0.4
+
+
+def test_wall_clock_budget_is_skipped(monkeypatch):
+    monkeypatch.setattr(triage, "WALL_TIMEOUT_S", 0.0)
+    res = triage.run_triage(CLEAN_DIFF, "GREEN", CTX, client=FakeClient([submit("GREEN")]))
+    assert res == {"skipped": "wall_timeout"}
+
+
+def test_tool_timeout_is_skipped(monkeypatch):
+    monkeypatch.setattr(triage, "CALL_TIMEOUT_S", 0.05)
+    slow = agent_tools.AgentTool("guard_vote", "d" * 50, agent_tools._NO_ARGS,
+                                 lambda a, c: time.sleep(0.5) or {})
+    monkeypatch.setitem(agent_tools.TOOLS_BY_NAME, "guard_vote", slow)
+    client = FakeClient([tool_call("guard_vote")] * 2)
+    res = triage.run_triage(CLEAN_DIFF, "GREEN", CTX, client=client)
+    assert res["skipped"].startswith("tool_timeout")
+
+
+def test_malformed_args_skipped_after_one_retry():
+    client = FakeClient([tool_call("guard_vote", raw="{not json")] * 2)
+    res = triage.run_triage(CLEAN_DIFF, "GREEN", CTX, client=client)
+    assert res["skipped"].startswith("malformed_tool_args")
+    assert len(client.calls) == 2
+
+
+def test_malformed_args_retry_can_recover():
+    client = FakeClient([tool_call("guard_vote", raw="{not json"), tool_call("guard_vote"),
+                         submit("GREEN")])
+    res = triage.run_triage(CLEAN_DIFF, "GREEN", CTX, client=client)
+    assert res["agent_proposed"] == "GREEN"
+
+
+def test_schema_invalid_args_and_unknown_tool_skipped():
+    res = triage.run_triage(CLEAN_DIFF, "GREEN", CTX, client=FakeClient(
+        [tool_call("changed_files", {"x": 1})] * 2))
+    assert res["skipped"].startswith("bad_tool_args")
+    triage.clear_cache()
+    res = triage.run_triage(CLEAN_DIFF, "GREEN", CTX, client=FakeClient(
+        [tool_call("delete_everything")] * 2))
+    assert res["skipped"].startswith("unknown_tool")
+
+
+def test_invalid_verdict_value_skipped():
+    client = FakeClient([submit("PURPLE")] * 2)
+    assert triage.run_triage(CLEAN_DIFF, "GREEN", CTX, client=client) == {"skipped": "bad_verdict"}
+
+
+def test_llm_error_and_malformed_response_skipped():
+    res = triage.run_triage(CLEAN_DIFF, "GREEN", CTX, client=FakeClient(
+        [RuntimeError("503 provisioning")] * 2))
+    assert res["skipped"].startswith("llm_error")
+    res = triage.run_triage(CLEAN_DIFF, "GREEN", CTX, client=FakeClient([{"nope": 1}] * 2))
+    assert res == {"skipped": "malformed_response"}
+
+
+def test_parallel_tool_calls_kwarg_dropped_when_unsupported():
+    class Strict(FakeClient):
+        def chat_completions(self, model, messages, **kw):
+            if "parallel_tool_calls" in kw:
+                raise TypeError("unexpected keyword argument 'parallel_tool_calls'")
+            return super().chat_completions(model, messages, **kw)
+    client = Strict([tool_call("guard_vote"), submit("GREEN")])
+    res = triage.run_triage(CLEAN_DIFF, "GREEN", CTX, client=client)
+    assert res["agent_proposed"] == "GREEN"
+    assert all("parallel_tool_calls" not in c for c in client.calls)
+
+
+def test_disagreement_flagged_python_verdict_stays():
+    client = FakeClient([tool_call("classify_paths"), tool_call("blast_radius"), submit("GREEN")])
+    res = triage.run_triage(AUTH_DIFF, "RED", CTX, client=client)
+    assert res["agent_proposed"] == "GREEN"
+    assert res["python_computed"] == "RED"
+    assert res["agreement"] is False
+
+
+def test_unknown_python_verdict_fails_closed_to_red():
+    client = FakeClient([tool_call("guard_vote"), submit("GREEN")])
+    res = triage.run_triage(CLEAN_DIFF, "weird", CTX, client=client)
+    assert res["python_computed"] == "RED" and res["agreement"] is False
+
+
+def test_cached_by_diff_hash_and_skips_not_cached():
+    client = FakeClient([tool_call("guard_vote"), submit("GREEN")])
+    first = triage.run_triage(CLEAN_DIFF, "GREEN", CTX, client=client)
+    again = triage.run_triage(CLEAN_DIFF, "GREEN", CTX, client=FakeClient([]))
+    assert again == first and len(client.calls) == 2
+    bad = FakeClient([RuntimeError("x")] * 2)
+    assert "skipped" in triage.run_triage(DOCS_DIFF, "GREEN", CTX, client=bad)
+    ok = FakeClient([tool_call("guard_vote"), submit("GREEN")])
+    assert "skipped" not in triage.run_triage(DOCS_DIFF, "GREEN", CTX, client=ok)
+
+
+def test_never_raises():
+    class Boom:
+        def chat_completions(self, *a, **k):
+            raise ValueError("boom")
+    assert "skipped" in triage.run_triage(None, None, None, client=Boom())
+    assert "skipped" in triage.run_triage(CLEAN_DIFF, "GREEN", {"sie_results": 5}, client=Boom())
+
+
+def test_client_construction_failure_is_skipped(monkeypatch):
+    import src.gate.sie_client as sc
+    monkeypatch.setattr(sc, "make_client", lambda *_a, **_k: (_ for _ in ()).throw(RuntimeError("no sdk")))
+    res = triage.run_triage(CLEAN_DIFF, "GREEN", CTX)
+    assert res["skipped"].startswith("client_unavailable")
