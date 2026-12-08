@@ -83,6 +83,13 @@ The script takes the newest GREEN and RED gate decisions in the ledger when it r
 
 `diffs/measured/*.json` hold the raw `/gate` responses from 2026-12-06 (diff-text runs). They match the verdicts above.
 
+## Where the agent loop fails (`agent_loop`)
+Not measured in the 2026-12-07 dry run above. These are expected limits of the design, to be checked on a live run before the video.
+- Weak path diversity: Qwen3.5-4B tends to pick the same first tool on different diffs, so the trace may not differ between a clean and a risky change.
+- Trivial agreement: `agreement: true` can just mean the small model proposed the obvious verdict. It is not independent confirmation.
+- Skips: a 4B model can time out or return malformed tool calls. The result is `agent_loop: skipped` and the verdict is unchanged. A skip is normal, not an error.
+- No authority: when the agent disagrees, Python wins. The agent cannot upgrade a RED or downgrade a GREEN.
+
 ## Budget used in this dry run
 
 SIE-reaching gate calls: 7 (of 8). GitHub fetches: 2 PRs (4 requests; quota 60 to 56 including other agents). SRE checks and Verify calls cost no SIE credits.

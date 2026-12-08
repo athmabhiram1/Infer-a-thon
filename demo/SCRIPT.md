@@ -88,6 +88,13 @@ Expect: **RED**, `ev_aaa44a46000c`. First WHY line `auth_missing_empty_credentia
 Say:
 > Pull request 11560 is open and adds an OAuth2 class. RED, and the blocking reason comes first: no guard against an empty credential at oauth2.py line 738. A deterministic rule decided that. The leak scan is skipped on this run, and the policy station is the red one. The narration is advisory and cannot change the colour. The source line pins the commit.
 
+## Beat C2 (optional), agent trace row · `/cockpit`
+Skip this beat if the row reads `skipped` or you are short on time. It adds no time to the 90-second cut.
+Action: on the RED result from beat C, open the agent trace row under the verdict.
+Expect: `agent_proposed`, `python_computed`, the agreement flag, and up to two tool calls. Whatever the row shows, say that. Record the real values from your run; none are measured yet.
+Say:
+> A small model, Qwen3.5-4B, picked up to two read-only checks after the verdict was set. Here is what it looked at and what it proposed. Python computed the verdict, and Python's answer stands. If the model had disagreed, nothing would change.
+Do not say the agent "decided" or "found" the issue, and do not claim the trace differs per diff unless you saw it differ. If the row says skipped, say "the agent step was skipped, the verdict is unchanged".
 ## Beat D, YELLOW to GREEN (1:10 to 1:35) · `/cockpit`
 
 Action: mode **Paste diff**, paste the cart diff, **Run gate**. Wait (say the line below, cut the wait). YELLOW `ev_f090c0d10628`, WHY `route:quarantine margin:0.00`, `source_changed_without_tests`, "remediation proposal verified in sandbox: POST /gate/recheck to confirm". Click the button **Remediation proposal verified**: status verified, test_file `tests/test_batongate_cart_total.py`, pytest "6 passed, 0 failed", reason "new test passes, full suite passes, changed lines executed". Click **Re-check with proposal**. Banner "Re-check of ev_f090c0d10628, which was YELLOW.", **GREEN** `ev_9a65fa56c438`, WHY ends "recheck: verified remediation + full gate not RED". Do not mention narration on this GREEN (the panel reads "no narration returned for this run").
