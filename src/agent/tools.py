@@ -178,37 +178,45 @@ def map_tests(args: dict, ctx: dict) -> dict:
 
 TOOLS: tuple = (
     AgentTool("changed_files",
-              "List the files changed by the diff with status (add/modify/delete/rename), "
-              "binary flag and added/removed line counts. Cheap; use first when you need "
-              "to know the shape of the change.", _NO_ARGS, changed_files),
+              "List changed files with status (add/modify/delete/rename), binary flag and "
+              "added/removed counts. Relevant for dependency or lockfile changes, large or "
+              "mixed diffs, or when the summary is unclear. Cheap; pair with guard_vote for "
+              "dependency bumps.", _NO_ARGS, changed_files),
     AgentTool("classify_paths",
               "Classify changed paths as lockfile, manifest, ci, tests, docs, auth or source "
-              "using the gate's deterministic rules. Use to spot auth surfaces, CI config or "
-              "docs-only changes. Optional 'paths' to classify specific paths.",
+              "with the gate's deterministic rules. Relevant when paths touch auth/security "
+              "code or plain source code. Not needed for pure PII/config questions. Optional "
+              "'paths' to classify specific paths.",
               {"type": "object", "properties": {"paths": {
                   "type": "array", "items": {"type": "string"},
                   "description": "Optional paths to classify; default is every changed file."}},
                "required": [], "additionalProperties": False}, classify_paths),
     AgentTool("blast_radius",
-              "Estimate which Python functions are affected by the change via a reverse "
-              "call-graph walk from the changed functions. 'unknown' true means the graph "
-              "is empty, which is a risk, not a zero.", _NO_ARGS, blast_radius),
+              "Estimate which Python functions are affected via a reverse call-graph walk "
+              "from the changed functions. Relevant for auth/security paths and core source "
+              "changes that other code calls. 'unknown' true means the graph is empty, which "
+              "is a risk, not a zero. Skip for docs, config or dependency changes.",
+              _NO_ARGS, blast_radius),
     AgentTool("check_pii",
               "Report whether the diff contained PII or secrets that the gate redacted or "
-              "froze. Returns labels only, never the values. Use when the diff touches "
-              "data files, fixtures or config.", _NO_ARGS, check_pii),
+              "froze. Returns labels only, never the values. Relevant when pii_signal is yes "
+              "or the change touches config, data files, fixtures or credentials-like names. "
+              "Skip for plain code with no PII signal.", _NO_ARGS, check_pii),
     AgentTool("guard_vote",
               "Return the safety guard model's label for the diff: safe, unsafe or error "
-              "(error means the guard could not decide). Use to check for injection or "
-              "malicious content.", _NO_ARGS, guard_vote),
+              "(error means the guard could not decide). Relevant for dependency, lockfile or "
+              "manifest changes and any content that could carry injection or malicious "
+              "payloads.", _NO_ARGS, guard_vote),
     AgentTool("find_duplicate",
               "Check whether added lines copy test strings or golden patches from the "
-              "frozen evaluation set (verbatim contamination). Use when the diff adds "
-              "tests or large code blocks.", _NO_ARGS, find_duplicate),
+              "frozen evaluation set (verbatim contamination). Relevant when the diff adds "
+              "tests, fixtures or large code blocks, or contains config/PII-like data that "
+              "might be copied from known data.", _NO_ARGS, find_duplicate),
     AgentTool("map_tests",
               "Map changed source files to the test files that should run by naming "
-              "convention, and flag source changes with no test changes. Use for "
-              "non-trivial source changes.", _NO_ARGS, map_tests),
+              "convention, and flag source changes with no test changes. Relevant for plain "
+              "source changes, especially when tests_changed is no. Skip for docs, config "
+              "or lockfile-only changes.", _NO_ARGS, map_tests),
 )
 
 TOOLS_BY_NAME = {t.name: t for t in TOOLS}

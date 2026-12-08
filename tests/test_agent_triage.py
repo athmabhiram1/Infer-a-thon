@@ -325,3 +325,115 @@ def test_client_construction_failure_is_skipped(monkeypatch):
     monkeypatch.setattr(sc, "make_client", lambda *_a, **_k: (_ for _ in ()).throw(RuntimeError("no sdk")))
     res = triage.run_triage(CLEAN_DIFF, "GREEN", CTX)
     assert res["skipped"].startswith("client_unavailable")
+
+
+# --- path diversity (plan T1 a): planner keys off the summary --------------
+PII_DIFF = """diff --git a/config/settings.yaml b/config/settings.yaml
+--- a/config/settings.yaml
++++ b/config/settings.yaml
+@@ -1,1 +1,2 @@
+ name: app
++contact: jane.doe@example.com
+"""
+LOCK_DIFF = """diff --git a/poetry.lock b/poetry.lock
+--- a/poetry.lock
++++ b/poetry.lock
+@@ -1,1 +1,2 @@
+ [[package]]
++name = "left-pad"
+"""
+PLANS = {"lock": ["changed_files", "guard_vote"], "pii": ["check_pii", "find_duplicate"],
+         "auth": ["classify_paths", "blast_radius"], "src": ["classify_paths", "map_tests"]}
+
+
+class SummaryKeyedClient:
+    """Fake planner that reads the user summary text and picks tools from it."""
+    def __init__(self):
+        self.user_prompts = []
+        self.n = 0
+
+    def chat_completions(self, model, messages, **kw):
+        user = messages[1]["content"]
+        if not self.user_prompts:
+            self.user_prompts.append(user)
+        if "lockfile_present: yes" in user:
+            plan = PLANS["lock"]
+        elif "pii_signal: yes" in user:
+            plan = PLANS["pii"]
+        elif "[auth]" in user:
+            plan = PLANS["auth"]
+        else:
+            plan = PLANS["src"]
+        done = sum(1 for m in messages if m["role"] == "tool")
+        return tool_call(plan[done]) if done < 2 else submit("GREEN")
+
+
+def _run_keyed(diff, ctx=None):
+    client = SummaryKeyedClient()
+    res = triage.run_triage(diff, "GREEN", ctx or {"eval_set": [], "sie_results": {"guard_label": "safe", "reasons": [], "redacted_text": diff}}, client=client)
+    return res, client.user_prompts[0]
+
+
+def test_summary_drives_different_tool_orders_across_fixtures():
+    pii_ctx = {"eval_set": [], "sie_results": {
+        "guard_label": "safe", "reasons": ["pii_redacted"],
+        "redacted_text": PII_DIFF.replace("jane.doe@example.com", "[EMAIL]")}}
+    cases = {"clean": (CLEAN_DIFF, None), "pii": (PII_DIFF, pii_ctx),
+             "auth": (AUTH_DIFF, None), "lock": (LOCK_DIFF, None)}
+    orders = {}
+    for name, (diff, ctx) in cases.items():
+        res, _ = _run_keyed(diff, ctx)
+        orders[name] = [t["tool"] for t in res["trace"][:2]]
+    assert orders == {"clean": PLANS["src"], "pii": PLANS["pii"],
+                      "auth": PLANS["auth"], "lock": PLANS["lock"]}
+    assert len({tuple(o) for o in orders.values()}) == 4
+
+
+def test_summary_contains_categories_counts_and_flags():
+    ctx = {"diff": AUTH_DIFF + LOCK_DIFF, "eval_set": []}
+    s = triage.build_summary(ctx)
+    assert s["categories"] == {"auth": 1, "lockfile": 1}
+    assert s["added"] == 2 and s["removed"] == 0
+    assert s["lockfile_present"] is True and s["tests_changed"] is False
+    assert s["pii_signal"] is False
+    prompt = triage._user_prompt(ctx["diff"], dict(ctx))
+    for needle in ("app/auth/login.py [auth]", "poetry.lock [lockfile]", "auth=1",
+                   "lockfile=1", "Lines: +2/-0", "tests_changed: no", "lockfile_present: yes",
+                   "pii_signal: no"):
+        assert needle in prompt
+
+
+def test_summary_pii_signal_and_no_raw_pii_in_prompt():
+    redacted = PII_DIFF.replace("jane.doe@example.com", "[EMAIL]")
+    ctx = {"diff": PII_DIFF, "eval_set": [], "sie_results": {
+        "guard_label": "safe", "reasons": ["pii_redacted"], "redacted_text": redacted}}
+    prompt = triage._user_prompt(PII_DIFF, dict(ctx))
+    assert "pii_signal: yes" in prompt and "jane.doe@example.com" not in prompt
+    assert "[EMAIL]" in prompt
+
+
+def test_tool_descriptions_say_when_relevant():
+    desc = {t.name: t.description for t in agent_tools.TOOLS}
+    assert all("Relevant" in d for d in desc.values())
+    assert "auth" in desc["blast_radius"] and "pii_signal" in desc["check_pii"]
+    assert "lockfile" in desc["guard_vote"] and "tests_changed" in desc["map_tests"]
+
+
+def test_trace_has_observation_truncated_and_keeps_old_keys():
+    client = FakeClient([tool_call("changed_files"), submit("GREEN")])
+    res = triage.run_triage(CLEAN_DIFF, "GREEN", CTX, client=client)
+    for step in res["trace"]:
+        assert {"step", "tool", "args", "result_summary", "ms",
+                "observation_truncated"} <= set(step)
+        assert len(step["observation_truncated"]) <= 300
+    assert "pkg/util.py" in res["trace"][0]["observation_truncated"]
+
+
+def test_veto_evidence_recorded_in_citations_and_python_wins():
+    ctx = {"eval_set": [], "sie_results": {
+        "guard_label": "unsafe", "reasons": ["pii_redacted"], "redacted_text": "x"}}
+    client = FakeClient([tool_call("check_pii"), tool_call("guard_vote"), submit("GREEN")])
+    res = triage.run_triage(CLEAN_DIFF, "RED", ctx, client=client)
+    assert res["python_computed"] == "RED" and res["agent_proposed"] == "GREEN"
+    assert any(c.startswith("veto_evidence: check_pii") for c in res["citations"])
+    assert "veto_evidence: guard_vote: unsafe" in res["citations"]
