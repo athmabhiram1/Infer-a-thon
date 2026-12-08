@@ -45,14 +45,14 @@ DEEP_ARRAY = "[" * 100000 + "]" * 100000
 DEEP_OBJECT = '{"a":' * 50000 + "1" + "}" * 50000
 
 
-@pytest.mark.parametrize("body", [DEEP_ARRAY, DEEP_OBJECT])
+@pytest.mark.parametrize("body", [DEEP_ARRAY, DEEP_OBJECT], ids=["deep_array", "deep_object"])
 def test_verify_deeply_nested_json_is_400(client, body) -> None:
     resp = client.post("/v1/verify", content=body, headers=JSON)
     assert resp.status_code == 400
 
 
 @pytest.mark.parametrize("path", ["/gate", "/gate/recheck", "/v1/github/pr"])
-@pytest.mark.parametrize("body", [DEEP_ARRAY, DEEP_OBJECT])
+@pytest.mark.parametrize("body", [DEEP_ARRAY, DEEP_OBJECT], ids=["deep_array", "deep_object"])
 def test_other_json_routes_deeply_nested_never_500(client, path, body) -> None:
     resp = client.post(path, content=body, headers=JSON)
     assert resp.status_code in (400, 422)

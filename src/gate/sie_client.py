@@ -46,13 +46,27 @@ LOCAL_DEFAULT_URL = "http://localhost:8080"
 _FORBID_PURPOSES = frozenset({"generate", "extract", "guard", "classify", "narrate", "redact"})
 
 
-@dataclass(frozen=True)
-class _OfflineItem:
-    """Wordless stand-in used ONLY for injected-mock shape tests when the
-    real SDK is absent. Never touches the network; never used for real calls."""
+class _OfflineItem(dict):
+    """Stand-in used ONLY for injected-mock shape tests when the real SDK is
+    absent. Never touches the network; never used for real calls.
 
-    text: str
-    id: str | None = None
+    ``sie_sdk.types.Item`` is a TypedDict, so ``Item(text=...)`` is a plain
+    dict. This mirrors that shape (``item["text"]``) so offline behaviour
+    matches the SDK; ``.text``/``.id`` stay for older attribute readers.
+    """
+
+    def __init__(self, text: str, id: str | None = None) -> None:
+        super().__init__(text=text)
+        if id is not None:
+            self["id"] = id
+
+    @property
+    def text(self) -> str:
+        return self["text"]
+
+    @property
+    def id(self) -> str | None:
+        return self.get("id")
 
 
 # Public Item: real SDK type when installed, offline shape otherwise.

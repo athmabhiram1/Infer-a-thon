@@ -14,6 +14,9 @@ def no_network(monkeypatch):
     """Freezer unit tests never touch Docker registries or the SIE catalog."""
     monkeypatch.setattr(freeze, "_registry_image_digest", lambda *a, **k: None)
     monkeypatch.setattr(freeze, "_model_revisions", lambda ids: {})
+    # Pin the SDK version so results don't depend on whether sie-sdk is
+    # installed in the interpreter running pytest (tests may override).
+    monkeypatch.setattr(freeze, "_sdk_version", lambda: "0.11.6")
 
 
 def write_manifest(path, manifest: dict) -> None:
