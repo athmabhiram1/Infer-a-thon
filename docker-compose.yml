@@ -32,7 +32,7 @@ services:
     restart: unless-stopped
 
   # One-shot SIE prewarm: warms configured models against the healthy api,
-  # then exits. Spends Serverless credits — run explicitly when wanted.
+  # then exits. Spends Serverless credits â€” run explicitly when wanted.
   prewarm:
     build: .
     command: ["python", "scripts/prewarm.py"]
@@ -80,5 +80,15 @@ services:
       start_period: 60s
     init: true
 
+  # Optional MCP stdio server (read-only triage tools; no env_file, no secrets, no ports):
+  # docker compose --profile mcp run --rm -T mcp
+  mcp:
+    profiles: ["mcp"]
+    build:
+      context: .
+      dockerfile: Dockerfile.mcp
+    stdin_open: true
+    read_only: true
+    restart: "no"
 volumes:
   sie-hf-cache:

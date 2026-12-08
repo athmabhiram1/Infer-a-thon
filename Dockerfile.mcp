@@ -1,0 +1,16 @@
+# Optional MCP stdio server image (docker compose --profile mcp). Not part of the default stack.
+FROM python:3.12-slim
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PIP_NO_CACHE_DIR=1
+WORKDIR /app
+COPY requirements.txt requirements-mcp.txt ./
+RUN pip install -r requirements.txt -r requirements-mcp.txt
+COPY rules.yaml ./
+COPY policies/ ./policies/
+COPY src/ ./src/
+COPY evals/ ./evals/
+COPY eval/ ./eval/
+RUN useradd --create-home --uid 10001 baton
+USER baton
+CMD ["python", "-m", "src.mcp.server"]
