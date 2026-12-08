@@ -61,7 +61,7 @@ On 2026-12-06 prewarm took these times per model (`logs/prewarm_detail.json`, 11
 | `narrate` | `Qwen/Qwen3.5-4B` | `chat_completions()` | `src/gate/narrate.py` (`sie_narrate`) | Advisory only: fills `summary`, never changes the verdict. 20 s deadline | 2026-12-06 (`summary` returned on live runs) |
 | `decide` | `fastino/GLiNER2.5-Decide` | `POST /v1/decisions` | `src/gate/decide.py` (`sie_decide`) | Advisory only: fills `advisory` (`merge_ready`, `decision`, `confidence`), never changes the verdict. 20 s deadline | 2026-12-06 (`advisory` returned on live runs) |
 | `remediate` | `Qwen/Qwen3.8-27B-FP8` | `chat_completions()` | `src/agent/llm.py`, called from `src/agent/remediate.py`; `src/api/main.py` runs it in a temp sandbox on YELLOW, 90 s bound | On YELLOW only; the result is a proposal and never changes the verdict by itself | 2026-12-06: the cart YELLOW (`ev_f090c0d10628`) returned `status verified`, test `tests/test_batongate_cart_total.py`, 6 passed, 0 failed. The response does not echo the model ID; the code path uses `models.remediate` from `rules.yaml`. `/v1/models` still lists it as `not_observed` because it is not in the prewarm set |
-| `agent_loop` (triage planner) | `Qwen/Qwen3.5-4B` | `chat_completions()` with `tools=` (tool calling) | `src/agent/triage.py`, tools in `src/agent/tools.py`, run after the verdict is computed | Sidecar only: annotates the verdict, never decides. On unless `BATONGATE_AGENT_LOOP` is off; any failure returns `agent_loop: skipped` | Not yet live-verified. Offline tests use a fake planner; record a live run before claiming it |
+| `agent_loop` (triage planner) | `Qwen/Qwen3.5-4B` | `chat_completions()` with `tools=` (tool calling) | `src/agent/triage.py`, tools in `src/agent/tools.py`, run after the verdict is computed | Sidecar only: annotates the verdict, never decides. The model picks which checks to run (max 2 tool calls); Python picks the verdict. On unless `BATONGATE_AGENT_LOOP` is off; any failure returns `agent_loop: skipped` | Not yet live-verified. Offline tests use a fake planner; record a live run (`scripts/agent_live_proof.py`) before claiming it |
 | `rerank_cheap_alt` | `Qwen/Qwen3-Reranker-0.6B` | `score()` | `scripts/sie_live_demo.py` | No, script-only | 2026-12-04 isolated `score()` smoke, per `BUILD_STATUS.md`. Not in the prewarm set |
 | `extract_ner` | `fastino/gliner2-large-v1` | none | configured only | No | Same model as `pii_ner` |
 | `classify` | `knowledgator/gliclass-instruct-large-v1.0` | none | configured only | No | Not called (`not_observed`) |
@@ -84,8 +84,15 @@ After the Python verdict is final, an optional sidecar lets a small model choose
 - Budget: at most 2 tool calls per run, then the planner submits a proposal.
 - Annotate-only: the Python verdict is final. The agent never upgrades a RED and never downgrades a GREEN. Python recomputes its own answer from the same evidence and that answer wins.
 - Failure handling: bad JSON, a timeout, an SIE error or a disabled flag all produce `agent_loop: skipped` and leave the verdict unchanged.
-- Switch: env `BATONGATE_AGENT_LOOP` (not listed in `.env.example`).
+- Switch: env `BATONGATE_AGENT_LOOP` (default on; `0`/`off`/`false`/`no` disables; listed in `.env.example`).
+- Tool choice: the planner sees a summary of the change and picks the checks itself, so the tool order can differ per diff. Whether it does on live runs is what the `KILL TEST` line of `scripts/agent_live_proof.py` reports. No live result is recorded yet.
 - Output: the verdict carries an `agent_loop` field with `agent_proposed`, `python_computed`, an `agreement` flag (true when the two match), and a short tool trace.
+
+The model picked the path. Python picked the verdict.
+
+Related, both optional:
+- Dry-run comment log: `src/gate/comment_log.py` records the PR comment BatonGate would post (`would_post`) and serves it at `GET /v1/comments/{evidence_id}`. Nothing is posted to GitHub. Switch: `BATONGATE_COMMENT_LOG` (default on).
+- MCP server: `src/mcp/server.py` exposes read-only triage tools over stdio, started with the compose profile `mcp`. Setup and client configuration: [docs/MCP.md](docs/MCP.md).
 
 Limits: a 4B planner has weak path diversity and often picks the same tools, and agreement can be trivial. It can also be skipped on a timeout. See "Where the agent loop fails" in `demo/EXPECTED-RESULTS.md`. The sidecar is a trace and a cross-check, not a second decision-maker.
 

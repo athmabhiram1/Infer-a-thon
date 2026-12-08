@@ -11,6 +11,7 @@ Ports: the scripts and this file use the defaults, API 8000 and web 3000. If eit
 | You can safely say | Do not say |
 |---|---|
 | SIE models give signals, deterministic Python decides, a missing signal is RED. | "The model decided." The narration block says "advisory, never decides". |
+| The model picks the order of read-only checks, Python picks the verdict (agent triage sidecar, annotate-only, max 2 tool calls). Say the order differs per diff only if `KILL TEST` from `scripts/agent_live_proof.py` says True and you show both traces. | That the agent decided, found the issue, or can change a verdict. That the agent loop is live-verified (it is not recorded yet). That the dry-run comment log posts anything: it posts nothing. |
 | Four SIE models are on the verdict path: GLiNER2 (PII `extract`), Qwen3Guard (safety `chat_completions`), bge-m3 (leak scan `encode`), Qwen3-Reranker-4B (route `score`). Two more are advisory: Qwen3.5-4B narrates, GLiNER2.5-Decide advises. | That the five-model "configured" list all ran. The Models page marks Qwen3-Reranker-0.6B, granite-guardian, gliclass and the 27B remediation model "NOT OBSERVED" (not in the prewarm set). |
 | The injected-secret case is RED because a Python rule vetoed it. SIE only narrates it. | "SIE caught the secret." The veto runs before any model verdict. |
 | Metering shows `credits_charged` per call. Cost reads "not metered" because SIE reports credits and we do not invent a price. | A dollar cost. Any claim that `served_by` proves where a model ran: it reads `local` on every call and is copied from SIE metadata. |
@@ -88,13 +89,6 @@ Expect: **RED**, `ev_aaa44a46000c`. First WHY line `auth_missing_empty_credentia
 Say:
 > Pull request 11560 is open and adds an OAuth2 class. RED, and the blocking reason comes first: no guard against an empty credential at oauth2.py line 738. A deterministic rule decided that. The leak scan is skipped on this run, and the policy station is the red one. The narration is advisory and cannot change the colour. The source line pins the commit.
 
-## Beat C2 (optional), agent trace row · `/cockpit`
-Skip this beat if the row reads `skipped` or you are short on time. It adds no time to the 90-second cut.
-Action: on the RED result from beat C, open the agent trace row under the verdict.
-Expect: `agent_proposed`, `python_computed`, the agreement flag, and up to two tool calls. Whatever the row shows, say that. Record the real values from your run; none are measured yet.
-Say:
-> A small model, Qwen3.5-4B, picked up to two read-only checks after the verdict was set. Here is what it looked at and what it proposed. Python computed the verdict, and Python's answer stands. If the model had disagreed, nothing would change.
-Do not say the agent "decided" or "found" the issue, and do not claim the trace differs per diff unless you saw it differ. If the row says skipped, say "the agent step was skipped, the verdict is unchanged".
 ## Beat D, YELLOW to GREEN (1:10 to 1:35) · `/cockpit`
 
 Action: mode **Paste diff**, paste the cart diff, **Run gate**. Wait (say the line below, cut the wait). YELLOW `ev_f090c0d10628`, WHY `route:quarantine margin:0.00`, `source_changed_without_tests`, "remediation proposal verified in sandbox: POST /gate/recheck to confirm". Click the button **Remediation proposal verified**: status verified, test_file `tests/test_batongate_cart_total.py`, pytest "6 passed, 0 failed", reason "new test passes, full suite passes, changed lines executed". Click **Re-check with proposal**. Banner "Re-check of ev_f090c0d10628, which was YELLOW.", **GREEN** `ev_9a65fa56c438`, WHY ends "recheck: verified remediation + full gate not RED". Do not mention narration on this GREEN (the panel reads "no narration returned for this run").
@@ -102,6 +96,24 @@ Expect: gate 12.8 to 14.3 s (up to 30 s; the advisory stage can hit its 20 s cap
 Say:
 > A synthetic cart change adds a discount branch with no test. YELLOW. The agent writes a test in a sandbox, six tests pass, and the changed lines run. Re-check runs the whole gate again, and only then does it turn GREEN. A RED never upgrades.
 If the remediation row says unavailable: say "remediation pending", stay on YELLOW, move on. Proposals live in API memory and are lost on a container restart.
+
+## Beat D+1 (optional), agent triage trace (30 to 40 s, inserted after D) · `/cockpit`
+Slot: after Beat D, before Beat E. The cockpit is already on screen, so this is a cut, not a reshoot. 3-minute cut only; it adds nothing to the 90-second cut. Skip it if the row reads `skipped` or you are short on time. The beat times for E to H below are the times without it. Including D+1 pushes the cut past 3:00 unless you trim (trim order at the end of this cut).
+Before recording: run `python scripts/agent_live_proof.py` and read its last line, `KILL TEST: tool orders differ across cases = True|False`. It saves per-case traces under `runs/<UTC timestamp>/`. That line decides which voiceover you may use. No live trace is recorded in the repo yet.
+Planner: Qwen3.5-4B through SIE `chat_completions` with tool calling, chosen from a summary of the change, at most 2 read-only tool calls, annotate-only (`src/agent/triage.py`).
+
+| Shot | On screen | Say |
+|---|---|---|
+| D+1a (about 15 s) | The agent trace row on the gate result for diff 1, then for diff 2 (for example the clean PR 16802 and the risky PR 11560), tool names visible. | **If KILL TEST is True:** "Same gate, different path. On the clean change the model checked [tools from the trace]. On the risky change it checked [tools from the trace]. The model picked the checks." Read the real tool names off the screen. **If False or not run:** "A small model picked up to two read-only checks after the verdict was set. Here is what it looked at." Do not say the order differs. |
+| D+1b (about 15 s) | `agent_proposed`, `python_computed`, `agreement` on the row. Show a disagreement only if one actually occurred in a recorded run. | **Agreed:** "The model proposes, Python disposes. Here they agreed, and agreement can be trivial." **Disagreed (only if shown on screen):** "Here the model proposed a different verdict. Python's answer stood." Close with: "The model picked the path. Python picked the verdict." |
+
+Do not say the agent "decided" or "found" the issue. Do not claim a RED was upheld by a veto against the model unless the row shows that disagreement.
+Fallback lines:
+- Planner skipped, bad JSON, timeout or 503: "Planner skipped, deterministic verdict stands. That's fail-closed."
+- Evidence truncated (`observation_truncated`): "Evidence truncated, verdict still Python's."
+- The two traces look the same: say only "the model picked up to two checks", cut D+1a to one trace and move on.
+- Disagreement looks like a bug: "The model picked the path. Python picked the verdict."
+- Questions about writing to GitHub: "Dry run only. The comment log records what would be posted (`GET /v1/comments/{evidence_id}`) and posts nothing." Optional MCP is documented in `docs/MCP.md`; it is not part of the video.
 
 ## Beat E, SRE lane (1:35 to 2:05) · `/sre`
 
@@ -138,7 +150,7 @@ Say:
 Hold on a text card: "SIE gives signals. Python decides. Every verdict leaves a receipt."
 > SIE gives signals. Python decides. Every verdict leaves a receipt.
 
-Trim order if you run over 3:00: the run-evidence PASS and the confusion matrix in beat G, then the terminal in beat F.
+Trim order if you run over 3:00: Beat D+1 first, then the run-evidence PASS and the confusion matrix in beat G, then the terminal in beat F.
 
 ---
 

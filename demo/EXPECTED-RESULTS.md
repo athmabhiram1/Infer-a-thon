@@ -83,12 +83,24 @@ The script takes the newest GREEN and RED gate decisions in the ledger when it r
 
 `diffs/measured/*.json` hold the raw `/gate` responses from 2026-12-06 (diff-text runs). They match the verdicts above.
 
+## Where it fails (3/37)
+Source: `evals/prs/live/report.json` (`mode live`, 2026-12-06T03:20:07Z; same rows in `evals/prs/live/report.md`). 34 of 37 match. All three misses are synthetic golden rows, expected YELLOW, actual RED:
+
+| Row | Expected | Actual | Reasons in the report | Why |
+|---|---|---|---|---|
+| `golden-03` | YELLOW | RED | `guard:error`, `pii_result_malformed`, `input_not_diff_or_python:patch.py` | The input is prose, not a diff. The PII stage returned a malformed result and the guard stage errored, so the gate failed closed to RED. |
+| `golden-09` | YELLOW | RED | `guard:error`, `guard_error`, `input_not_diff_or_python:patch.py` | Prose input again. The guard stage errored, and a missing signal is RED. |
+| `golden-28` | YELLOW | RED | `guard:error`, `guard_error`, `input_not_diff_or_python:patch.py` | Same as golden-09. |
+
+Reading: the gate was stricter than our label, not looser. The report records no error text for the guard errors, so do not claim a cause beyond the reasons listed. No row labelled RED came back GREEN or YELLOW (confusion row RED 0/0/16). The offline run (`evals/prs/report.json`, no SIE) scores 32/37 with different misses, because its stand-in guard always votes safe (README, section Eval).
+
 ## Where the agent loop fails (`agent_loop`)
-Not measured in the 2026-12-07 dry run above. These are expected limits of the design, to be checked on a live run before the video.
+Not measured in the 2026-12-07 dry run above, and no live agent trace is recorded in the repo yet. These are expected limits of the design. The planner is `Qwen/Qwen3.5-4B` with tool calling, at most 2 read-only tool calls, annotate-only. Run `python scripts/agent_live_proof.py` and read its `KILL TEST` line before the video.
 - Weak path diversity: Qwen3.5-4B tends to pick the same first tool on different diffs, so the trace may not differ between a clean and a risky change.
 - Trivial agreement: `agreement: true` can just mean the small model proposed the obvious verdict. It is not independent confirmation.
 - Skips: a 4B model can time out or return malformed tool calls. The result is `agent_loop: skipped` and the verdict is unchanged. A skip is normal, not an error.
 - No authority: when the agent disagrees, Python wins. The agent cannot upgrade a RED or downgrade a GREEN.
+- Dry-run comment log: `would_post` entries (`GET /v1/comments/{evidence_id}`, switch `BATONGATE_COMMENT_LOG`) are a local record. Nothing is posted to GitHub.
 
 ## Budget used in this dry run
 
