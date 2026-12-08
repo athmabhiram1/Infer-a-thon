@@ -121,6 +121,7 @@ export function ResultPanel({
         </dl>
         <AdvisoryBlock summary={v.summary} advisory={v.advisory} />
         {v.remediation && <RemediationRow remediation={v.remediation} busy={false} onRecheck={onRecheck} />}
+        <AgentTraceRow agent={v.agent_loop} />
         <WouldPostRow markdown={v.would_post} />
       </div>
     );
