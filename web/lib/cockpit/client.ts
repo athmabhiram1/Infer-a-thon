@@ -11,10 +11,21 @@ export type AgentLoop =
       model: string;
       trace: AgentStep[];
       agent_proposed: AgentColor | null;
+      /** Independent Python recompute from tool evidence plus deterministic checks. */
       python_computed: AgentColor | null;
+      /** The real final gate verdict (older payloads: null). */
+      gate_verdict: AgentColor | null;
+      recompute_matches_gate: boolean | null;
+      /** "independent" or "echo_fallback"; null for older payloads. */
+      reducer: string | null;
+      reducer_reason: string | null;
+      evidence_basis: string[];
+      /** agent_proposed == python_computed. */
       agreement: boolean | null;
       citations: string[];
       latency_ms: number | null;
+      suppressed: boolean;
+      suppressed_reasons: string[];
     };
 export type CockpitVerdict = GateVerdict & { stages: GateStage[] | null; agent_loop: AgentLoop | null; would_post: string | null };
 
@@ -24,6 +35,9 @@ function color(x: unknown): AgentColor | null {
 }
 function num(x: unknown): number | null {
   return typeof x === "number" && Number.isFinite(x) ? x : null;
+}
+function strs(x: unknown): string[] {
+  return Array.isArray(x) ? x.filter((c): c is string => typeof c === "string") : [];
 }
 function parseAgentLoop(raw: unknown): AgentLoop | null {
   const o0 = raw && typeof raw === "object" ? (raw as Record<string, unknown>).agent_loop : null;
@@ -50,9 +64,16 @@ function parseAgentLoop(raw: unknown): AgentLoop | null {
     trace,
     agent_proposed: color(o.agent_proposed),
     python_computed: color(o.python_computed),
+    gate_verdict: color(o.gate_verdict),
+    recompute_matches_gate: typeof o.recompute_matches_gate === "boolean" ? o.recompute_matches_gate : null,
+    reducer: typeof o.reducer === "string" ? o.reducer : null,
+    reducer_reason: typeof o.reducer_reason === "string" ? o.reducer_reason : null,
+    evidence_basis: strs(o.evidence_basis),
     agreement: typeof o.agreement === "boolean" ? o.agreement : null,
-    citations: Array.isArray(o.citations) ? o.citations.filter((c): c is string => typeof c === "string") : [],
+    citations: strs(o.citations),
     latency_ms: num(o.latency_ms),
+    suppressed: o.suppressed === true,
+    suppressed_reasons: strs(o.suppressed_reasons),
   };
 }
 
