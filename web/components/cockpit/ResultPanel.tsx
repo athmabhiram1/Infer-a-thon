@@ -117,6 +117,9 @@ export function ResultPanel({
           </Field>
           <Field label="served_by">{v.served_by ?? EM_DASH}</Field>
           <Field label="cost_usd">{formatCost(v.cost_usd)}</Field>
+          {v.cache?.hit && (
+            <Field label="cache">hit, same head_sha {v.cache.head_sha ? v.cache.head_sha.slice(0, 7) : ""}, no new SIE calls</Field>
+          )}
           <Field label="latency_ms">{run.verdict.latency_ms > 0 ? formatMs(v.latency_ms) : EM_DASH}</Field>
         </dl>
         <AdvisoryBlock summary={v.summary} advisory={v.advisory} />

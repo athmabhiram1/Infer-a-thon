@@ -27,7 +27,22 @@ export type AgentLoop =
       suppressed: boolean;
       suppressed_reasons: string[];
     };
-export type CockpitVerdict = GateVerdict & { stages: GateStage[] | null; agent_loop: AgentLoop | null; would_post: string | null };
+export type CockpitVerdict = GateVerdict & { stages: GateStage[] | null; agent_loop: AgentLoop | null; would_post: string | null; cache: GateCache | null };
+
+/** Server-side re-gate cache for pr_url requests (same head_sha => no new SIE calls). */
+export type GateCache = { hit: boolean; evidence_id?: string; head_sha?: string };
+
+function parseCache(raw: unknown): GateCache | null {
+  const c = raw && typeof raw === "object" ? (raw as Record<string, unknown>).cache : null;
+  if (!c || typeof c !== "object") return null;
+  const r = c as Record<string, unknown>;
+  if (typeof r.hit !== "boolean") return null;
+  return {
+    hit: r.hit,
+    evidence_id: typeof r.evidence_id === "string" ? r.evidence_id : undefined,
+    head_sha: typeof r.head_sha === "string" ? r.head_sha : undefined,
+  };
+}
 
 const COLORS = ["GREEN", "YELLOW", "RED"];
 function color(x: unknown): AgentColor | null {
@@ -103,7 +118,7 @@ function parseStages(raw: unknown): GateStage[] | null {
 /** The verdict inside a failed (503) response body, if any. */
 export function verdictFromBody(body: unknown): CockpitVerdict | null {
   const v = parseGateVerdict(body);
-  return v ? { ...v, stages: parseStages(body), agent_loop: parseAgentLoop(body), would_post: parseWouldPost(body) } : null;
+  return v ? { ...v, stages: parseStages(body), agent_loop: parseAgentLoop(body), would_post: parseWouldPost(body), cache: parseCache(body) } : null;
 }
 
 /**
@@ -169,7 +184,7 @@ export async function callGate(req: GateRequest, signal: AbortSignal): Promise<G
       return { ok: false, status: res.status, offline: !parsed && res.status >= 500, error, body: parsed ? raw : null };
     }
     const base = parsed ? parseGateVerdict(raw) : null;
-    const data = base ? { ...base, stages: parseStages(raw), agent_loop: parseAgentLoop(raw), would_post: parseWouldPost(raw) } : null;
+    const data = base ? { ...base, stages: parseStages(raw), agent_loop: parseAgentLoop(raw), would_post: parseWouldPost(raw), cache: parseCache(raw) } : null;
     if (!data) return { ok: false, status: res.status, offline: false, error: "unexpected response shape", body: raw };
     return { ok: true, status: res.status, data };
   } catch {
