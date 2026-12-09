@@ -1044,7 +1044,7 @@ def gate(req: GateRequest, response: Response, request: Request):
                 "hit": True, "evidence_id": cached["evidence_id"],
                 "head_sha": source.get("head_sha")})
             out.would_post = comment_log.would_post(
-                out.model_dump(exclude={"would_post", "cache"}))
+                out.model_dump(exclude={"would_post", "cache"}), diff)
             return out
     if not status or not status.loaded:
         result = _not_ready_result(diff or req.pr_url or "")
@@ -1058,7 +1058,7 @@ def gate(req: GateRequest, response: Response, request: Request):
             result["source"] = source
     out = _finish(result, diff, response)
     # Dry-run comment log: after verdict and ledger are final; display-only.
-    out.would_post = comment_log.would_post(out.model_dump(exclude={"would_post", "cache"}))
+    out.would_post = comment_log.would_post(out.model_dump(exclude={"would_post", "cache"}), diff)
     if req.pr_url and source is not None:
         out.cache = {"hit": False}
         if response.status_code in (None, 200):

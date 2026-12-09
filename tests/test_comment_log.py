@@ -111,3 +111,69 @@ def test_ledger_row_keys_unchanged(env):
 @pytest.mark.parametrize("bad", ["..%2F..%2Fetc", "ev_zzzzzzzzzzzz", "ev_0123456789ab"])
 def test_comments_endpoint_404(env, bad):
     assert TestClient(api.app).get(f"/v1/comments/{bad}").status_code == 404
+
+# ---------------------------------------------------------------- severity gate
+GDIFF = ("diff --git a/src/a.py b/src/a.py\n--- a/src/a.py\n+++ b/src/a.py\n@@ -1,1 +1,6 @@\n x = 0\n"
+         "+one = 1\n+two = 2\n+three = 3\n+four = 4\n+five = 5\n")
+FAKE_AWS = "AKIA" + "IOSFODNN7EXAMPLE"
+
+
+def _v(why, color="YELLOW"):
+    return {"verdict": color, "why": why, "evidence_id": "ev_0123456789ab"}
+
+
+def test_finding_kept_with_file_line_evidence_and_policy_ref():
+    md = render_comment(_v(["rule_a:src/a.py:3"]), GDIFF)
+    assert "**Findings**" in md
+    assert "`src/a.py:3`" in md and "`two = 2`" in md and "policy: `rule_a`" in md
+    assert "omitted" not in md
+
+
+def test_finding_without_locatable_evidence_is_dropped():
+    # wrong line, wrong file, and no diff at all: none can be quoted verbatim
+    for why, diff in ((["rule_a:src/a.py:99"], GDIFF), (["rule_a:other.py:3"], GDIFF),
+                      (["rule_a:src/a.py:3"], None), (["no_location_code"], GDIFF)):
+        md = render_comment(_v(why), diff)
+        assert "**Findings**" not in md and "omitted" not in md
+
+
+def test_cap_three_drops_lowest_severity_first():
+    why = [f"rule_{i}:src/a.py:{i + 1}" for i in range(1, 6)]  # lines 2..6
+    kept, omitted = comment_log.findings_from(_v(why, "YELLOW"), GDIFF)
+    assert len(kept) == 3 and omitted == 2
+    # mixed severities: the known high-severity rule outranks later medium ones
+    why = ["rule_a:src/a.py:2", "rule_b:src/a.py:3", "rule_c:src/a.py:4",
+           "auth_missing_empty_credential_guard:src/a.py:6"]
+    kept, omitted = comment_log.findings_from(_v(why, "YELLOW"), GDIFF)
+    assert [f["rule"] for f in kept] == ["auth_missing_empty_credential_guard", "rule_a", "rule_b"]
+    assert omitted == 1
+    md = render_comment(_v(why, "YELLOW"), GDIFF)
+    section = md.split("**Findings**")[1].split("**Tests to run**")[0]
+    assert "1 findings omitted (below severity cap)" in section and "rule_c" not in section
+
+
+def test_secret_evidence_never_echoed():
+    diff = GDIFF.replace("two = 2", f"key = '{FAKE_AWS}'")
+    md = render_comment(_v(["rule_a:src/a.py:3"], "RED"), diff)
+    assert FAKE_AWS not in md and comment_log.REDACTED in md
+    assert "AKIA" not in md
+
+
+def test_evidence_is_single_line_bounded_and_backtick_safe():
+    diff = GDIFF.replace("two = 2", "x = `" + "y" * 400)
+    md = render_comment(_v(["rule_a:src/a.py:3"]), diff)
+    line = next(ln for ln in md.splitlines() if ln.startswith("- [medium]"))
+    assert "..." in line and len(line) < 300 and line.count("`") == 6
+
+
+def test_gate_surfaces_auth_finding_end_to_end(env, monkeypatch):
+    import src.gate.router as router
+    root = Path(__file__).resolve().parents[1]
+    risky = (root / "fixtures" / "prs" / "fastapi-11560-risky.diff").read_text(encoding="utf-8")
+    monkeypatch.setattr(api, "sie_guard", lambda _d: {"label": "safe"})
+    monkeypatch.setattr(router, "rerank_hint", lambda q, c, rules: {
+        **router.exemplar_hint(q, list(c), path="NUL"), "metering": []})
+    body = TestClient(api.app).post("/gate", json={"diff": risky}).json()
+    assert body["verdict"] == "RED"
+    assert "**Findings**" in body["would_post"]
+    assert "policy: `auth_missing_empty_credential_guard`" in body["would_post"]
