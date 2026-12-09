@@ -115,6 +115,15 @@ Fallback lines:
 - Disagreement looks like a bug: "The model picked the path. Python picked the verdict."
 - Questions about writing to GitHub: "Dry run only. The comment log records what would be posted (`GET /v1/comments/{evidence_id}`) and posts nothing." Optional MCP is documented in `docs/MCP.md`; it is not part of the video.
 
+## Beat D+2 (optional), different paths, same guardrail (30 to 40 s, after D+1) · `/cockpit`
+Slot: after Beat D+1, cockpit already on screen. 3-minute cut only. Skip it unless a recorded live run shows what you are about to say. It adds 30 to 40 s, so trim it before D+1 if you run over 3:00.
+Before recording: run `python scripts\agent_live_proof.py` (or `python scripts\eval_harness.py --live --agent-loop on`) and open the traces under `runs/<UTC timestamp>/`. Nothing below is recorded yet. Every claim depends on what those traces show.
+| Shot | On screen | Say |
+|---|---|---|
+| D+2a (about 15 s) | Clean PR 16802 trace on the left and risky PR 11560 trace on the right, tool names visible. | **Only if the tool orders differ in the live run:** "Same gate, different path. The model chose different checks on each change." Read the real tool names off the screen. **Otherwise:** "The model picked up to two read-only checks on each change." Do not say the paths differ. |
+| D+2b (about 15 s) | The risky change's row: `agent_proposed`, `python_computed`, `gate_verdict`, `recompute_matches_gate`, `agreement`, `reducer`. | **Only if the live row shows a disagreement** (for example the model proposed GREEN and Python held RED): "On the risky change the model proposed [value on screen]. Python recomputed [value on screen] and the gate stayed RED. Dry run only, nothing posted." **Otherwise:** "The model proposes, Python disposes. Here they agreed, and agreement can be trivial." If `reducer` reads `echo_fallback`, say so and make no claim about independence. |
+Close with: "The model picked the path. Python picked the verdict." Do not say the agent decided or found the issue. Do not say a disagreement happened unless it is on screen.
+
 ## Beat E, SRE lane (1:35 to 2:05) · `/sre`
 
 Action: **Load synthetic sample**, **Check webhooks**. RED, `ev_sre_2c990e0923f10684`, "service default/guard-svc has no ready EndpointSlice address", "DRY-RUN FIX . APPLIED: FALSE": `set_failurePolicy = Ignore`, `remove_webhook_after_replacement (applied: false)`. Type the approver id and token into the two password boxes, **Approve (single use)** (ring: 120 s), **Re-gate**: "RE-GATE RESULT" still RED, "Approval consumed. A new approval is needed for another re-gate." Now the fix: Services box `Ctrl+A`, paste `services-fixed.yaml`; EndpointSlices box `Ctrl+A`, paste `endpointslices-fixed.yaml`; **Check webhooks**: **GREEN**, `ev_sre_6633a0d0073b216f`, "Nothing to approve. Every webhook checked has a ready backend."
@@ -150,7 +159,7 @@ Say:
 Hold on a text card: "SIE gives signals. Python decides. Every verdict leaves a receipt."
 > SIE gives signals. Python decides. Every verdict leaves a receipt.
 
-Trim order if you run over 3:00: Beat D+1 first, then the run-evidence PASS and the confusion matrix in beat G, then the terminal in beat F.
+Trim order if you run over 3:00: Beat D+2 first, then Beat D+1, then the run-evidence PASS and the confusion matrix in beat G, then the terminal in beat F.
 
 ---
 

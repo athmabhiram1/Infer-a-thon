@@ -61,7 +61,7 @@ On 2026-12-06 prewarm took these times per model (`logs/prewarm_detail.json`, 11
 | `narrate` | `Qwen/Qwen3.5-4B` | `chat_completions()` | `src/gate/narrate.py` (`sie_narrate`) | Advisory only: fills `summary`, never changes the verdict. 20 s deadline | 2026-12-06 (`summary` returned on live runs) |
 | `decide` | `fastino/GLiNER2.5-Decide` | `POST /v1/decisions` | `src/gate/decide.py` (`sie_decide`) | Advisory only: fills `advisory` (`merge_ready`, `decision`, `confidence`), never changes the verdict. 20 s deadline | 2026-12-06 (`advisory` returned on live runs) |
 | `remediate` | `Qwen/Qwen3.8-27B-FP8` | `chat_completions()` | `src/agent/llm.py`, called from `src/agent/remediate.py`; `src/api/main.py` runs it in a temp sandbox on YELLOW, 90 s bound | On YELLOW only; the result is a proposal and never changes the verdict by itself | 2026-12-06: the cart YELLOW (`ev_f090c0d10628`) returned `status verified`, test `tests/test_batongate_cart_total.py`, 6 passed, 0 failed. The response does not echo the model ID; the code path uses `models.remediate` from `rules.yaml`. `/v1/models` still lists it as `not_observed` because it is not in the prewarm set |
-| `agent_loop` (triage planner) | `Qwen/Qwen3.5-4B` | `chat_completions()` with `tools=` (tool calling) | `src/agent/triage.py`, tools in `src/agent/tools.py`, run after the verdict is computed | Sidecar only: annotates the verdict, never decides. The model picks which checks to run (max 2 tool calls); Python picks the verdict. On unless `BATONGATE_AGENT_LOOP` is off; any failure returns `agent_loop: skipped` | Not yet live-verified. Offline tests use a fake planner; record a live run (`scripts/agent_live_proof.py`) before claiming it |
+| `agent_loop` (triage planner) | `Qwen/Qwen3.5-4B` | `chat_completions()` with `tools=` (tool calling) | `src/agent/triage.py`, tools in `src/agent/tools.py`, run after the verdict is computed | Sidecar only: annotates the verdict, never decides. The model picks which checks to run (max 2 tool calls); Python picks the verdict. On unless `BATONGATE_AGENT_LOOP` is off; any failure returns `agent_loop: skipped` | Not yet live-verified (no live trace recorded). The reducer is independent in offline tests, which use a fake planner; record a live run (`scripts/agent_live_proof.py`) before claiming it |
 | `rerank_cheap_alt` | `Qwen/Qwen3-Reranker-0.6B` | `score()` | `scripts/sie_live_demo.py` | No, script-only | 2026-12-04 isolated `score()` smoke, per `BUILD_STATUS.md`. Not in the prewarm set |
 | `extract_ner` | `fastino/gliner2-large-v1` | none | configured only | No | Same model as `pii_ner` |
 | `classify` | `knowledgator/gliclass-instruct-large-v1.0` | none | configured only | No | Not called (`not_observed`) |
@@ -86,15 +86,28 @@ After the Python verdict is final, an optional sidecar lets a small model choose
 - Failure handling: bad JSON, a timeout, an SIE error or a disabled flag all produce `agent_loop: skipped` and leave the verdict unchanged.
 - Switch: env `BATONGATE_AGENT_LOOP` (default on; `0`/`off`/`false`/`no` disables; listed in `.env.example`).
 - Tool choice: the planner sees a summary of the change and picks the checks itself, so the tool order can differ per diff. Whether it does on live runs is what the `KILL TEST` line of `scripts/agent_live_proof.py` reports. No live result is recorded yet.
-- Output: the verdict carries an `agent_loop` field with `agent_proposed`, `python_computed`, an `agreement` flag (true when the two match), and a short tool trace.
+- Output: the verdict carries an `agent_loop` field with `agent_proposed`, `python_computed`, `gate_verdict`, `recompute_matches_gate`, `agreement`, `reducer`, `evidence_basis` and a short tool trace.
+- Independent reducer: `python_computed` is recomputed by `recompute_verdict` (`src/agent/triage.py`) from the tool evidence plus the gate's existing deterministic functions (veto, guard policy, auth rule, path classes, blast radius, test map, leak). It never reads the gate verdict. `agreement` means the model's proposal equals this recompute. `recompute_matches_gate` compares the recompute with the real verdict, and can be false because the recompute simplifies the YELLOW rules. `reducer` is `independent`, or `echo_fallback` (recompute could not run, so `python_computed` copies the gate verdict and the agreement is trivial).
+- Injection suppression: instruction-like text and secrets in the diff are detected with regexes and replaced with `[SUPPRESSED_INSTRUCTION_LIKE_TEXT]` or `[REDACTED_SECRET]` before the planner sees them. The result carries `suppressed` and `suppressed_reasons`. A secret in a diff is still a RED through the deterministic veto.
 
 The model picked the path. Python picked the verdict.
 
+Gate upgrades on this branch (all advisory or idempotent, none changes a verdict):
+- Decisions upgrade: `src/gate/decide.py` sends one `/v1/decisions` request with a predicate (`blocks_merge`), a choice (`merge_readiness`) and a score (`risk`). `merge_ready` is true only when the probabilities pass the thresholds `decide_blocks_merge_max_p` and `decide_risk_max_level` in `rules.yaml`. Advisory only. Whether `merge_ready` differs between PR 16802 and PR 11560 on live SIE is not measured yet.
+- Re-gate cache: for a `pr_url` request, the same owner/repo/PR/head sha, diff hash, budget and policy revision returns the earlier result. A hit re-verifies the evidence id and the ledger chain, makes zero SIE calls and writes no new ledger row. The response has a `cache` field. The cache is in memory and a restart clears it. Zero SIE calls is proven offline only.
+- Severity-gated comment log: `src/gate/comment_log.py` keeps findings only with `file:line`, verbatim redacted evidence and a policy reference, at most 3 per comment.
+- Eval harness: `scripts/eval_harness.py` runs the demo diffs through `/gate` in-process and writes `runs/<UTC ts>/` (`report.md`, `report.json`, per-case response, transcript and meta). See [docs/EVAL-HARNESS.md](docs/EVAL-HARNESS.md).
+  ```powershell
+  python scripts\eval_harness.py                          # offline, no credits
+  python scripts\eval_harness.py --live --repeat 2        # real SIE, uses credits
+  python scripts\eval_harness.py --live --agent-loop on   # records live agent traces
+  python scripts\agent_live_proof.py                      # live proof plus KILL TEST line
+  ```
 Related, both optional:
 - Dry-run comment log: `src/gate/comment_log.py` records the PR comment BatonGate would post (`would_post`) and serves it at `GET /v1/comments/{evidence_id}`. Nothing is posted to GitHub. Switch: `BATONGATE_COMMENT_LOG` (default on).
 - MCP server: `src/mcp/server.py` exposes read-only triage tools over stdio, started with the compose profile `mcp`. Setup and client configuration: [docs/MCP.md](docs/MCP.md).
 
-Limits: a 4B planner has weak path diversity and often picks the same tools, and agreement can be trivial. It can also be skipped on a timeout. See "Where the agent loop fails" in `demo/EXPECTED-RESULTS.md`. The sidecar is a trace and a cross-check, not a second decision-maker.
+Limits: a 4B planner has weak path diversity and often picks the same tools, and agreement can be trivial (always, when `reducer` is `echo_fallback`). It can also be skipped on a timeout. See "Where the agent loop fails" in `demo/EXPECTED-RESULTS.md`. The sidecar is a trace and a cross-check, not a second decision-maker.
 
 ## Quickstart
 
@@ -173,7 +186,7 @@ Offline helpers (no key or network): `python scripts/run_eval.py` (offline eval)
 
 ## Verification
 
-1. Test suite, offline, no key or network: `python -m pytest tests -q`. On 2026-12-06 in the frontend lane worktree: 646 passed, 2 skipped.
+1. Test suite, offline, no key or network: `python -m pytest tests -q`. On 2026-12-06 in the frontend lane worktree: 646 passed, 2 skipped. On branch `feature/agent-triage` (Python 3.12 with `sie_sdk`, and 3.11 without it): 861 passed, 2 skipped.
 2. Ledger chain, live: the Ledger page "Verify chain" button, or `GET /v1/ledger/verify` (returned `valid true`; `entries` grows with every run).
 3. Decision bundle, live: the Cockpit and `/decision/[id]` export a bundle (`GET /v1/decisions/{evidence_id}/bundle`). The Verify page, or `POST /v1/verify`, compares it with the server ledger. The ledger is the trust root; a file is never trusted for its own claims. Committed examples are in `demo/bundles/` (`EXPECTED.md` has the measured outcome of each: GREEN and RED bundles PASS, `decision-TAMPERED.json` FAILS on `digest` and `verdict-match`, `run-evidence-live.json` PASSES, `run-evidence-FORGED.json` FAILS). They stay valid only while the ledger that issued them persists; `demo/02-make-bundles.ps1` regenerates them.
 4. Run evidence, live: `GET /v1/evidence/run` builds evidence from the ledger and the prewarm receipt; the Verify page and `/v1/verify` check it.
