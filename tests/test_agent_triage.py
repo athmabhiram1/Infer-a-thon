@@ -147,8 +147,12 @@ def test_happy_path_two_tools_then_submit():
     assert res["agent_proposed"] == "YELLOW" and res["python_computed"] == "YELLOW"
     assert res["agreement"] is True
     assert res["model"] == "Qwen/Qwen3.5-4B"
-    assert set(res) == {"model", "trace", "agent_proposed", "python_computed",
-                        "agreement", "citations", "latency_ms"}
+    assert set(res) == {"model", "trace", "agent_proposed", "python_computed", "gate_verdict",
+                        "recompute_matches_gate", "agreement", "reducer", "evidence_basis",
+                        "citations", "latency_ms", "suppressed", "suppressed_reasons"}
+    assert res["reducer"] == "independent" and res["gate_verdict"] == "YELLOW"
+    assert res["recompute_matches_gate"] is True and res["suppressed"] is False
+    assert res["evidence_basis"]
     assert all({"step", "tool", "args", "result_summary", "ms"} <= set(t) for t in res["trace"])
     assert res["citations"] and res["citations"][0].startswith("classify_paths:")
     first, second, third = client.calls
@@ -291,14 +295,19 @@ def test_disagreement_flagged_python_verdict_stays():
     client = FakeClient([tool_call("classify_paths"), tool_call("blast_radius"), submit("GREEN")])
     res = triage.run_triage(AUTH_DIFF, "RED", CTX, client=client)
     assert res["agent_proposed"] == "GREEN"
-    assert res["python_computed"] == "RED"
+    # independent recompute: auth path touched, no credential-guard rule hit => YELLOW,
+    # which differs from the gate's RED. The gate verdict is reported, not echoed.
+    assert res["gate_verdict"] == "RED"
+    assert res["python_computed"] == "YELLOW"
+    assert res["recompute_matches_gate"] is False
     assert res["agreement"] is False
-
-
+    assert any("classify_paths:auth" in b for b in res["evidence_basis"])
 def test_unknown_python_verdict_fails_closed_to_red():
     client = FakeClient([tool_call("guard_vote"), submit("GREEN")])
     res = triage.run_triage(CLEAN_DIFF, "weird", CTX, client=client)
-    assert res["python_computed"] == "RED" and res["agreement"] is False
+    assert res["gate_verdict"] == "RED"
+    assert res["python_computed"] == "YELLOW" and res["recompute_matches_gate"] is False
+    assert res["agreement"] is False
 
 
 def test_cached_by_diff_hash_and_skips_not_cached():
@@ -437,3 +446,64 @@ def test_veto_evidence_recorded_in_citations_and_python_wins():
     assert res["python_computed"] == "RED" and res["agent_proposed"] == "GREEN"
     assert any(c.startswith("veto_evidence: check_pii") for c in res["citations"])
     assert "veto_evidence: guard_vote: unsafe" in res["citations"]
+# --- independent reducer -----------------------------------------------------
+SECRET_DIFF = ("diff --git a/a.py b/a.py\n--- a/a.py\n+++ b/a.py\n@@ -1 +1,2 @@\n x = 1\n"
+               "+KEY = 'AKIAIOSFODNN7EXAMPLE'\n")
+def _run(diff, gate, ctx=None, plan=("guard_vote",), propose="GREEN"):
+    triage.clear_cache()
+    client = FakeClient([*[tool_call(t) for t in plan], submit(propose)])
+    return triage.run_triage(diff, gate, ctx if ctx is not None else CTX, client=client)
+@pytest.mark.parametrize("gate", ["GREEN", "YELLOW", "RED"])
+def test_python_computed_does_not_depend_on_gate_verdict(gate):
+    res = _run(CLEAN_DIFF, gate)
+    assert res["python_computed"] == "YELLOW"  # source change, blast radius, no tests mapped
+    assert res["gate_verdict"] == gate
+    assert res["recompute_matches_gate"] is (gate == "YELLOW")
+    assert res["reducer"] == "independent"
+def test_reducer_red_on_secret_veto_even_if_gate_said_green():
+    res = _run(SECRET_DIFF, "GREEN", propose="GREEN")
+    assert res["python_computed"] == "RED" and res["gate_verdict"] == "GREEN"
+    assert res["recompute_matches_gate"] is False and res["agreement"] is False
+    assert any("deterministic_veto:secret" in b for b in res["evidence_basis"])
+def test_reducer_red_on_guard_unsafe_and_pii_freeze():
+    unsafe = {"eval_set": [], "sie_results": {"guard_label": "unsafe", "reasons": [], "redacted_text": ""}}
+    res = _run(CLEAN_DIFF, "GREEN", unsafe)
+    assert res["python_computed"] == "RED"
+    assert any(b.startswith("python:guard_policy:guard:unsafe") for b in res["evidence_basis"])
+    frozen = {"eval_set": [], "sie_results": {"guard_label": "safe", "reasons": ["pii_redacted"],
+                                              "redacted_text": "[REDACTED]"}}
+    res = _run(CLEAN_DIFF, "GREEN", frozen, plan=("check_pii",))
+    assert res["python_computed"] == "RED"
+    assert any(b == "agent_tool:check_pii:frozen" for b in res["evidence_basis"])
+def test_reducer_red_on_verbatim_leak_and_auth_rule():
+    test_str = "assert compute_total(cart) == 4242424242"
+    diff = ("diff --git a/x.py b/x.py\n--- a/x.py\n+++ b/x.py\n@@ -1 +1,2 @@\n a\n+"
+            + test_str + "\n")
+    ctx = {"eval_set": [{"id": "e1", "tests": [test_str], "golden_patch": ""}],
+           "sie_results": {"guard_label": "safe", "reasons": [], "redacted_text": diff}}
+    res = _run(diff, "GREEN", ctx)
+    assert res["python_computed"] == "RED"
+    assert any("find_duplicate:verbatim_hits=1" in b for b in res["evidence_basis"])
+    auth = ("diff --git a/app/auth/login.py b/app/auth/login.py\n--- a/app/auth/login.py\n"
+            "+++ b/app/auth/login.py\n@@ -1,2 +1,3 @@\n def login(u, password):\n"
+            "+    ok = check(u, password)\n     return False\n")
+    from src.guard.auth_rules import check_auth_guard
+    if check_auth_guard(auth) is not None:  # rule fires => reducer must be RED
+        assert _run(auth, "GREEN")["python_computed"] == "RED"
+def test_reducer_green_when_no_evidence():
+    res = _run(DOCS_DIFF, "RED", plan=("changed_files",))
+    assert res["python_computed"] == "GREEN"
+    assert res["evidence_basis"] == ["python:no_red_or_yellow_evidence"]
+    assert res["recompute_matches_gate"] is False
+def test_reducer_reuses_agent_observation_label():
+    res = _run(CLEAN_DIFF, "YELLOW", plan=("classify_paths", "blast_radius"))
+    assert any(b.startswith("agent_tool:") for b in res["evidence_basis"])
+def test_echo_fallback_when_recompute_cannot_run(monkeypatch):
+    def boom(*_a, **_k):
+        raise RuntimeError("no checks")
+    monkeypatch.setattr(triage, "recompute_verdict", boom)
+    res = _run(CLEAN_DIFF, "RED", propose="RED")
+    assert res["reducer"] == "echo_fallback" and res["reducer_reason"].startswith("RuntimeError")
+    assert res["python_computed"] == res["gate_verdict"] == "RED"
+    assert res["recompute_matches_gate"] is True and res["agreement"] is True
+    assert res["evidence_basis"] == []
