@@ -173,6 +173,12 @@ def run_advisory(
                     and not isinstance(conf, bool) and math.isfinite(conf) and 0 <= conf <= 1):
                 advisory = {"merge_ready": decision == "merge_ready",
                             "decision": decision, "confidence": float(conf)}
+                rich = res.get("advisory")
+                # decide.py's threshold-gated advisory wins when well-formed;
+                # the verdict is never derived from it.
+                if (isinstance(rich, Mapping) and isinstance(rich.get("merge_ready"), bool)
+                        and rich.get("decision") in _DECISIONS):
+                    advisory = dict(rich)
     return summary, advisory, metering
 
 

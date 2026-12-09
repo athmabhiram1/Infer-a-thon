@@ -1,10 +1,13 @@
 """BatonGate API — FastAPI. SIE senses, deterministic Python decides. Fail-closed."""
-from collections import deque
+from collections import OrderedDict, deque
 from collections.abc import Mapping
 from decimal import Decimal, InvalidOperation
+import hashlib
+import json
 import math
 import os
 import secrets
+import threading
 import time
 from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request, Response
@@ -132,6 +135,7 @@ class GateVerdict(BaseModel):
     source: dict | None = None
     agent_loop: dict | None = None
     would_post: str | None = None
+    cache: dict | None = None
 
 
 class RecheckRequest(BaseModel):
@@ -711,12 +715,15 @@ def _account_cost(complete_calls: list, combined: dict | None,
     return cost, "budget" if cost_exceeds_budget(metering_request, budget_cents) else None
 
 
+LEDGER_PATH = "ledger/audit.jsonl"
+
+
 def _append_ledger(entry: dict) -> None:
     """Append one privacy-preserving metering row; expose WORM failures."""
     import hashlib
     from src.ledger.worm import append
 
-    append("ledger/audit.jsonl", {
+    append(LEDGER_PATH, {
         "action": "gate.verdict",
         "verdict": entry.get("verdict"),
         "evidence_id": entry.get("evidence_id"),
@@ -901,6 +908,111 @@ def _not_ready_result(diff: str) -> dict:
     }
 
 
+# ---------------------------------------------------------------------------
+# Idempotent re-gate (pr_url only). Key: repo + PR + head_sha + sha256(diff) +
+# policy revision + budget. Cached payloads are the server's own earlier output,
+# held in memory and re-validated against the WORM ledger on every hit. A hit
+# makes zero SIE calls and appends no ledger row (the chain already holds the
+# evidence; a duplicate row would add nothing and make repeats non-idempotent).
+# A restart empties the cache, which only costs one full gate.
+# ---------------------------------------------------------------------------
+_GATE_CACHE: "OrderedDict[tuple, dict]" = OrderedDict()
+_GATE_CACHE_MAX = 256
+_GATE_CACHE_LOCK = threading.Lock()
+_DEGRADED_PREFIXES = ("guard-error", "router_error", "metering error", "budget veto",
+                      "evidence write failed")
+_REAL_GUARD_CODES = {"guard:unsafe", "guard:controversial"}
+_REVISION_FILES = ("rules.yaml", "policies/guard.yaml", "policies/thresholds.lock.json")
+
+
+def clear_gate_cache() -> None:
+    with _GATE_CACHE_LOCK:
+        _GATE_CACHE.clear()
+
+
+def _policy_revision() -> str:
+    """Hash of the policy inputs a verdict depends on; any change is a cache miss."""
+    h = hashlib.sha256()
+    for rel in _REVISION_FILES:
+        try:
+            h.update((_REPO_ROOT / rel).read_bytes())
+        except OSError:
+            h.update(b"absent")
+        h.update(b"\0")
+    h.update(b"agent_loop=1" if agent_loop_enabled() else b"agent_loop=0")
+    return h.hexdigest()
+
+
+def _gate_cache_key(source: object, diff: str, budget_cents: int) -> tuple | None:
+    if not isinstance(source, dict):
+        return None
+    fields = tuple(source.get(k) for k in ("owner", "repo", "number", "head_sha"))
+    if not all(fields):
+        return None
+    return (*fields, hashlib.sha256(diff.encode()).hexdigest(), budget_cents, _policy_revision())
+
+
+def _cacheable(payload: dict) -> bool:
+    """Only settled verdicts. Transient failures (guard/router/leak/metering) never cache."""
+    why = [w for w in payload.get("why", []) if isinstance(w, str)]
+    for w in why:
+        if w.startswith(_DEGRADED_PREFIXES) or w == extras.LEAK_ERROR:
+            return False
+        if w.startswith("guard:") and w not in _REAL_GUARD_CODES:
+            return False
+    return payload.get("verdict") in ("GREEN", "YELLOW", "RED") and bool(payload.get("evidence_id"))
+
+
+def _ledger_proves(payload: dict, diff: str, source: dict) -> bool:
+    """True iff the intact ledger holds this evidence_id for this diff and PR head."""
+    from src.ledger.worm import verify
+    want_src = github_pr.ledger_source(source)
+    diff_sha = hashlib.sha256(diff.encode()).hexdigest()
+    try:
+        if not os.path.exists(LEDGER_PATH) or not verify(LEDGER_PATH):
+            return False
+        with open(LEDGER_PATH, encoding="utf-8") as f:
+            for line in f:
+                try:
+                    e = json.loads(line).get("entry")
+                except (ValueError, AttributeError):
+                    continue
+                if (isinstance(e, dict) and e.get("action") == "gate.verdict"
+                        and e.get("evidence_id") == payload["evidence_id"]
+                        and e.get("verdict") == payload["verdict"]
+                        and e.get("input_sha256") == diff_sha
+                        and e.get("source") == want_src):
+                    return True
+    except Exception:  # noqa: BLE001 - any doubt is a miss
+        return False
+    return False
+
+
+def _gate_cache_get(key: tuple | None, diff: str, source: dict) -> dict | None:
+    if key is None:
+        return None
+    with _GATE_CACHE_LOCK:
+        payload = _GATE_CACHE.get(key)
+    if payload is None:
+        return None
+    if (payload["evidence_id"] != make_evidence_id(diff, payload["verdict"])
+            or not _ledger_proves(payload, diff, source)):
+        with _GATE_CACHE_LOCK:
+            _GATE_CACHE.pop(key, None)
+        return None
+    return payload
+
+
+def _gate_cache_put(key: tuple | None, payload: dict) -> None:
+    if key is None or not _cacheable(payload):
+        return
+    with _GATE_CACHE_LOCK:
+        _GATE_CACHE[key] = payload
+        _GATE_CACHE.move_to_end(key)
+        while len(_GATE_CACHE) > _GATE_CACHE_MAX:
+            _GATE_CACHE.popitem(last=False)
+
+
 @app.get("/v1/comments/{evidence_id}")
 def get_comment(evidence_id: str):
     """Dry-run PR comment markdown for an evidence id (strict id format; 404 otherwise)."""
@@ -922,6 +1034,18 @@ def gate(req: GateRequest, response: Response, request: Request):
         except GitHubPRError as exc:
             return exc.response()
         diff, source = fetched["diff"], fetched["source"]
+    cache_key = _gate_cache_key(source, diff, req.budget_cents) if req.pr_url else None
+    if source is not None and status and status.loaded:
+        cached = _gate_cache_get(cache_key, diff, source)
+        if cached is not None:
+            response.headers["X-BatonGate-Route"] = cached["route_source"]
+            payload = {k: v for k, v in cached.items() if k != "route_source"}
+            out = GateVerdict(**payload, cache={
+                "hit": True, "evidence_id": cached["evidence_id"],
+                "head_sha": source.get("head_sha")})
+            out.would_post = comment_log.would_post(
+                out.model_dump(exclude={"would_post", "cache"}))
+            return out
     if not status or not status.loaded:
         result = _not_ready_result(diff or req.pr_url or "")
         response.status_code = 503
@@ -934,7 +1058,13 @@ def gate(req: GateRequest, response: Response, request: Request):
             result["source"] = source
     out = _finish(result, diff, response)
     # Dry-run comment log: after verdict and ledger are final; display-only.
-    out.would_post = comment_log.would_post(out.model_dump(exclude={"would_post"}))
+    out.would_post = comment_log.would_post(out.model_dump(exclude={"would_post", "cache"}))
+    if req.pr_url and source is not None:
+        out.cache = {"hit": False}
+        if response.status_code in (None, 200):
+            _gate_cache_put(cache_key, {
+                **out.model_dump(exclude={"would_post", "cache"}),
+                "route_source": result["route_source"]})
     return out
 
 
