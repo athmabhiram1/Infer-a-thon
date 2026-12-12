@@ -5,7 +5,7 @@ Tick top to bottom. Items marked (auto) are covered by `00-preflight.ps1`. Ports
 ## 30 minutes before
 - [ ] Docker Desktop running (auto).
 - [ ] Stack up and prewarmed: `powershell -ExecutionPolicy Bypass -File demo\01-start.ps1` (or already running). `loaded=true` (auto). Prewarm takes about 12 to 40 s cold, about 2 s warm.
-- [ ] `powershell -ExecutionPolicy Bypass -File demo\00-preflight.ps1` ends with "All checks passed". Exit code 0. The `API on :PORT` and `Prewarm` rows are first; `FAIL prewarm missing` means run `docker compose up prewarm` (the receipt is lost on any restart).
+- [ ] `powershell -ExecutionPolicy Bypass -File demo\00-preflight.ps1` ends with "All checks passed". Exit code 0. The `API on :PORT` and `Prewarm` rows are first; `FAIL prewarm missing` means run `docker compose up prewarm` (the receipt is lost on any restart). After any restart, run prewarm, then one throwaway gate, then preflight; `/decision/<id>` links 404 until that decision exists in the current ledger.
 - [ ] GitHub quota at least 12 (auto, WARN below 12), or `GITHUB_TOKEN` set in `.env` (`docker compose up -d` after adding it). The video uses 4, a dry run another 4.
 - [ ] The page at `http://localhost:3000` has the title "BatonGate: ..." and not another project (auto).
 - [ ] SRE approval: `.env` has `BATONGATE_BUILDER_ID`, `BATONGATE_APPROVER_ID`, `BATONGATE_APPROVER_TOKEN` (any values, ids different). Preflight row "SRE approval" says the approver is set. You know your `BATONGATE_APPROVER_TOKEN` value (you type it into a password box).
@@ -22,7 +22,7 @@ Tick top to bottom. Items marked (auto) are covered by `00-preflight.ps1`. Ports
 - [ ] Microphone test: record 10 seconds, play back.
 
 ## Dry run (once, with a timer)
-- [ ] Walk `SCRIPT.md` end to end at speaking pace. Real waits: PR gate about 4.5 s; re-check about 5.5 s. The cart YELLOW took 13 to 15 s before the sandbox fix (estimated 7 to 9 s now, not measured), so show the cart as a recorded clip and never quote a fixed pytest count.
+- [ ] Walk `SCRIPT.md` end to end at speaking pace. Real waits: PR gate about 4.5 s; re-check about 5.5 s. The cart YELLOW gate measured 13.0 to 13.3 s via the API and 14.3 to 15.0 s via the UI on 2026-12-12 (remediation step 8.1 to 8.2 s; the sandbox fix did not measurably shorten it), so show the cart as a recorded clip and never quote a fixed pytest count.
 - [ ] Every result matches `EXPECTED-RESULTS.md`. If a verdict differs, say what the screen shows and tell the repo owner; do not edit numbers silently.
 - [ ] Verify page: "Tamper with it" is enabled only after a bundle is in the box. Load, Verify (PASS), Tamper, Verify (FAIL).
 - [ ] SRE approval lasts 120 s and is single use. A Re-gate disables both buttons; for another try, change a box (the result resets) or reload, check again, approve again.
@@ -31,7 +31,7 @@ Tick top to bottom. Items marked (auto) are covered by `00-preflight.ps1`. Ports
 ## If something is slow or wrong while recording
 | Symptom | Do |
 |---|---|
-| A gate call takes more than 10 s | Keep rolling and talk about the stations. Past 30 s: stop, `00-preflight.ps1`, retake. The cart YELLOW normally takes 13 to 15 s. |
+| A gate call takes more than 10 s | Keep rolling and talk about the stations. Past 30 s: stop, `00-preflight.ps1`, retake. The cart YELLOW normally takes 13 to 15 s (measured 2026-12-12). |
 | 503 "cold start", or RED with "prewarm readiness receipt missing" | The API restarted or SIE is provisioning. Run `docker compose up prewarm` or `demo\01-start.ps1`, retake. Do not present the RED as a finding. |
 | GitHub "rate limit reached" | **Paste diff** mode with `demo\diffs\fastapi-16802-clean.diff` / `fastapi-11560-risky.diff`; say it is the same diff pasted. |
 | SRE page says "Approval disabled" | Approver variables are missing in the container: add them and `docker compose up -d`, prewarm, or skip approve and re-gate. |

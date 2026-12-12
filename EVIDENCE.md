@@ -6,7 +6,7 @@ Each row is one claim, the artifact behind it, the command that reproduces it, a
 
 | Claim | Artifact | Command | Result |
 |---|---|---|---|
-| The offline suite passes. No key or network needed. | `tests/` | `python -m pytest tests -q` | 751 passed, 2 skipped (2026-12-12, this branch) |
+| The offline suite passes. No key or network needed. | `tests/` | `python -m pytest tests -q` | About 750 offline tests (751 passed, 2 skipped on 2026-12-12; the collected count varies slightly by environment) |
 | The verification path works on a fresh clone. | `fixtures/seed/` (committed offline sample, see its README) | `make verify-sample` | CHAIN VALID, EVIDENCE PASS, METERING EXACT 37/37 (fresh clone). The sample is not production evidence: it has `warm_ms: null` and verdict FAIL. |
 | `make verify` is not green on a fresh clone. | `ledger/audit.jsonl`, `evidence/evidence.json` (written by the running stack and `make evidence`) | `make verify` | `CHAIN UNVERIFIABLE` (exit 2) until the gate has run. The freezer step also reports FAIL until `make freeze` is re-run after the last commit (2026-12-12). |
 | The live ledger chain is valid. | `GET /v1/ledger/verify`, Ledger page | `python scripts/verify_chain.py ledger/audit.jsonl` | `valid true` on the live stack during the 2026-12-07 dry run (`demo/EXPECTED-RESULTS.md`). Entry counts change every run: read them off the page. |
@@ -27,7 +27,7 @@ Each row is one claim, the artifact behind it, the command that reproduces it, a
 
 | Claim | Artifact | Command | Result |
 |---|---|---|---|
-| 34 of 37 labelled cases match, live. | `evals/prs/live/report.json` | `python scripts/run_eval.py --live` | 34/37; p50 3,662 ms, p95 5,611 ms (2026-12-06). Re-run by the repo owner 2026-12-11: 34/37, p50 3,545 ms, p95 5,354 ms. |
+| 34 of 37 labelled cases match, live. | `evals/prs/live/report.json` | `python scripts/run_eval.py --live` | 34/37; p50 3,662 ms, p95 5,611 ms (2026-12-06, submitted report). A rerun on 2026-12-12 gave p95 6,982 ms; p50 stayed 3,545 to 3,662 ms, so p95 is a range, not a fixed figure. Re-run by the repo owner 2026-12-11: 34/37, p50 3,545 ms, p95 5,354 ms. |
 | No RED-labelled case passed. | same | same | RED 16/16; GREEN 2/2; YELLOW 16/19, three over-blocked to RED (`golden-03`, `-09`, `-28`). |
 | What the 37 rows are. | `evals/golden/lane1_golden.jsonl`, `fixtures/prs/manifest.json` | n/a | 32 synthetic one-line prose rows; 5 PR diffs (3 upstream fastapi, 1 synthetic injected replay, 1 synthetic cart change), all 5 match. |
 | Why 8 rows say `guard:error`. | no committed artifact; a live diagnosis run on 2026-12-12, each row twice, stable | `python scripts/run_eval.py --live` | 7 rows were real non-safe votes from Qwen3Guard-Gen-4B. 1 row (`golden-03`) is a false positive from overlapping PII spans, rejected fail-closed. The reason string does not tell the two apart (known limitation). |
