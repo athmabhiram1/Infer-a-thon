@@ -114,30 +114,75 @@ Keep the opencode config file off screen when recording or presenting. A global
 `opencode.jsonc` usually holds other servers' tokens and keys; judges and viewers
 should not see it.
 
-Primary form: the legacy flat entry directly inside `mcp`, as used in a global
-`~/.config/opencode/opencode.jsonc` (or a project `opencode.json`). Use absolute
-paths and the Python that has `requirements-mcp.txt` installed:
+Primary setup: the legacy flat entry. Add the `batongate` object inside the
+existing `"mcp": { ... }` object of your opencode config (global
+`~/.config/opencode/opencode.jsonc`, or a project `opencode.json`), next to the
+servers already there. Use absolute paths, the Python that has
+`requirements-mcp.txt` installed, and the checkout of this branch:
 
 ```jsonc
-{
-  "mcp": {
-    "batongate": {
-      "type": "local",
-      "command": ["C:/path/to/venv/Scripts/python.exe", "-m", "src.mcp.server"],
-      "environment": { "PYTHONPATH": "C:/path/to/repo" },
-      "enabled": true
-    }
+"mcp": {
+  // ...your other servers stay as they are...
+  "batongate": {
+    "type": "local",
+    "command": [
+      "C:\\path\\to\\venv\\Scripts\\python.exe",
+      "-m",
+      "src.mcp.server"
+    ],
+    "cwd": "C:\\path\\to\\Infer-a-Thon\\.worktrees\\agent-triage",
+    "environment": {
+      "PYTHONPATH": "C:\\path\\to\\Infer-a-Thon\\.worktrees\\agent-triage"
+    },
+    "enabled": true
   }
 }
 ```
 
-`PYTHONPATH` alone is enough: the server finds `rules.yaml`, the leak corpus and
-the `.env` key from its own package location, not from the working directory.
-`cwd` is optional. opencode 2.4.5 accepts it in the legacy form and honours it: a
-legacy entry with `"cwd": "C:/path/to/repo"` and no `PYTHONPATH` also connected
-(`-m src.mcp.server` only resolves when the process starts in the repo). Use one
-or the other; the example above uses `PYTHONPATH`. Set `"enabled": false` to
-switch the server off.
+In a plain checkout of the branch, drop the `\\.worktrees\\agent-triage` suffix.
+This is the entry used for the 2026-12-12 live checks below. `cwd` and
+`PYTHONPATH` both point at the repo; either one alone is enough for the server to
+start (`-m src.mcp.server` resolves from either), and the server finds
+`rules.yaml`, the leak corpus and the `.env` key from its own package location.
+Set `"enabled": false` to switch the server off.
+
+> **Warning: do not run `opencode mcp list` or `opencode mcp add` against a
+> global config.** In opencode 2.4.5 both rewrite a legacy config into the
+> `mcp.servers` form and drop entries that only have `enabled`. Observed on
+> 2026-12-12: the `grep_app` and `websearch` entries were removed from the
+> user's global config. Back the config up before any `opencode mcp ...`
+> command, and do not use those commands to check BatonGate. Verify instead by
+> starting opencode and looking in `~/.local/share/opencode/log/opencode.log`
+> for the line `mcp connected server=batongate tools=6`, or by asking opencode
+> to list BatonGate's tools. To prove the server itself works without opencode,
+> use the next section.
+
+## Verify without opencode
+
+Run from the repo root with the venv Python that has `requirements-mcp.txt`
+installed. It starts the real stdio server the way opencode does, lists the tools
+and calls one local tool (no key, no network; about 5 seconds):
+
+```powershell
+@'
+import asyncio, json, os, sys
+from mcp import Client, StdioServerParameters
+here = os.getcwd()
+p = StdioServerParameters(command=sys.executable, args=["-m", "src.mcp.server"], cwd=here,
+                          env={**os.environ, "PYTHONPATH": here})
+async def main():
+    async with Client(p) as c:
+        print("tools:", [t.name for t in (await c.list_tools()).tools])
+        diff = open("fixtures/prs/fastapi-11560-risky.diff", encoding="utf-8").read()
+        r = await c.call_tool("changed_files", {"diff": diff})
+        print("changed_files count:", json.loads(r.content[0].text)["count"])
+asyncio.run(main())
+'@ | C:\path\to\venv\Scripts\python.exe -
+```
+
+Expected: `tools:` with the six names (`changed_files`, `classify_paths`,
+`blast_radius`, `map_tests`, `guard_diff`, `leak_score`) and
+`changed_files count: 6`. Checked on 2026-12-12 with the demo venv Python (5.6 s).
 
 opencode 2.x also has a newer form with servers under `mcp.servers` (it uses
 `"disabled": true` instead of `"enabled": false`). opencode 2.4.5 reads both;
@@ -165,13 +210,12 @@ config was not loaded. `opencode run --standalone --print-logs` logged:
 message="mcp connected" server=batongate tools=6 ... directory="...\lane_f\oc_legacy"
 ```
 
-The `cwd`-only legacy variant logged the same line. `opencode mcp list` was not a
-useful check on that machine: it printed `No MCP servers configured` for every
-variant (legacy, `mcp.servers`, and a config written by `opencode mcp add`), and
-also against the background service with the full global config, whose other
-servers were not listed either. Servers seem to connect when a session starts,
-not when `mcp list` runs. To check the connection, start a session and look for
-the `mcp connected` log line, or ask the agent to call `changed_files`.
+The `cwd`-only legacy variant logged the same line. On that machine
+`opencode mcp list` printed `No MCP servers configured` for every variant, so it
+is not a usable check, and it is unsafe for a global config (see the warning
+above). Servers connect when a session starts. To check the connection, start a
+session and look for the `mcp connected` log line, or ask the agent to call
+`changed_files`.
 
 ## Verify in 30 seconds
 
@@ -187,13 +231,28 @@ opencode session (one model turn with your configured provider) and shows the
 connection line.
 ## Demo script (3 prompts)
 
-1. "Use batongate `changed_files` and `classify_paths` on this diff and tell me
-   what kind of change it is." (paste `fixtures/prs/fastapi-11560-risky.diff`)
+The tools take the diff as text, not a path, so each prompt tells the agent to
+read the file and pass its content. The outputs below were observed on 2026-12-12
+in a real stdio session started with the command of the opencode entry above.
+
+1. "Read `fixtures/prs/fastapi-11560-risky.diff` and pass its full text to
+   batongate `changed_files` and `classify_paths`. What kind of change is it?"
+   Expected: 6 files; `classify_paths` counts `docs` 1, `auth` 2
+   (`fastapi/security/__init__.py`, `fastapi/security/oauth2.py`), `tests` 3. Both
+   tools report `credits_debited: 0` and no model.
 2. "Run batongate `guard_diff` on the same diff. Which PII label names did it
-   find, what is the action, and what did it cost in credits?"
-3. "Run batongate `leak_score` on this diff (the `PARA-001-ratelimit` diff from
-   `evals/leak/paraphrase_cases.jsonl`). Is it contaminated, and which corpus id
-   is nearest?" Expected: `contaminated`, score about 0.967, nearest `SYN-001`.
+   find, what is the action, and what did it cost?"
+   Expected: `guard_label` safe, `pii_labels` `["phone number"]`, action
+   `redact_and_pass`, 5 calls (4 `pii_ner` on `fastino/gliner2-large-v1`, 1
+   `guard_qwen` on `Qwen/Qwen3Guard-Gen-4B`), 17 credits, `cost_estimate` about
+   $0.00017145, basis `list_price_equivalent`. The diff text is not echoed.
+3. "In `evals/leak/paraphrase_cases.jsonl`, take the `diff` field of the line with
+   id `PARA-001-ratelimit` and run batongate `leak_score` on it. Then do the same
+   for `CTRL-001-moving-average`."
+   Expected: `PARA-001-ratelimit` is `contaminated`, score 0.966882, nearest
+   `SYN-001`, reason `semantic_near_duplicate`; `CTRL-001-moving-average` is
+   `clean`, score 0.562682, nearest `SYN-003`. Each is one `embed` call on
+   `BAAI/bge-m3`, 2 credits, about $0.0000178 and $0.0000158.
 
 ## Other clients
 
