@@ -328,8 +328,11 @@ class _Run:
         for _attempt in (1, 2):
             try:
                 msg = self._chat_once(messages, tools, choice)
-                if not msg["calls"] and first and choice == "auto":
-                    msg = self._chat_once(messages, tools, "required")  # first-step fallback
+                submit_only = len(tools) == 1
+                if (not msg["calls"] and choice == "auto" and (first or submit_only)
+                        and not (submit_only and _text_verdict(msg["content"]))):
+                    # last resort only: "required" is the slow constrained-decoding path
+                    msg = self._chat_once(messages, tools, "required")
                 if not msg["calls"]:
                     if first:
                         raise _Skip("no_tool_call")
@@ -522,15 +525,16 @@ def _execute(diff: str, python_verdict: str, ctx: dict, client, t0: float) -> di
     while proposed is None:
         final = calls >= MAX_TOOL_CALLS
         tools = [SUBMIT_SCHEMA] if final else [*agent_tools.tool_schemas(), SUBMIT_SCHEMA]
-        out = run.turn(messages, tools, "required" if final else "auto", first=(calls == 0),
-                       budget=MAX_TOOL_CALLS - calls)
+        # "auto" even on the submit-only final turn: tool_choice="required" takes the server's
+        # constrained-decoding path, which returned 503 "provisioning" for 20-30 s on 2026-12-12.
+        out = run.turn(messages, tools, "auto", first=(calls == 0), budget=MAX_TOOL_CALLS - calls)
         if out["kind"] == "text":
             if final:
                 proposed = _text_verdict(out["content"])
                 if proposed is None:
                     raise _Skip("no_verdict")
             else:  # model chose to stop; force the submit step
-                final_out = run.turn(messages, [SUBMIT_SCHEMA], "required", first=False, budget=0)
+                final_out = run.turn(messages, [SUBMIT_SCHEMA], "auto", first=False, budget=0)
                 if final_out["kind"] == "calls":
                     proposed = final_out["verdict"]
                 elif _text_verdict(final_out["content"]):

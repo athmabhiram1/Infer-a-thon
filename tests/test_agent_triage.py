@@ -171,9 +171,9 @@ def test_happy_path_two_tools_then_submit():
     assert len(first["tools"]) == 8  # 7 tools + submit_verdict
     # tool observation fed back with tool_call_id
     assert second["messages"][-1]["role"] == "tool" and second["messages"][-1]["tool_call_id"] == "c1"
-    # final step offers only submit_verdict, required
+    # final step offers only submit_verdict; "auto", not the slow constrained "required" path
     assert [t["function"]["name"] for t in third["tools"]] == ["submit_verdict"]
-    assert third["tool_choice"] == "required"
+    assert third["tool_choice"] == "auto"
 
 
 def test_different_diffs_different_tool_order():
@@ -190,7 +190,7 @@ def test_two_call_cap_third_tool_request_is_skipped():
     res = triage.run_triage(CLEAN_DIFF, "GREEN", CTX, client=client)
     assert "skipped" in res
     assert len(client.calls) == 4  # 2 tools, final step + its single retry; no 3rd tool ran
-    assert all(c["tool_choice"] == "required" for c in client.calls[2:])
+    assert all(c["tool_choice"] == "auto" for c in client.calls[2:])
 
 
 def test_model_may_stop_early_with_submit():
@@ -204,7 +204,7 @@ def test_text_stop_forces_submit_step():
     client = FakeClient([tool_call("guard_vote"), text_reply("done"), submit("GREEN")])
     res = triage.run_triage(CLEAN_DIFF, "GREEN", CTX, client=client)
     assert res["agent_proposed"] == "GREEN"
-    assert client.calls[2]["tool_choice"] == "required"
+    assert client.calls[2]["tool_choice"] == "auto"
 
 
 def test_first_step_falls_back_to_required():
@@ -326,7 +326,7 @@ def test_two_calls_in_one_turn_both_run_and_both_answered():
     assert [m["role"] for m in tool_msgs] == ["tool", "tool"]
     assert [m["tool_call_id"] for m in tool_msgs] == ["c1", "c2"]
     assert "pkg/util.py" in tool_msgs[0]["content"]
-    assert client.calls[1]["tool_choice"] == "required"  # budget spent: only submit offered
+    assert client.calls[1]["tool_choice"] == "auto"  # budget spent: only submit offered
     assert [t["function"]["name"] for t in client.calls[1]["tools"]] == ["submit_verdict"]
 
 
@@ -625,3 +625,46 @@ def test_echo_fallback_when_recompute_cannot_run(monkeypatch):
     assert res["python_computed"] == res["gate_verdict"] == "RED"
     assert res["recompute_matches_gate"] is True and res["agreement"] is True
     assert res["evidence_basis"] == []
+
+
+# --- latency: the forced ("required") call is the slow server path ----------------
+def test_final_submit_turn_never_uses_required_in_normal_flow():
+    client = FakeClient([tool_call("changed_files"), tool_call("classify_paths"), submit("GREEN")])
+    res = triage.run_triage(CLEAN_DIFF, "GREEN", CTX, client=client)
+    assert res["agent_proposed"] == "GREEN"
+    assert [c["tool_choice"] for c in client.calls] == ["auto", "auto", "auto"]
+
+
+def test_final_text_verdict_is_accepted_without_a_forced_call():
+    client = FakeClient([tool_call("changed_files"), tool_call("classify_paths"),
+                         text_reply('{"verdict": "YELLOW"}')])
+    res = triage.run_triage(CLEAN_DIFF, "YELLOW", CTX, client=client)
+    assert res["agent_proposed"] == "YELLOW"
+    assert len(client.calls) == 3 and all(c["tool_choice"] == "auto" for c in client.calls)
+
+
+def test_final_turn_escalates_to_required_only_when_auto_gave_nothing():
+    client = FakeClient([tool_call("changed_files"), tool_call("classify_paths"),
+                         text_reply("I think it is fine"), submit("GREEN")])
+    res = triage.run_triage(CLEAN_DIFF, "GREEN", CTX, client=client)
+    assert res["agent_proposed"] == "GREEN"
+    assert [c["tool_choice"] for c in client.calls] == ["auto", "auto", "auto", "required"]
+
+
+def test_slow_required_call_cannot_hold_the_run_past_the_wall(monkeypatch):
+    """Simulates the live 503/provisioning stall: required calls hang, retry must respect the wall."""
+    monkeypatch.setattr(triage, "CALL_TIMEOUT_S", 0.2)
+    monkeypatch.setattr(triage, "WALL_TIMEOUT_S", 0.5)
+
+    class Slow(FakeClient):
+        def chat_completions(self, model, messages, **kw):
+            if kw.get("tool_choice") == "required":
+                time.sleep(2)
+            return super().chat_completions(model, messages, **kw)
+
+    client = Slow([tool_call("changed_files"), tool_call("classify_paths"),
+                   text_reply("no verdict"), text_reply("no verdict"), text_reply("x"), text_reply("x")])
+    t = time.monotonic()
+    res = triage.run_triage(CLEAN_DIFF, "GREEN", CTX, client=client)
+    assert res == {"skipped": "call_timeout"} or res.get("skipped") == "wall_timeout"
+    assert time.monotonic() - t < 0.9
