@@ -25,7 +25,7 @@ Wall clock from the click to the result text being in the DOM. "API" is the `LAT
 | Cart paste diff: YELLOW `ev_f090c0d10628` | 12.8 to 14.3 s | 12,421 to 12,519 ms (31.5 s once in an API run) | PASS |
 | Expand "Remediation proposal verified" | 0.5 s | status verified, pytest "6 passed, 0 failed" in this run (the count varies between runs) | PASS |
 | Re-check with proposal: GREEN `ev_9a65fa56c438` | 5.5 s | 4,194 ms | PASS |
-| Recent decisions row, METERING JSON | 0.6 to 1.2 s | 4 calls, credits 5, 1, 2, 15 | PASS |
+| Recent decisions row, METERING JSON | 0.6 to 1.2 s | 4 calls, credits per call vary by run (5, 1, 2, 15 on 2026-12-06; 0, 2, 2, 15 on 2026-12-12) | PASS |
 | SRE: Load sample + Check webhooks: RED | 0.2 s | `ev_sre_2c990e0923f10684` | PASS |
 | SRE: Approve (single use) | about 1.5 s | ring 120 s | PASS |
 | SRE: Re-gate | 0.2 to 2.5 s | RED again, "Approval consumed" | PASS |
