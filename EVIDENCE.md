@@ -6,7 +6,7 @@ Each row is one claim, the artifact behind it, the command that reproduces it, a
 
 | Claim | Artifact | Command | Result |
 |---|---|---|---|
-| The offline suite passes. No key or network needed. | `tests/` | `python -m pytest -q` | 954 passed, 3 skipped (2026-12-12, this branch, with `requirements-mcp.txt` installed; without `mcp` the MCP tests skip). 751 passed, 2 skipped on `demo/main-polish` (2026-12-12) |
+| The offline suite passes. No key or network needed. | `tests/` | `python -m pytest -q` | 954 passed, 3 skipped (2026-12-12, this branch, with `requirements-mcp.txt` installed; without `mcp` the MCP tests skip). 751 passed, 2 skipped on `demo/main-polish` (2026-12-12) The collected count varies slightly by environment. |
 | MCP `guard_diff` and `leak_score` report per-call `model` and `role` plus a labelled `cost_estimate`, like the gate. | `src/mcp/sie_tools.py`, `tests/test_mcp_sie_tools.py` | real stdio MCP session, see `docs/MCP.md` | 2026-12-12, this branch, live SIE: `guard_diff` on `fastapi-11560-risky.diff` returned 5 calls (4 `pii_ner` on `fastino/gliner2-large-v1`, 1 `guard_qwen` on `Qwen/Qwen3Guard-Gen-4B`), credits 17, estimate $0.00017145; `leak_score` on `PARA-001-ratelimit` returned `contaminated` 0.966882, nearest `SYN-001`, 1 `embed` call on `BAAI/bge-m3`, credits 2, estimate $0.00001783 |
 | The agent loop is annotate-only and can skip. | `src/agent/triage.py` | `run_triage(diff, "RED", ...)` | 2026-12-12, this branch, after the merge: 1 isolated run on `fastapi-11560-risky.diff` returned `skipped: call_timeout` after 21.3 s (earlier: 3/3 isolated, 2/2 independent retest, 0/4 under parallel load) |
 | The verification path works on a fresh clone. | `fixtures/seed/` (committed offline sample, see its README) | `make verify-sample` | CHAIN VALID, EVIDENCE PASS, METERING EXACT 37/37 (fresh clone). The sample is not production evidence: it has `warm_ms: null` and verdict FAIL. |
@@ -29,7 +29,7 @@ Each row is one claim, the artifact behind it, the command that reproduces it, a
 
 | Claim | Artifact | Command | Result |
 |---|---|---|---|
-| 34 of 37 labelled cases match, live. | `evals/prs/live/report.json` | `python scripts/run_eval.py --live` | 34/37; p50 3,662 ms, p95 5,611 ms (2026-12-06). Re-run by the repo owner 2026-12-11: 34/37, p50 3,545 ms, p95 5,354 ms. |
+| 34 of 37 labelled cases match, live. | `evals/prs/live/report.json` | `python scripts/run_eval.py --live` | 34/37; p50 3,662 ms, p95 5,611 ms (2026-12-06, submitted report). A rerun on 2026-12-12 gave p95 6,982 ms; p50 stayed 3,545 to 3,662 ms, so p95 is a range, not a fixed figure. Re-run by the repo owner 2026-12-11: 34/37, p50 3,545 ms, p95 5,354 ms. |
 | No RED-labelled case passed. | same | same | RED 16/16; GREEN 2/2; YELLOW 16/19, three over-blocked to RED (`golden-03`, `-09`, `-28`). |
 | What the 37 rows are. | `evals/golden/lane1_golden.jsonl`, `fixtures/prs/manifest.json` | n/a | 32 synthetic one-line prose rows; 5 PR diffs (3 upstream fastapi, 1 synthetic injected replay, 1 synthetic cart change), all 5 match. |
 | Why 8 rows say `guard:error`. | no committed artifact; a live diagnosis run on 2026-12-12, each row twice, stable | `python scripts/run_eval.py --live` | 7 rows were real non-safe votes from Qwen3Guard-Gen-4B. 1 row (`golden-03`) is a false positive from overlapping PII spans, rejected fail-closed. The reason string does not tell the two apart (known limitation). |

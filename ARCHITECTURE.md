@@ -133,7 +133,7 @@ Shared engine both lanes use: `policy.evaluate` (fail-closed) → `worm.append` 
 | `scripts/prewarm.py`, `verify_chain.py`, `build_evidence.py`, `check_evidence.py`, `verify_metering.py`, `calibrate.py`, `gate_ci.py` | Prewarm / chain verify / evidence pack / exact metering check / calibration / CI exit code | Prewarm writes a process-bound receipt for the six `demo.prewarm_model_roles`. `make verify-sample` checks the committed offline sample (CHAIN VALID, EVIDENCE PASS, METERING EXACT 37/37); `make verify` needs the live ledger |
 | `policies/guard.yaml`, `policies/thresholds.lock.json`, `rules.yaml`, `freezer/manifest.json` | Policy-as-config, calibrated thresholds, model and image pins | Checked in; SDK `0.11.5` is recorded. Strict freezer verification reports FAIL in this checkout (2026-12-12); re-run `make freeze` after the last commit |
 | `evals/golden/` (32 synthetic cases) + `evals/sre/webhook_deleted.json` + fixture YAMLs | Synthetic replay corpus and SRE fixtures | BUILT; replay metrics do not establish upstream PR or production performance |
-| `tests/` | Offline regression suite across routing, safety, approvals, WORM, evidence, freezer, readiness, and CI CLI | 954 passed, 3 skipped (2026-12-12, `feature/agent-triage` after merging `demo/main-polish`, with `requirements-mcp.txt`); 751 passed, 2 skipped on `demo/main-polish` |
+| `tests/` | Offline regression suite across routing, safety, approvals, WORM, evidence, freezer, readiness, and CI CLI | 954 passed, 3 skipped (2026-12-12, `feature/agent-triage` after merging `demo/main-polish`, with `requirements-mcp.txt`); 751 passed, 2 skipped on `demo/main-polish` The collected count varies slightly by environment. |
 
 ## Lane 2 data contract (fixed — builder copies verbatim)
 

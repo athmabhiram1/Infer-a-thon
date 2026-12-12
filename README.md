@@ -160,7 +160,7 @@ Offline helpers (no key or network): `python scripts/run_eval.py` (offline eval)
 
 ## Verification
 
-1. Test suite, offline, no key or network: `python -m pytest tests -q`. On `demo/main-polish` on 2026-12-12: 751 passed, 2 skipped. On this branch (`feature/agent-triage`) after merging `demo/main-polish`, 2026-12-12: 954 passed, 3 skipped, with `pip install -r requirements.txt -r requirements-mcp.txt`; without the optional `mcp` package the MCP tests skip.
+1. Test suite, offline, no key or network: `python -m pytest tests -q`. On `demo/main-polish` on 2026-12-12: 751 passed, 2 skipped. On this branch (`feature/agent-triage`) after merging `demo/main-polish`, 2026-12-12: 954 passed, 3 skipped, with `pip install -r requirements.txt -r requirements-mcp.txt`; without the optional `mcp` package the MCP tests skip. The collected count varies slightly by environment.
 2. Ledger chain, live: the Ledger page "Verify chain" button, or `GET /v1/ledger/verify` (returned `valid true`; `entries` grows with every run).
 3. Decision bundle, live: the Cockpit and `/decision/[id]` export a bundle (`GET /v1/decisions/{evidence_id}/bundle`). The Verify page, or `POST /v1/verify`, compares it with the server ledger. The ledger is the trust root; a file is never trusted for its own claims. Committed examples are in `demo/bundles/` (`EXPECTED.md` has the measured outcome of each: GREEN and RED bundles PASS, `decision-TAMPERED.json` FAILS on `digest` and `verdict-match`, `run-evidence-live.json` PASSES, `run-evidence-FORGED.json` FAILS). They stay valid only while the ledger that issued them persists; `demo/02-make-bundles.ps1` regenerates them.
 4. Run evidence, live: `GET /v1/evidence/run` builds evidence from the ledger and the prewarm receipt; the Verify page and `/v1/verify` check it.
@@ -182,13 +182,13 @@ Measured gate results on 2026-12-06 (from `demo/diffs/README.md` and `demo/EXPEC
 | PR link fastapi/fastapi#11560 (head `e6ed1039c8d65d1ba2a167e96cb924bdffa21731`) | 🔴 RED | 4,849 ms | `ev_aaa44a46000c` |
 | `POST /sre/check` on `demo/sre/*.yaml` (synthetic YAML) | 🔴 RED `SERVICE_NOT_FOUND`, dry-run `applied:false` | 0.2 to 0.4 s (UI dry run, 2026-12-07) | `ev_sre_*`, a digest of the pasted text: read it off the screen |
 
-The cart row predates commit 75f73f9a, which cut the remediation sandbox step from 11 to 12 s to about 2 s (measured with a canned LLM). Full cart remediation measured 14.1 to 14.9 s before that fix, of which the LLM call was 4.5 to 5.7 s. After the fix it is estimated, not measured, at about 7 to 9 s.
+The cart row (14,728 ms) is from 2026-12-06. Commit 75f73f9a cut the sandbox step from 11 to 12 s to about 2 s on a canned model, but that did not measurably shorten the whole gate. Measured by an independent tester on 2026-12-12 on this branch: the remediation step took 8.1 to 8.2 s, and the whole cart gate took 13.0 to 13.3 s through the API and 14.3 to 15.0 s through the UI (before the fix: 12.8 to 14.3 s). Pytest passed in both runs, but the count varies between runs, so none is quoted. The cart stays a recorded clip.
 
 ---
 
 ## Eval
 
-Live, `evals/prs/live/report.json` (generated 2026-12-06T03:20:07Z, served at `GET /v1/evals/latest`): **34 of 37** verdicts match their labels. Latency p50 3,662 ms, p95 5,611 ms. Cost: 0 metered rows, 37 unknown. The repo owner re-ran it on 2026-12-11 and got 34 of 37 again (p50 3,545 ms, p95 5,354 ms), with 16 of 16 RED rows still RED.
+Live, `evals/prs/live/report.json` (generated 2026-12-06T03:20:07Z, served at `GET /v1/evals/latest`): **34 of 37** verdicts match their labels. Latency p50 3,662 ms (3,545 to 3,662 ms across runs), p95 5,611 ms (a rerun on 2026-12-12 gave 6,982 ms, so treat p95 as a range). Cost: 0 metered rows, 37 unknown, because SIE reports credits rather than dollars, so `cost_usd` stays null by design (the list-price estimate is reported separately in `cost_estimate_usd`). The repo owner re-ran it on 2026-12-11 and got 34 of 37 again (p50 3,545 ms, p95 5,354 ms), with 16 of 16 RED rows still RED.
 
 **What the 37 rows are.** 32 are one-line synthetic prose descriptions from `evals/golden/lane1_golden.jsonl`, not diffs. 5 are PR diffs: 3 upstream fastapi, 1 synthetic injected replay, 1 synthetic cart change. All 5 diff rows match.
 

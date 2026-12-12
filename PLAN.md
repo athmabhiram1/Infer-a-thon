@@ -1,3 +1,5 @@
+Historical planning document (2026-12-12): written before the build and kept as written. See README.md for current figures.
+
 # BatonGate — BUILD PLAN (hallucination-proof, solo 7-day, Track 2)
 
 Final project: SIE-native deterministic PR policy gate + explainer.

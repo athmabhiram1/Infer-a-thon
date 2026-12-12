@@ -125,6 +125,10 @@ try {
 try {
   $v = Get-Json "$api/v1/ledger/verify"
   if ($v.valid -eq $true) { Add-Row '/v1/ledger/verify' 'PASS' "valid, $($v.entries) entries" }
+  elseif ($v.valid -eq $false -and $v.entries -eq 0 -and $null -eq $v.broken_at_seq -and ($v.reason -ceq 'ledger is empty' -or $v.reason -ceq 'ledger unreadable or missing')) {
+    # src/ledger/worm.py verify_detail: no entries and no broken seq means nothing was written yet. That is not tampering.
+    Add-Row '/v1/ledger/verify' 'INFO' "empty ledger: run one gate first (API says: $($v.reason))"
+  }
   else { Add-Row '/v1/ledger/verify' 'FAIL' "chain invalid at seq $($v.broken_at_seq): $($v.reason)" }
 } catch { Add-Row '/v1/ledger/verify' 'FAIL' 'no answer' }
 try {

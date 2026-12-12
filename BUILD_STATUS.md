@@ -1,3 +1,5 @@
+Historical status document (2026-12-12): the numbers below are from 2026-12-06 and are kept as written. See README.md for current figures.
+
 # BatonGate build status
 
 Updated by the truth pass on branch `lane/frontend` (backend + web integrated). Measured values come from `demo/EXPECTED-RESULTS.md` (2026-12-06) and `evals/prs/live/report.json`; lane reports are in `.superpowers/sdd/`.
