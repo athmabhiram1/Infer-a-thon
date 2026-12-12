@@ -326,13 +326,22 @@ def pytest_sessionstart(session):
         _targets[real] = set(lines)
         _hits[real] = set()
 
+    _real = {}
+
+    def resolve(name):
+        # realpath is slow (about 10 s per run on Windows if called for every frame)
+        real = _real.get(name)
+        if real is None:
+            real = _real[name] = os.path.normcase(os.path.realpath(name))
+        return real
+
     def local(frame, event, arg):
         if event == "line":
-            _hits[os.path.normcase(os.path.realpath(frame.f_code.co_filename))].add(frame.f_lineno)
+            _hits[resolve(frame.f_code.co_filename)].add(frame.f_lineno)
         return local
 
     def glob(frame, event, arg):
-        if os.path.normcase(os.path.realpath(frame.f_code.co_filename)) in _targets:
+        if resolve(frame.f_code.co_filename) in _targets:
             return local
         return None
 

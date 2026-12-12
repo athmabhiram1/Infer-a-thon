@@ -6,7 +6,7 @@ Both calls are advisory. Neither returns a verdict; deterministic code decides.
 - SDK: `SIEClient.chat_completions(model, messages, *, max_completion_tokens, temperature, ...)` (sie-sdk 0.11.6, `client/sync.py`).
 - `ChatRole` in `sie_sdk/types.py` allows `system | user | assistant | tool | developer`, so a system message is permitted for this model. The user-only rule in BUILD_RULES applies to `Qwen3Guard-Gen-4B` only.
 - Response: OpenAI shape `choices[0].message.content`, plus optional `request` metering block (read via `src/gate/metering.request_metadata`; absent => `None`).
-- Qwen3.5 may emit a `<think>...</think>` block. `narrate` strips it. Live behavior not yet observed (see report).
+- Qwen3.5 may emit a `<think>...</think>` block. `narrate` strips it. Live runs on 2026-12-06 returned a `summary` on `/gate` (README "SIE model use" table).
 
 ## Decide: `fastino/GLiNER2.5-Decide` via `POST /v1/decisions`
 Sources:

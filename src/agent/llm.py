@@ -76,7 +76,7 @@ def complete(prompt: str, rules: dict, client=None) -> dict:
     if not text:
         raise LLMUnavailable("empty model reply")
     try:
-        meta = metering.request_metadata(res)
+        meta = metering.request_metadata(res, model=mid, role="remediate")
     except Exception:
         meta = None
     return {"text": text, "model": mid, "metering": meta}

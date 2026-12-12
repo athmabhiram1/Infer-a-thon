@@ -105,6 +105,20 @@ def test_network_connect_is_blocked_in_child(tmp_path):
     assert res["exit_code"] == 0, res["tail"]
 
 
+def test_trace_resolves_each_filename_once(tmp_path):
+    proj = _project(tmp_path, "import os\nimport mod\n\n\ndef test_cached():\n"
+                    "    real = os.path.realpath\n    calls = []\n\n"
+                    "    def spy(p, *a, **k):\n        calls.append(p)\n        return real(p, *a, **k)\n\n"
+                    "    os.path.realpath = spy\n    try:\n        for _ in range(300):\n            mod.f()\n"
+                    "    finally:\n        os.path.realpath = real\n    assert len(calls) < 30, len(calls)\n")
+    mod = os.path.join(proj, "mod.py")
+    with open(mod, "w", encoding="utf-8") as fh:
+        fh.write("def f():\n    return 1\n")
+    out = str(tmp_path / "trace.json")
+    res = sbx.run_pytest(proj, [], str(tmp_path / "plug"), trace_targets={mod: [2]}, trace_out=out)
+    assert res["exit_code"] == 0, res["tail"]
+    assert 2 in list(res["hits"].values())[0]
+
 def test_check_test_source_rejects_escape_hatches():
     for src in ("import socket\n", "import subprocess\n", "from urllib.request import urlopen\n",
                 "import os\nos.system('x')\n", "x = open('/etc/passwd')\n", "eval('1')\n",

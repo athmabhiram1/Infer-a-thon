@@ -129,7 +129,7 @@ def narrate(verdict: str, reasons: list[str], context: dict, client=None,
         res = client.chat_completions(model, messages,
                                       max_completion_tokens=MAX_COMPLETION_TOKENS,
                                       temperature=0)
-        metering = request_metadata(res)
+        metering = request_metadata(res, model=model, role="narrate")
         raw = _text_of(res)
         if raw is None:
             return _result(model=model, metering=metering, error="malformed response")

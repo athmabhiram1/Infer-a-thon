@@ -169,7 +169,7 @@ def _encode(client, model: str, texts: list[str]):
     metering: list[dict] = []
     if request_metadata is not None:
         for r in result:
-            m = request_metadata(r)
+            m = request_metadata(r, model=model, role="embed")
             if m:
                 metering.append(m)
                 break  # per-call metadata is repeated on each item; keep one

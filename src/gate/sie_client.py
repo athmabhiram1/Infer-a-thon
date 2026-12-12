@@ -105,9 +105,12 @@ def _served_by_from(res) -> str | None:
     return served_by if isinstance(served_by, str) and served_by else None
 
 
-def _request_metadata(res) -> dict | None:
-    """Copy only provider-returned metering fields from one SIE response."""
-    return request_metadata(res)
+def _request_metadata(res, model: str | None = None, role: str | None = None) -> dict | None:
+    """Copy provider-returned metering fields from one SIE response.
+
+    ``model`` and ``role`` come from the calling code, never from the provider.
+    """
+    return request_metadata(res, model=model, role=role)
 
 
 def describe_endpoint() -> dict:
@@ -325,7 +328,7 @@ def score_rerank(query: str, docs: list, client=None, rules: dict | None = None,
         item_cls(text=query),
         [item_cls(text=d, id=item_id) for d, item_id in zip(docs, item_ids)],
     )
-    request = _request_metadata(res)
+    request = _request_metadata(res, model_id, "rerank")
     scores = _coerce_scores(res, item_ids)
     if not scores or len(scores) != len(docs):
         return {"scores": [], "top": None, "margin": 0.0, "served": False,

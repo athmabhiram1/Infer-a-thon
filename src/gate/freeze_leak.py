@@ -312,8 +312,10 @@ def _deduplicate_entity_spans(rows: list[dict[str, Any]]) -> list[dict[str, Any]
     return unique_rows
 
 
-def _request_metadata(result: Any) -> dict[str, Any] | None:
-    return request_metadata(result)
+def _request_metadata(
+    result: Any, *, model: str | None = None, role: str | None = None
+) -> dict[str, Any] | None:
+    return request_metadata(result, model=model, role=role)
 
 
 def _append_request_metadata(
@@ -342,7 +344,8 @@ def _safe_guard_vote(
         return None
     raw_result = result.get("raw") if isinstance(result, dict) else None
     model = result.get("model") if isinstance(result, dict) else None
-    return label, _request_metadata(raw_result), model if isinstance(model, str) else None
+    guard_model = model if isinstance(model, str) else None
+    return label, _request_metadata(raw_result, model=guard_model, role="guard_qwen"), guard_model
 
 
 def freeze_or_pass(text: str, *, client: Any = None, rules: dict | None = None) -> FreezeDecision:
@@ -388,7 +391,7 @@ def freeze_or_pass(text: str, *, client: Any = None, rules: dict | None = None) 
             )
         except Exception:
             return freeze("pii_error", metering=metering, models=models)
-        extract_metadata = _request_metadata(extraction)
+        extract_metadata = _request_metadata(extraction, model=model, role="pii_ner")
         if not _append_request_metadata(metering, extract_metadata):
             return freeze("metering_error", metering=[], models=models)
         chunk_entities = _globalize_chunk_entities(

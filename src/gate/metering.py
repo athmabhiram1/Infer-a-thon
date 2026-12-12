@@ -5,8 +5,12 @@ from collections.abc import Mapping
 import json
 import math
 
+from .model_registry import ALLOWED_MODELS
+
 
 METERING_FIELDS = (
+    "model",
+    "role",
     "served_by",
     "upstream",
     "fallback_reason",
@@ -14,6 +18,15 @@ METERING_FIELDS = (
     "credits_debited",
     "cost_usd",
 )
+METERING_ROLES = frozenset({
+    "embed",
+    "rerank",
+    "pii_ner",
+    "guard_qwen",
+    "decide",
+    "narrate",
+    "remediate",
+})
 MAX_METADATA_VALUE_BYTES = 16 * 1024
 MAX_METERING_RECEIPT_BYTES = 24 * 1024
 MAX_METERING_CALLS = 20
@@ -102,15 +115,39 @@ def sanitize_metering(receipt: object) -> dict | None:
     return sanitized
 
 
-def request_metadata(response: object) -> dict | None:
-    """Read and sanitize ``response.request`` from mapping or typed SDK output."""
+def request_metadata(
+    response: object,
+    *,
+    model: str | None = None,
+    role: str | None = None,
+    attributed: bool = False,
+) -> dict | None:
+    """Read and sanitize ``response.request`` from mapping or typed SDK output.
+
+    ``model`` and ``role`` are what the calling code asked for. They replace any
+    ``model``/``role`` the provider echoed, and are dropped when not allow-listed.
+    ``attributed=True`` marks a receipt this gate already attributed, so its
+    validated ``model``/``role`` are kept.
+    """
     request = _read_field(response, "request")
     if request is _MISSING:
         return None
     if isinstance(request, Mapping) and isinstance(request.get("calls"), list):
-        return sanitize_metering(request)
-    call = sanitize_metering_call(request)
-    return sanitize_metering(call) if call is not None else None
+        receipt = sanitize_metering(request)
+    else:
+        call = sanitize_metering_call(request)
+        receipt = sanitize_metering(call) if call is not None else None
+    if receipt is None or attributed:
+        return receipt
+    calls = receipt["calls"] if isinstance(receipt.get("calls"), list) else [receipt]
+    for call in calls:
+        call.pop("model", None)
+        call.pop("role", None)
+        if _is_valid_field_value("model", model):
+            call["model"] = model
+        if _is_valid_field_value("role", role):
+            call["role"] = role
+    return receipt
 
 
 _MISSING = object()
@@ -199,6 +236,10 @@ def _add_bytes(byte_count: list[int], added: int) -> bool:
 
 
 def _is_valid_field_value(key: str, value: object) -> bool:
+    if key == "model":
+        return isinstance(value, str) and value in ALLOWED_MODELS.values()
+    if key == "role":
+        return isinstance(value, str) and value in METERING_ROLES
     if key in {"served_by", "upstream", "fallback_reason"}:
         return isinstance(value, str) and bool(value)
     if key in {"credits_debited", "cost_usd"}:

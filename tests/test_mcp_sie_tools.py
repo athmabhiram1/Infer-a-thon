@@ -86,7 +86,9 @@ def test_guard_diff_metering_is_exactly_what_the_provider_reported():
     meter = out["metering"]
     assert meter["receipts"] == 2 and len(meter["calls"]) == 2
     assert meter["credits_debited"] == 4
-    assert meter["calls"][0] == REQUEST
+    # the gate stamps model and role at each call site; the MCP sanitizer must keep them
+    assert meter["calls"][0] == {**REQUEST, "model": "fastino/gliner2-large-v1", "role": "pii_ner"}
+    assert meter["calls"][1] == {**REQUEST, "model": "Qwen/Qwen3Guard-Gen-4B", "role": "guard_qwen"}
     assert out["models"]
 
 
@@ -130,6 +132,8 @@ def test_leak_score_clean_reports_nearest_id_and_metering():
     assert out["leak_score"] == 0.0 and out["threshold"] == 0.92
     assert out["nearest_corpus_id"] in corpus_ids
     assert out["metering"]["credits_debited"] == 2 and out["metering"]["receipts"] == 1
+    call = out["metering"]["calls"][0]
+    assert call["model"] == "BAAI/bge-m3" and call["role"] == "embed"
 
 
 def test_leak_score_verbatim_match_needs_no_sie_call():
@@ -312,6 +316,9 @@ def test_every_tool_returns_a_metering_block(monkeypatch):
             "note": "local deterministic tool: no model used, no network call"}
     assert results["guard_diff"]["metering"]["credits_debited"] == 4
     assert results["leak_score"]["metering"]["credits_debited"] == 2
+    for name in ("guard_diff", "leak_score"):
+        meter = results[name]["metering"]
+        assert all(c.get("model") and c.get("role") for c in meter["calls"])
     assert "clamp" not in json.dumps([results["guard_diff"], results["leak_score"]])
 
 

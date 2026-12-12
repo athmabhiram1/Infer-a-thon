@@ -2,6 +2,8 @@
 
 Each gate.verdict row in ledger/audit.jsonl must carry:
   served_by in (local, remote, null), cost_usd number, latency_ms number.
+Rows written before per-call attribution have no ``model``/``role`` on their
+metering calls and still verify; when present they must be non-empty strings.
 Prints `METERING EXACT: N/N` (good/total). Offline, no SIE.
 """
 from __future__ import annotations
@@ -45,6 +47,14 @@ def check_entry(obj: object) -> str | None:
         return "missing latency_ms"
     if not _is_number(obj["latency_ms"]) or obj["latency_ms"] < 0:
         return f"bad latency_ms: {obj['latency_ms']!r}"
+    metering = obj.get("metering")
+    calls = metering.get("calls") if isinstance(metering, dict) else None
+    for call in calls if isinstance(calls, list) else []:
+        for key in ("model", "role"):
+            if isinstance(call, dict) and key in call and not (
+                isinstance(call[key], str) and call[key]
+            ):
+                return f"bad metering call {key}: {call[key]!r}"
     return None
 
 

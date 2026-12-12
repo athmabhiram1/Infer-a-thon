@@ -8,12 +8,12 @@ Everything needed to record the submission video, in one folder. Windows + Power
 
 | Path | Purpose |
 |---|---|
-| `00-preflight.ps1` | Read-only PASS/WARN/FAIL table. Exit code 1 on any FAIL. Prints no secrets (key lengths only). |
+| `00-preflight.ps1` | Read-only PASS/WARN/FAIL table. Exit code 1 on any FAIL. Prints no secrets (key lengths only). First rows: `API on :PORT` (flags the wrong app on the port) and `Prewarm` (`FAIL prewarm missing: run 'docker compose up prewarm'`). |
 | `01-start.ps1` | Starts the API container, prewarms SIE models, builds and starts the web app. Safe to re-run. |
 | `02-make-bundles.ps1` | Regenerates `bundles/` from the live API (UTF-8, no BOM, LF) and verifies each file for real. Costs no SIE credits or GitHub calls. |
 | `03-sie-proof.ps1` | Read-only terminal view of the loaded SIE models and recent SIE metering, for the SIE proof beat. |
 | `04-clip.ps1` | Copies one recording item (PR link, cart diff, fixed SRE manifests, forged evidence) to the clipboard. Prints no secrets. |
-| `SCRIPT.md` | The story: 90-second cut and 3-minute cut, per-beat clicks, measured timings, voiceover, fallbacks, the claims box and the judges' checklist. |
+| `SCRIPT.md` | The story: 7-minute live cut (mentor slot), 90-second and 3-minute video cuts, per-beat clicks, measured timings, voiceover, fallbacks, the claims box and the judges' checklist. |
 | `CHECKLIST.md` | Pre-record checklist, what to do when a call is slow, fallbacks. |
 | `EXPECTED-RESULTS.md` | Measured outcomes with timestamps and the beat timing table. |
 | `prs.md` | PR links to paste into the Cockpit, with measured verdicts. |
@@ -77,10 +77,10 @@ Order of operations:
 |---|---|
 | **Docker not running** (preflight "Docker engine FAIL") | Start Docker Desktop, wait until it says running, re-run preflight. |
 | **Port 3000 or 8000 taken by another app** | Preflight reports "this port serves a different app" with its page title. Use `-WebPort 3200` / `-ApiPort 8001` (see Ports above). Do not stop the other project. |
-| **Prewarm needed after every API restart** | `/healthz` shows `loaded:false` and `POST /gate` answers a RED "prewarm readiness receipt missing". The receipt is tied to the API's startup id. `01-start.ps1` prewarms when `loaded` is false (about 2 s warm, up to 40 s cold). |
+| **Prewarm needed after every API restart** | `/healthz` shows `loaded:false` and `POST /gate` answers a RED "prewarm readiness receipt missing" until prewarm is re-run (`docker compose up prewarm`). The receipt is held in API memory and tied to the API's startup id, so any Docker or API restart loses it. `01-start.ps1` prewarms when `loaded` is false (about 2 s warm, up to 40 s cold). |
 | **GitHub quota** | See "GitHub quota" above. |
 | **PowerShell 5 and BOM** | `Out-File -Encoding utf8` and `Set-Content -Encoding UTF8` write a BOM; posting such a file straight to `/v1/verify` returns HTTP 400. Files in `bundles/` have no BOM (checked). If you save your own, use `[IO.File]::WriteAllText($path, $text, (New-Object Text.UTF8Encoding($false)))`. |
-| **SIE cold start 503** | The first calls after idle may return 503 PROVISIONING; the SDK retries. A RED with a `guard:` error means SIE did not answer: designed fail-closed behaviour, not a finding. Prewarm again and retake. |
+| **SIE cold start 503** | The first calls after idle may return 503 PROVISIONING; the SDK retries. A RED with a `guard:` error means SIE did not answer or the guard returned a real non-safe vote (the reason string cannot tell which): fail-closed behaviour, not a finding. Check `/healthz`, prewarm again and retake. |
 | **Verify says FAIL on `ledger-entry` for a file that should PASS** | The ledger was reset or the API uses another ledger directory. Run `02-make-bundles.ps1`. |
 | **SRE page says "Approval disabled"** | The approver variables are not in the API container (HTTP 503). See "SRE approval" above. |
 | **Web page blank or "API offline" chip** | `docker ps` shows the container? The preflight row "Web proxy to API" says whether the web app can reach it. |
@@ -91,20 +91,20 @@ Order of operations:
 | Say | On screen (source of truth) | Do not say |
 |---|---|---|
 | "SIE models give signals, Python decides." | Fail-closed band on Overview; WHY reasons in the Cockpit. | "The model decided." |
-| "About five seconds, real SIE calls." | `LATENCY_MS` in the result (about 4,100 to 4,300 ms); Metering rows in Recent decisions. | A dollar cost. Cost reads "not metered" (SIE reports credits). |
+| "About five seconds, real SIE calls." | `LATENCY_MS` in the result (about 4,100 to 4,300 ms); Metering rows in Recent decisions. | A dollar cost as billed. `cost_usd` is null (SIE reports credits). `cost_estimate` is a labelled list-price estimate; call it an estimate. |
 | "The blocking reason comes first." | First WHY line, `auth_missing_empty_credential_guard:fastapi/security/oauth2.py:738`. | That FastAPI returns 200 for an empty bearer token. |
 | "Pinned to the exact commit." | `Source: fastapi/fastapi#11560 @ e6ed103`. | A SHA other than the one on screen (an open PR's head can move). |
 | "Six stations." | The station line (veto, PII extract, safety guard, leak scan, route and rerank, policy). Skipped stations show as skipped. | That every station runs on every diff. |
 | "Narration is advisory." | "Narration, advisory, never decides". | Quoting the narration as the reason. Mentioning narration on the GREEN re-check (the panel says "no narration returned for this run"). |
-| "A YELLOW can upgrade after a sandbox-verified test and a fresh full re-check. A RED cannot." | Button "Remediation proposal verified" (pytest "6 passed, 0 failed"), then the GREEN re-check. | That remediation always works. |
-| "Synthetic inventory, no cluster. Re-gate re-checks the same inventory." | "Not a real cluster" sample; "DRY-RUN FIX . APPLIED: FALSE"; re-gate stays RED. | That Re-gate went GREEN, or that anything touched Kubernetes. |
+| "A YELLOW can upgrade after a sandbox-verified test and a fresh full re-check. A RED cannot." | Button "Remediation proposal verified" (pytest passed; the count varies), then the GREEN re-check. Show it as a recorded clip. | That remediation always works, or any fixed pass count. |
+| "Synthetic inventory, no cluster. Re-gate re-checks the same inventory." | "Not a real cluster" sample; **Load synthetic sample** gives RED `SERVICE_NOT_FOUND`; "DRY-RUN FIX . APPLIED: FALSE"; re-gate stays RED. | That the sample is GREEN, that Re-gate went GREEN, or that anything touched Kubernetes. |
 | "A real bundle passes; one changed field fails on the digest." | "Payload digest recomputed on the server" fails; `verdict-match` fails. | "Signed." The `warn: Signature envelope` row shows bundles are unsigned. |
-| "34 of 37 on our own labelled cases, live." | Evals tile "34/37", caption "Live run against SIE Serverless. 2026-12-06T03:20:07Z". | "91.9 percent accuracy" as a general claim. |
-| `served_by` | `local` on every call (copied from SIE metadata). | Any explanation of where that is. Point at `credits_charged`. |
+| "34 of 37 on our own labelled cases, live. 32 are synthetic prose, 5 are diffs. 0 RED cases passed." | Evals tile "34/37", caption "Live run against SIE Serverless. 2026-12-06T03:20:07Z". | "91.9 percent accuracy" as a general claim. "29/29". The offline 32/37 as an SIE ablation. |
+| `served_by` | `local` on every call (SIE's own label). | Any explanation of where that is. Point at `credits_charged` and the per-call model and role. |
 
 ## Known gaps (found while building the kit; product code was not changed)
 
-- The SRE re-gate cannot change the verdict (the token is bound to the same input). The approval grant is in the approvals database, not in the hash-chained ledger (denials are). Do not claim otherwise.
+- The SRE re-gate cannot change the verdict: the token is bound to the exact input, and re-gating a fixed payload returns 403 `binding does not match`. Correct order: RED, approve, re-gate the same input (RED), apply the fix, fresh check (GREEN). The grant is a ledger entry (`approval.granted`, with the approver id and never the token), as are denials.
 - A deeply nested YAML (about 500 levels) makes `/sre/check` answer HTTP 500 instead of RED. Still blocking, not shown in the video.
 - `GET /v1/models/{id}/status` can say `unknown` for a model that `/v1/models` lists as loaded. Use `/v1/models`.
 - The Evals page does not state which cases are "hard" or that labels were corrected; that is in the report header only.

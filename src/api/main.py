@@ -27,6 +27,7 @@ from src.gate.metering import (
 )
 from src.gate import pipeline_extras as extras
 from src.gate import comment_log
+from src.gate.pricing import estimate_cost
 from src.sre.api import router as sre_router
 from src.api.read_routes import router as read_router
 from src.api.verify_routes import router as verify_router
@@ -126,6 +127,7 @@ class GateVerdict(BaseModel):
     evidence_id: str = ""
     served_by: str | None = None
     cost_usd: float | None = None
+    cost_estimate: dict | None = None
     metering: dict | None = None
     latency_ms: int = 0
     summary: str | None = None
@@ -166,7 +168,7 @@ def make_evidence_id(diff: str, verdict: str) -> str:
 
 def request_metering(result: dict | None) -> dict | None:
     """Return safe provider metering, or ``None`` when absent/malformed."""
-    return request_metadata(result)
+    return request_metadata(result, attributed=True)
 
 
 def served_by_from_request(result: dict | None) -> str | None:
@@ -680,6 +682,7 @@ def build_verdict(diff: str, budget_cents: int = 20, sie_results: dict | None = 
         "evidence_id": evidence_id,
         "served_by": served_by,
         "cost_usd": cost_usd,
+        "cost_estimate": estimate_cost(combined_metering),
         "metering": combined_metering,
         "latency_ms": latency_ms,
         "summary": summary,
@@ -882,6 +885,7 @@ def _finish(result: dict, diff: str, response: Response) -> GateVerdict:
         evidence_id=result["evidence_id"],
         served_by=result["served_by"],
         cost_usd=result["cost_usd"],
+        cost_estimate=result.get("cost_estimate"),
         metering=result["metering"],
         latency_ms=result["latency_ms"],
         summary=result.get("summary"),
