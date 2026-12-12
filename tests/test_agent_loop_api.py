@@ -176,6 +176,17 @@ def test_gate_route_red_stays_red_when_agent_says_green(gate_env, monkeypatch):
     assert body["agent_loop"]["agreement"] is False
 
 
+def test_gate_route_two_parallel_calls_in_one_turn(gate_env, monkeypatch):
+    monkeypatch.setenv("BATONGATE_AGENT_LOOP", "on")
+    fake = triage_fake()([multi_call(("guard_vote", {}), ("changed_files", {})), submit("RED")])
+    monkeypatch.setattr("src.gate.sie_client.make_client", lambda *_a, **_k: fake)
+    code, body = _post(SMALL_DIFF)
+    assert code == 200 and "skipped" not in body["agent_loop"]
+    assert [s["tool"] for s in body["agent_loop"]["trace"]] == [
+        "guard_vote", "changed_files", "submit_verdict"]
+    assert len(fake.calls) == 2 and all("parallel_tool_calls" not in c for c in fake.calls)
+
+
 def test_gate_route_client_failure_is_skipped_not_error(gate_env, monkeypatch):
     monkeypatch.setenv("BATONGATE_AGENT_LOOP", "on")
 
@@ -203,6 +214,11 @@ def triage_fake():
 def tool_call(*a, **k):
     from tests.test_agent_triage import tool_call as tc
     return tc(*a, **k)
+
+
+def multi_call(*a):
+    from tests.test_agent_triage import multi_call as mc
+    return mc(*a)
 
 
 def submit(v):

@@ -52,6 +52,16 @@ def tool_call(name, args=None, raw=None, call_id="c1"):
                 "arguments": raw if raw is not None else json.dumps(args or {})}}]}}]}
 
 
+def multi_call(*calls):
+    """One assistant turn with several tool calls: (name, args) pairs, ids c1, c2, ...
+    ``args`` may be a dict or a raw arguments string."""
+    return {"choices": [{"finish_reason": "tool_calls", "message": {
+        "role": "assistant", "content": None, "tool_calls": [{
+            "id": f"c{i}", "type": "function", "function": {
+                "name": name, "arguments": args if isinstance(args, str) else json.dumps(args)}}
+            for i, (name, args) in enumerate(calls, 1)]}}]}
+
+
 def text_reply(text=""):
     return {"choices": [{"finish_reason": "stop", "message": {"role": "assistant", "content": text}}]}
 
@@ -157,7 +167,7 @@ def test_happy_path_two_tools_then_submit():
     assert res["citations"] and res["citations"][0].startswith("classify_paths:")
     first, second, third = client.calls
     assert first["tool_choice"] == "auto" and first["temperature"] == 0
-    assert first["parallel_tool_calls"] is False
+    assert "parallel_tool_calls" not in first
     assert len(first["tools"]) == 8  # 7 tools + submit_verdict
     # tool observation fed back with tool_call_id
     assert second["messages"][-1]["role"] == "tool" and second["messages"][-1]["tool_call_id"] == "c1"
@@ -279,16 +289,124 @@ def test_llm_error_and_malformed_response_skipped():
     assert res == {"skipped": "malformed_response"}
 
 
-def test_parallel_tool_calls_kwarg_dropped_when_unsupported():
-    class Strict(FakeClient):
-        def chat_completions(self, model, messages, **kw):
-            if "parallel_tool_calls" in kw:
-                raise TypeError("unexpected keyword argument 'parallel_tool_calls'")
-            return super().chat_completions(model, messages, **kw)
-    client = Strict([tool_call("guard_vote"), submit("GREEN")])
+def test_parallel_tool_calls_never_sent():
+    client = FakeClient([text_reply("thinking"), multi_call(("changed_files", {}),
+                                                            ("guard_vote", {})), submit("GREEN")])
     res = triage.run_triage(CLEAN_DIFF, "GREEN", CTX, client=client)
     assert res["agent_proposed"] == "GREEN"
+    assert len(client.calls) == 3  # includes the first-step "required" fallback
     assert all("parallel_tool_calls" not in c for c in client.calls)
+
+
+def test_provider_parallel_violation_error_is_clean_skip():
+    err = RuntimeError("500 parallel_tool_calls_violated: model attempted a second tool call")
+    client = FakeClient([err, err])
+    res = triage.run_triage(CLEAN_DIFF, "GREEN", CTX, client=client)
+    assert res["skipped"].startswith("llm_error") and "parallel_tool_calls_violated" in res["skipped"]
+    assert len(client.calls) == 2  # one retry, then skipped
+    assert all("parallel_tool_calls" not in c for c in client.calls)
+
+
+def test_two_calls_in_one_turn_both_run_and_both_answered():
+    raw = '{"paths": [ "pkg/util.py" ]}'
+    client = FakeClient([multi_call(("classify_paths", raw), ("map_tests", {})), submit("YELLOW")])
+    res = triage.run_triage(CLEAN_DIFF, "YELLOW", CTX, client=client)
+    assert [t["tool"] for t in res["trace"]] == ["classify_paths", "map_tests", "submit_verdict"]
+    assert [t["step"] for t in res["trace"]] == [1, 2, 3]
+    assert all(set(t) == {"step", "tool", "args", "result_summary", "observation_truncated", "ms"}
+               for t in res["trace"])
+    assert res["agent_proposed"] == "YELLOW" and res["python_computed"] == "YELLOW"
+    assert res["agreement"] is True and "skipped" not in res
+    assert len(client.calls) == 2
+    msgs = client.calls[1]["messages"]
+    assistant, tool_msgs = msgs[2], msgs[3:]
+    assert msgs[1]["role"] == "user" and assistant["role"] == "assistant"
+    assert [tc["id"] for tc in assistant["tool_calls"]] == ["c1", "c2"]
+    assert assistant["tool_calls"][0]["function"]["arguments"] == raw  # sent back unchanged
+    assert [m["role"] for m in tool_msgs] == ["tool", "tool"]
+    assert [m["tool_call_id"] for m in tool_msgs] == ["c1", "c2"]
+    assert "pkg/util.py" in tool_msgs[0]["content"]
+    assert client.calls[1]["tool_choice"] == "required"  # budget spent: only submit offered
+    assert [t["function"]["name"] for t in client.calls[1]["tools"]] == ["submit_verdict"]
+
+
+def test_over_budget_turn_runs_up_to_budget_and_answers_the_rest():
+    client = FakeClient([multi_call(("changed_files", {}), ("classify_paths", {}),
+                                    ("map_tests", {})), submit("GREEN")])
+    res = triage.run_triage(CLEAN_DIFF, "GREEN", CTX, client=client)
+    assert [t["tool"] for t in res["trace"]] == ["changed_files", "classify_paths", "submit_verdict"]
+    assert not any(c.startswith("map_tests") for c in res["citations"])
+    tool_msgs = client.calls[1]["messages"][3:]
+    assert [m["tool_call_id"] for m in tool_msgs] == ["c1", "c2", "c3"]
+    assert json.loads(tool_msgs[2]["content"]) == {"error": "tool budget exhausted"}
+    assert "pkg/util.py" in tool_msgs[0]["content"]
+    assert len(client.calls) == 2
+
+
+def test_budget_is_total_across_turns():
+    client = FakeClient([tool_call("changed_files", call_id="a1"),
+                         multi_call(("classify_paths", {}), ("map_tests", {})), submit("GREEN")])
+    res = triage.run_triage(CLEAN_DIFF, "GREEN", CTX, client=client)
+    # map_tests would exceed the total of 2
+    assert [t["tool"] for t in res["trace"]] == ["changed_files", "classify_paths", "submit_verdict"]
+    assert [t["step"] for t in res["trace"]] == [1, 2, 3]
+    last = client.calls[2]["messages"]
+    assert [m["tool_call_id"] for m in last if m["role"] == "tool"] == ["a1", "c1", "c2"]
+    assert json.loads(last[-1]["content"]) == {"error": "tool budget exhausted"}
+    assert [t["function"]["name"] for t in client.calls[2]["tools"]] == ["submit_verdict"]
+
+
+@pytest.mark.parametrize("order", ["submit_last", "submit_first"])
+def test_submit_with_other_calls_runs_reads_first_then_accepts(order):
+    calls = [("classify_paths", {}), ("submit_verdict", {"verdict": "GREEN", "reason": "x"})]
+    client = FakeClient([multi_call(*(calls if order == "submit_last" else calls[::-1]))])
+    res = triage.run_triage(CLEAN_DIFF, "GREEN", CTX, client=client)
+    assert [t["tool"] for t in res["trace"]] == ["classify_paths", "submit_verdict"]
+    assert res["agent_proposed"] == "GREEN" and res["python_computed"] == "YELLOW"
+    assert len(client.calls) == 1  # accepted without another model turn
+
+
+def test_submit_with_over_budget_reads_runs_only_budget():
+    client = FakeClient([multi_call(("changed_files", {}), ("classify_paths", {}),
+                                    ("map_tests", {}),
+                                    ("submit_verdict", {"verdict": "YELLOW"}))])
+    res = triage.run_triage(CLEAN_DIFF, "YELLOW", CTX, client=client)
+    assert [t["tool"] for t in res["trace"]] == ["changed_files", "classify_paths", "submit_verdict"]
+    assert res["agent_proposed"] == "YELLOW"
+
+
+@pytest.mark.parametrize("bad", [{"verdict": "PURPLE"}, {}, {"verdict": None}])
+def test_malformed_submit_in_mixed_turn_is_skip_and_runs_nothing(monkeypatch, bad):
+    ran = []
+    monkeypatch.setattr(agent_tools, "run_tool", lambda name, *_a: ran.append(name) or {})
+    client = FakeClient([multi_call(("classify_paths", {}), ("submit_verdict", bad))] * 2)
+    assert triage.run_triage(CLEAN_DIFF, "GREEN", CTX, client=client) == {"skipped": "bad_verdict"}
+    assert ran == []
+
+
+def test_two_submits_in_one_turn_is_skip():
+    two = multi_call(("submit_verdict", {"verdict": "GREEN"}), ("submit_verdict", {"verdict": "RED"}))
+    client = FakeClient([two, two])
+    assert triage.run_triage(CLEAN_DIFF, "GREEN", CTX, client=client) == {"skipped": "multiple_submit"}
+
+
+def test_invalid_call_in_multi_call_turn_runs_no_tool(monkeypatch):
+    ran = []
+    monkeypatch.setattr(agent_tools, "run_tool", lambda name, *_a: ran.append(name) or {})
+    client = FakeClient([multi_call(("classify_paths", {}), ("delete_everything", {}))] * 2)
+    res = triage.run_triage(CLEAN_DIFF, "GREEN", CTX, client=client)
+    assert res["skipped"].startswith("unknown_tool") and ran == []
+
+
+def test_multi_call_turn_is_skip_when_second_tool_breaks(monkeypatch):
+    def run_tool(name, args, ctx):
+        if name == "map_tests":
+            raise RuntimeError("boom")
+        return {}
+    monkeypatch.setattr(agent_tools, "run_tool", run_tool)
+    client = FakeClient([multi_call(("classify_paths", {}), ("map_tests", {}))] * 2)
+    res = triage.run_triage(CLEAN_DIFF, "GREEN", CTX, client=client)
+    assert res == {"skipped": "tool_error: map_tests: RuntimeError"}
 
 
 def test_disagreement_flagged_python_verdict_stays():

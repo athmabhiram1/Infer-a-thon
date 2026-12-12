@@ -2,9 +2,13 @@
 
 ``run_triage(diff, python_verdict, ctx, client=None) -> dict`` runs AFTER the
 gate verdict is final. A planner model (SIE ``chat_completions`` with tools)
-may call at most ``MAX_TOOL_CALLS`` read-only tools from ``src/agent/tools.py``
-and then submits a proposed verdict. The result only annotates; nothing here
-can change the gate verdict.
+may call at most ``MAX_TOOL_CALLS`` read-only tools (in total, across the run)
+from ``src/agent/tools.py`` and then submits a proposed verdict. The model may
+return several tool calls in one turn (``parallel_tool_calls`` is left at the
+provider default): every call is answered with exactly one tool message, calls
+beyond the budget get an error message instead of running, and a
+``submit_verdict`` in the same turn is accepted after the read-only tools ran.
+The result only annotates; nothing here can change the gate verdict.
 
 ``python_computed`` is an INDEPENDENT recompute (``recompute_verdict``): it is
 derived only from evidence the agent's tools observed plus deterministic,
@@ -55,6 +59,7 @@ _OBS_CHARS = 1500
 _SUMMARY_CHARS = 200
 _OBS_TRUNC = 300
 _CACHE_MAX = 128
+_BUDGET_ERROR = json.dumps({"error": "tool budget exhausted"})
 
 SUBMIT_SCHEMA = {"type": "function", "function": {
     "name": SUBMIT,
@@ -226,7 +231,6 @@ class _Run:
     def __init__(self, client, model: str, ctx: dict, t0: float):
         self.client, self.model, self.ctx, self.t0 = client, model, ctx, t0
         self.deadline = t0 + WALL_TIMEOUT_S
-        self.drop_parallel = False
 
     def _remaining(self) -> float:
         left = self.deadline - time.monotonic()
@@ -239,18 +243,8 @@ class _Run:
                       max_completion_tokens=MAX_COMPLETION_TOKENS, temperature=0)
 
         def call():
-            kw = dict(kwargs)
-            if not self.drop_parallel:
-                kw["parallel_tool_calls"] = False
             try:
-                try:
-                    return "ok", self.client.chat_completions(self.model, messages, **kw)
-                except TypeError as exc:
-                    if "parallel_tool_calls" not in str(exc):
-                        raise
-                    self.drop_parallel = True
-                    kw.pop("parallel_tool_calls", None)
-                    return "ok", self.client.chat_completions(self.model, messages, **kw)
+                return "ok", self.client.chat_completions(self.model, messages, **kwargs)
             except Exception as exc:  # noqa: BLE001
                 return "err", f"{type(exc).__name__}: {str(exc)[:120]}"
 
@@ -286,10 +280,48 @@ class _Run:
             raise _Skip(f"tool_error: {name}: {payload}")
         return payload, ms
 
-    def turn(self, messages: list, tools: list, choice: str, first: bool) -> dict:
+    def _run_calls(self, msg: dict, tools: list, budget: int) -> dict:
+        """Validate every call of one model turn, then run the read-only ones in order.
+
+        Validation happens before any tool runs. Read-only calls beyond ``budget``
+        are not run (``ran`` False). A ``submit_verdict`` call is never run as a
+        tool: its verdict is returned alongside the read-only items.
+        """
+        offered = {t["function"]["name"] for t in tools}
+        items, tool_calls, verdict = [], [], None
+        for call in msg["calls"]:
+            try:
+                args = _decode_args(call["arguments"])
+            except ValueError as exc:
+                raise _Skip(f"malformed_tool_args: {str(exc)[:60]}") from None
+            raw = call["arguments"]
+            tool_calls.append({"id": call["id"], "type": "function", "function": {
+                "name": call["name"],
+                "arguments": raw if isinstance(raw, str) and raw else json.dumps(args)}})
+            if call["name"] == SUBMIT:
+                if verdict is not None:
+                    raise _Skip("multiple_submit")
+                verdict = args.get("verdict")
+                if verdict not in VERDICTS:
+                    raise _Skip("bad_verdict")
+                continue
+            if call["name"] not in agent_tools.TOOLS_BY_NAME:
+                raise _Skip(f"unknown_tool: {call['name'][:40]}")
+            if call["name"] not in offered:
+                raise _Skip(f"tool_not_offered: {call['name'][:40]}")
+            items.append({"id": call["id"], "name": call["name"], "args": args, "ran": False})
+        for item in items[:budget]:
+            item["result"], item["ms"] = self._run_tool(item["name"], item["args"])
+            item["ran"] = True
+        assistant = {"role": "assistant", "content": msg["content"] or None,
+                     "tool_calls": tool_calls}
+        return {"kind": "calls", "assistant": assistant, "items": items, "verdict": verdict}
+
+    def turn(self, messages: list, tools: list, choice: str, first: bool, budget: int) -> dict:
         """One model turn plus tool execution, retried once on any failure.
 
-        Returns ``{"kind": "tool", ...}``, ``{"kind": "submit", "verdict"}`` or
+        Returns ``{"kind": "calls", "assistant", "items", "verdict"}`` (``items`` are the
+        read-only calls in order, ``verdict`` the submitted verdict or None) or
         ``{"kind": "text"}`` (no tool call, only allowed after the first step).
         """
         last = "unknown"
@@ -302,23 +334,7 @@ class _Run:
                     if first:
                         raise _Skip("no_tool_call")
                     return {"kind": "text", "content": msg["content"]}
-                call = msg["calls"][0]  # one call per step (parallel off)
-                try:
-                    args = _decode_args(call["arguments"])
-                except ValueError as exc:
-                    raise _Skip(f"malformed_tool_args: {str(exc)[:60]}") from None
-                if call["name"] == SUBMIT:
-                    v = args.get("verdict")
-                    if v not in VERDICTS:
-                        raise _Skip("bad_verdict")
-                    return {"kind": "submit", "verdict": v}
-                if call["name"] not in agent_tools.TOOLS_BY_NAME:
-                    raise _Skip(f"unknown_tool: {call['name'][:40]}")
-                if not any(t["function"]["name"] == call["name"] for t in tools):
-                    raise _Skip(f"tool_not_offered: {call['name'][:40]}")
-                result, ms = self._run_tool(call["name"], args)
-                return {"kind": "tool", "id": call["id"], "name": call["name"],
-                        "args": args, "result": result, "ms": ms}
+                return self._run_calls(msg, tools, budget)
             except _Skip as exc:
                 last = str(exc)
                 if last == "wall_timeout":
@@ -506,35 +522,39 @@ def _execute(diff: str, python_verdict: str, ctx: dict, client, t0: float) -> di
     while proposed is None:
         final = calls >= MAX_TOOL_CALLS
         tools = [SUBMIT_SCHEMA] if final else [*agent_tools.tool_schemas(), SUBMIT_SCHEMA]
-        out = run.turn(messages, tools, "required" if final else "auto", first=(calls == 0))
-        if out["kind"] == "submit":
-            proposed = out["verdict"]
-        elif out["kind"] == "text":
+        out = run.turn(messages, tools, "required" if final else "auto", first=(calls == 0),
+                       budget=MAX_TOOL_CALLS - calls)
+        if out["kind"] == "text":
             if final:
                 proposed = _text_verdict(out["content"])
                 if proposed is None:
                     raise _Skip("no_verdict")
             else:  # model chose to stop; force the submit step
-                final_out = run.turn(messages, [SUBMIT_SCHEMA], "required", first=False)
-                if final_out["kind"] == "submit":
+                final_out = run.turn(messages, [SUBMIT_SCHEMA], "required", first=False, budget=0)
+                if final_out["kind"] == "calls":
                     proposed = final_out["verdict"]
-                elif final_out["kind"] == "text" and _text_verdict(final_out["content"]):
+                elif _text_verdict(final_out["content"]):
                     proposed = _text_verdict(final_out["content"])
                 else:
                     raise _Skip("no_verdict")
+            continue
+        tool_msgs = []
+        for item in out["items"]:
+            if item["ran"]:
+                calls += 1
+                obs = _sanitize(json.dumps(item["result"], default=str))[:_OBS_CHARS]
+                trace.append({"step": calls, "tool": item["name"], "args": _scrub(item["args"]),
+                              "result_summary": _sanitize(_summarize(item["result"])),
+                              "observation_truncated": obs[:_OBS_TRUNC], "ms": item["ms"]})
+                raw_results.append((item["name"], item["result"]))
+            else:
+                obs = _BUDGET_ERROR
+            tool_msgs.append({"role": "tool", "tool_call_id": item["id"], "content": obs})
+        if out["verdict"] is not None:  # read-only calls of this turn ran first
+            proposed = out["verdict"]
         else:
-            calls += 1
-            obs = _sanitize(json.dumps(out["result"], default=str))[:_OBS_CHARS]
-            trace.append({"step": calls, "tool": out["name"], "args": _scrub(out["args"]),
-                          "result_summary": _sanitize(_summarize(out["result"])),
-                          "observation_truncated": obs[:_OBS_TRUNC], "ms": out["ms"]})
-            raw_results.append((out["name"], out["result"]))
-            messages.append({"role": "assistant", "content": None, "tool_calls": [{
-                "id": out["id"], "type": "function",
-                "function": {"name": out["name"], "arguments": json.dumps(out["args"])}}]})
-            messages.append({"role": "tool", "tool_call_id": out["id"], "content": obs})
-        if final and proposed is None:
-            raise _Skip("no_verdict")
+            messages.append(out["assistant"])
+            messages.extend(tool_msgs)
     trace.append({"step": len(trace) + 1, "tool": SUBMIT, "args": {"verdict": proposed},
                   "result_summary": f"proposed {proposed}",
                   "observation_truncated": f"proposed {proposed}", "ms": 0})
