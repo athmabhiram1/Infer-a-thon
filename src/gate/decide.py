@@ -146,7 +146,7 @@ def decide_merge_ready(summary: dict, client=None, rules: dict | None = None,
             return _result(model=model, error=f"HTTP {resp.status_code}")
         body = resp.json()
         parsed = _parse(body)
-        metering = request_metadata(body)
+        metering = request_metadata(body, model=model, role="decide")
         if parsed is None:
             return _result(model=model, metering=metering, error="malformed response")
         decision, conf, table = parsed

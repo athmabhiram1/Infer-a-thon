@@ -8,7 +8,9 @@ policy/AST path is measured. No SIE call is made.
 default http://localhost:8000/gate). No credentials are read or sent by this script.
 
 Only measured values are reported. Cost is reported only when the response carries
-``cost_usd``; otherwise it is ``null`` (unknown). ``expected`` for PR fixtures comes
+``cost_usd``; otherwise it is ``null`` (unknown). ``cost_estimate_usd`` is a separate
+list-price ESTIMATE (tokens x published Serverless price, never a billed amount) with
+its basis, source and count of unpriced calls. ``expected`` for PR fixtures comes
 from fixtures/prs/manifest.json (a human label, not ground truth from upstream).
 """
 from __future__ import annotations
@@ -23,6 +25,9 @@ import urllib.error
 import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
+from src.gate.pricing import PRICING_AS_OF, PRICING_BASIS, PRICING_SOURCE  # noqa: E402
 DEFAULT_URL = "http://localhost:8000/gate"
 VERDICTS = ("GREEN", "YELLOW", "RED")
 
@@ -111,11 +116,17 @@ def evaluate(cases: list[dict], runner) -> dict:
         res = runner(c["text"])
         actual = res.get("verdict") or res.get("color") or "ERROR"
         cost = res.get("cost_usd")
+        estimate = res.get("cost_estimate")
+        estimate = estimate if isinstance(estimate, dict) else {}
+        est_usd = estimate.get("usd")
+        unpriced = estimate.get("unpriced_calls")
         rows.append({"id": c["id"], "set": c["set"], "provenance": c["provenance"],
                      "expected": c["expected"], "actual": actual,
                      "match": actual == c["expected"],
                      "latency_ms": round(res["_wall_ms"], 2),
                      "cost_usd": cost if isinstance(cost, (int, float)) else None,
+                     "cost_estimate_usd": est_usd if isinstance(est_usd, (int, float)) else None,
+                     "unpriced_calls": unpriced if isinstance(unpriced, int) else 0,
                      "why": [str(w)[:120] for w in (res.get("why") or [])][:4]})
     labels = list(VERDICTS) + sorted({r["actual"] for r in rows} - set(VERDICTS))
     confusion = {e: {a: 0 for a in labels} for e in VERDICTS}
@@ -125,6 +136,7 @@ def evaluate(cases: list[dict], runner) -> dict:
     lat = [r["latency_ms"] for r in rows]
     costs = [r["cost_usd"] for r in rows]
     known = [c for c in costs if c is not None]
+    estimated = [r["cost_estimate_usd"] for r in rows if r["cost_estimate_usd"] is not None]
     return {
         "n": len(rows),
         "verdict_match": sum(r["match"] for r in rows),
@@ -133,6 +145,10 @@ def evaluate(cases: list[dict], runner) -> dict:
         "latency_ms": {"p50": percentile(lat, 50), "p95": percentile(lat, 95)},
         "cost_usd": {"metered_rows": len(known), "unknown_rows": len(costs) - len(known),
                      "total_known": round(sum(known), 6) if known else None},
+        "cost_estimate_usd": {"basis": PRICING_BASIS, "source": PRICING_SOURCE,
+                              "as_of": PRICING_AS_OF, "rows_estimated": len(estimated),
+                              "unpriced_calls": sum(r["unpriced_calls"] for r in rows),
+                              "total": round(sum(estimated), 6) if estimated else None},
         "rows": rows,
     }
 
@@ -151,13 +167,19 @@ def markdown(report: dict) -> str:
            "can catch; the offline stand-in votes `safe`, so they are not verifiable offline.", "",
            f"Latency ms p50={report['latency_ms']['p50']} p95={report['latency_ms']['p95']} "
            f"(wall time per case). Cost: {report['cost_usd']['metered_rows']} metered rows, "
-           f"{report['cost_usd']['unknown_rows']} unknown.", "",
-           "| case | set | provenance | expected | actual | match | ms | cost_usd |",
-           "|---|---|---|---|---|---|---|---|"]
+           f"{report['cost_usd']['unknown_rows']} unknown. "
+           f"Estimate ({report['cost_estimate_usd']['basis']}, not billed; "
+           f"{report['cost_estimate_usd']['source']}, as of {report['cost_estimate_usd']['as_of']}): "
+           f"total {report['cost_estimate_usd']['total']} USD over "
+           f"{report['cost_estimate_usd']['rows_estimated']} rows, "
+           f"{report['cost_estimate_usd']['unpriced_calls']} unpriced calls.", "",
+           "| case | set | provenance | expected | actual | match | ms | cost_usd | est_usd (list price) |",
+           "|---|---|---|---|---|---|---|---|---|"]
     for r in report["rows"]:
         cost = "unknown" if r["cost_usd"] is None else r["cost_usd"]
+        est = "unknown" if r["cost_estimate_usd"] is None else r["cost_estimate_usd"]
         out.append(f"| {r['id']} | {r['set']} | {r['provenance']} | {r['expected']} | "
-                   f"{r['actual']} | {'yes' if r['match'] else 'NO'} | {r['latency_ms']} | {cost} |")
+                   f"{r['actual']} | {'yes' if r['match'] else 'NO'} | {r['latency_ms']} | {cost} | {est} |")
     labels = list(next(iter(report["confusion_expected_by_actual"].values())).keys())
     out += ["", "Confusion (rows = expected, columns = actual):", "",
             "| expected | " + " | ".join(labels) + " |", "|---|" + "---|" * len(labels)]

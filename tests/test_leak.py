@@ -109,7 +109,10 @@ def test_metering_is_sanitized_and_never_fabricated():
     req = {"served_by": "local", "credits_debited": 0.001, "usage": {"input_tokens": 12, "secret": "x"}, "junk": "drop"}
     clean = next(c for c in CASES if c["id"] == "C1-clean-health")
     r = leak.leak_scan(clean["patch"], EVAL, client=HashEmbedClient(request=req))
-    assert r["metering"] == [{"served_by": "local", "credits_debited": 0.001, "usage": {"input_tokens": 12}}]
+    assert r["metering"] == [{
+        "served_by": "local", "credits_debited": 0.001, "usage": {"input_tokens": 12},
+        "model": "BAAI/bge-m3", "role": "embed",
+    }]
     r2 = leak.leak_scan(clean["patch"], EVAL, client=HashEmbedClient())
     assert r2["metering"] == []
 

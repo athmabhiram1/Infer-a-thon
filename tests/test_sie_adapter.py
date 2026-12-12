@@ -147,6 +147,7 @@ def test_score_treats_malformed_score_entry_as_unserved():
         "served_by": "local",
         "credits_debited": 2,
         "cost_usd": 0.003,
+        "model": RERANK, "role": "rerank",
     }
 
 
@@ -165,7 +166,7 @@ def test_score_rejects_incomplete_score_array_but_keeps_request_metadata():
 
     assert result["scores"] == []
     assert result["served"] is False
-    assert result["request"] == {"served_by": "local", "credits_debited": 2}
+    assert result["request"] == {"served_by": "local", "credits_debited": 2, "model": RERANK, "role": "rerank"}
 
 
 def test_score_reads_attribute_backed_request_metadata_and_filters_invalid_cost():
@@ -190,7 +191,9 @@ def test_score_reads_attribute_backed_request_metadata_and_filters_invalid_cost(
 
     assert result["served"] is True
     assert result["served_by"] == "dedicated"
-    assert result["request"] == {"served_by": "dedicated", "credits_debited": 3}
+    assert result["request"] == {
+        "served_by": "dedicated", "credits_debited": 3, "model": RERANK, "role": "rerank",
+    }
 
 
 def test_score_drops_huge_integer_cost_without_raising():
@@ -209,7 +212,7 @@ def test_score_drops_huge_integer_cost_without_raising():
     )
 
     assert result["served"] is True
-    assert result["request"] == {"served_by": "local"}
+    assert result["request"] == {"served_by": "local", "model": RERANK, "role": "rerank"}
 
 
 def test_score_filters_non_json_metadata_and_preserves_normal_usage():
@@ -245,11 +248,12 @@ def test_score_filters_non_json_metadata_and_preserves_normal_usage():
         client=ValidMetadataClient(), rules=_rules(),
     )
 
-    assert invalid["request"] == {"served_by": "local"}
+    assert invalid["request"] == {"served_by": "local", "model": RERANK, "role": "rerank"}
     assert valid["request"] == {
         "served_by": "local",
         "credits_debited": 3,
         "usage": {"input_tokens": 8},
+        "model": RERANK, "role": "rerank",
     }
 
 

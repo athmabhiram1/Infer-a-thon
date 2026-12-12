@@ -84,6 +84,7 @@ def test_typed_guard_request_metadata_reaches_freeze_metering():
         "served_by": "local",
         "credits_debited": 3,
         "usage": {"input_tokens": 8},
+        "model": "Qwen/Qwen3Guard-Gen-4B", "role": "guard_qwen",
     }]
 
 
@@ -108,8 +109,8 @@ def test_typed_extract_and_guard_request_metadata_reach_freeze_metering():
 
     assert decision.action == "pass"
     assert decision.metering == [
-        {"served_by": "local", "credits_debited": 2, "usage": {"input_tokens": 4}},
-        {"served_by": "local", "credits_debited": 2, "usage": {"input_tokens": 4}},
+        {"served_by": "local", "credits_debited": 2, "usage": {"input_tokens": 4}, "model": "fastino/gliner2-large-v1", "role": "pii_ner"},
+        {"served_by": "local", "credits_debited": 2, "usage": {"input_tokens": 4}, "model": "Qwen/Qwen3Guard-Gen-4B", "role": "guard_qwen"},
     ]
 
 
@@ -137,7 +138,10 @@ def test_freeze_drops_unapproved_provider_usage_before_receipt_size_check():
 
     assert decision.action == "pass"
     assert decision.guard_label == "safe"
-    assert decision.metering == [{"served_by": "local"}, {"served_by": "local"}]
+    assert decision.metering == [
+        {"served_by": "local", "model": "fastino/gliner2-large-v1", "role": "pii_ner"},
+        {"served_by": "local", "model": "Qwen/Qwen3Guard-Gen-4B", "role": "guard_qwen"},
+    ]
 
 
 def test_malformed_sie_result_freezes_closed():
@@ -257,8 +261,8 @@ def test_pii_extraction_chunks_all_sanitized_text_and_globalizes_spans():
         covered_through = max(covered_through, chunk_start + len(chunk))
     assert covered_through == len(original)
     assert decision.metering == [
-        {"served_by": "local"},
-        {"served_by": "local"},
+        {"served_by": "local", "model": "fastino/gliner2-large-v1", "role": "pii_ner"},
+        {"served_by": "local", "model": "fastino/gliner2-large-v1", "role": "pii_ner"},
     ]
 
 
@@ -322,7 +326,10 @@ def test_chunk_extraction_flattens_sanitized_receipt_metadata():
 
     assert decision.action == "pass"
     assert client.extract_calls == 2
-    assert decision.metering == [{"served_by": "local"}, {"served_by": "local"}]
+    assert decision.metering == [
+        {"served_by": "local", "model": "fastino/gliner2-large-v1", "role": "pii_ner"},
+        {"served_by": "local", "model": "fastino/gliner2-large-v1", "role": "pii_ner"},
+    ]
 
 
 def test_pii_entity_across_chunk_boundary_is_detected_and_redacted():
