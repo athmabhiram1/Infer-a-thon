@@ -22,7 +22,7 @@ The "fix" is restoring the backend. The webhook itself is not edited. **Both** f
 ## Exact paste instructions for the SRE page (`/sre`)
 
 Broken case:
-1. Press **Load synthetic sample**. It fills all three boxes with the broken case.
+1. Press **Load synthetic sample**. It fills all three boxes with the broken case, so the result is RED `SERVICE_NOT_FOUND`, never GREEN.
 2. Press **Check webhooks**. RED, evidence id `ev_sre_7cf99aa65636caf7`, "DRY-RUN FIX . APPLIED: FALSE" with `set_failurePolicy = Ignore` and `remove_webhook_after_replacement (applied: false)`.
 
 Fixed case, straight after the broken one (the webhook box stays as it is):
@@ -57,7 +57,7 @@ On the page, under **Approval**: type the approver id and token into the two pas
 What the re-gate means, honestly:
 - The approval token is bound to the digest of the exact input that was checked. Re-gate re-checks **that same input**, so it returns **the same verdict** (RED stays RED, same evidence id). It proves the approval was issued to a second identity, was single use and was bound to this evidence. It does **not** prove the webhook got fixed.
 - After Re-gate the page shows "Approval consumed. A new approval is needed for another re-gate." and both buttons are disabled. A reused token answers HTTP 403 "approval token already used" (visible only through the API). An unused approval expires after 120 s: the page shows EXPIRED and a **Reset** button.
-- Fixing is the separate step: paste the fixed manifests (above), **Check webhooks**, GREEN.
-- Known gap (not in the video): the approval grant is stored in the approvals database but is not an entry in the hash-chained ledger (denials are). Do not claim "who approved is in the ledger".
+- Fixing is the separate step: paste the fixed manifests (above), **Check webhooks**, GREEN. Do not re-gate the fixed payload with the old approval: the token binds to the old input and `/sre/re-gate` returns 403 `approval token binding does not match request`. The sequence is RED, approve, re-gate the same input (still RED), apply the fix, fresh check (GREEN).
+- The grant is written to the hash-chained ledger as `approval.granted` with the approver id (never the token), and the re-gate entry carries the approver id (`src/sre/api.py`, `tests/test_sre_approval_audit.py`). Denials are ledger entries too.
 
 Never open `.env` on camera. The token is a local throwaway; it must not appear in any file in `demo/`.

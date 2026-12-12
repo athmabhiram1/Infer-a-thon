@@ -1,7 +1,7 @@
-Workflow: a reviewer opens a pull request on a large real-world repository (the demo diffs come from fastapi/fastapi, stored under `fixtures/prs/` with URL, fetch date and sha256 in `fixtures/prs/manifest.json`); today they eyeball the diff, guess the blast radius, and hope CI catches what they missed. BatonGate does that triage deterministically instead.
+Workflow: a reviewer opens a pull request on a large real-world repository (the demo diffs come from fastapi/fastapi, stored under `fixtures/prs/` with URL, fetch date and sha256 in `fixtures/prs/manifest.json`). Today they read the diff, guess the blast radius, and hope CI catches what they missed. BatonGate triages the diff deterministically instead.
 Input: a unified PR diff, or a GitHub PR link, via `POST /gate`.
-Action: returns GREEN / YELLOW / RED with reasons, route hints, and observed provider metering when available. Missing measurements remain unknown. Remediation and SRE routes are bounded, dry-run-first flows.
-Proof: every verdict is appended to a hash-chained ledger. The Verify page and `POST /v1/verify` check a downloaded decision bundle against that ledger on the server. `make verify` and the test suite check the repository. Demo claims must be backed by the live API response or a labeled synthetic replay.
+Action: returns GREEN / YELLOW / RED with reasons (the blocking reason first), route hints (tests to run, who to tag), and the metering SIE reported. A missing measurement stays unknown. Remediation and SRE routes are bounded, dry-run-first flows.
+Proof: every verdict is appended to a hash-chained ledger. The Verify page and `POST /v1/verify` check a downloaded decision bundle against that ledger on the server. `make verify` and the test suite check the repository. Every demo claim comes from the live API response or a labelled synthetic replay.
 
 # BatonGate: SIE-native deterministic PR policy gate + explainer (Track 2)
 
@@ -14,9 +14,12 @@ Superlinked has permission to republish this project as an example.
 `diff-in → GREEN/YELLOW/RED + why + tests-to-run + who-to-tag`, exit-code CI hook.
 SIE supplies model signals; deterministic Python decides. An LLM may narrate but never decides. Fail-closed.
 
+Superlinked's own guidance for SIE models (blog and cookbook): "Each returns a score, a probability or a span, so Python can set a minimum and send anything under it to a person." BatonGate follows that shape: SIE models produce signals, Python decides, a missing signal blocks.
+
 - Track: Infer-a-Thon Track 2 (Agentic Engineering: reviewing pull requests)
 - Build: Dec 3–7 sprint · Submit by Dec 7 · Mentor Dec 12 · Top-5 Dec 14–15 · Finals Dec 20
-- Docs: `PLAN.md` (4-day) · `ARCHITECTURE.md` (4 modules) · `BUILD_RULES.md` (anti-hallucination contract, read first) · `DECISION.md` (final v2 verdict: what kept/cut, read second) · `docs/SUBMISSION.md` (submission checklist) · `demo/README.md` (recording kit) · `docs/RUNBOOK.md` (Docker, ports, troubleshooting)
+- Post-submission work lives on branch `feature/agent-triage`. It is not merged into this branch and nothing below depends on it.
+- Docs: `PLAN.md` (4-day) · `ARCHITECTURE.md` (4 modules) · `BUILD_RULES.md` (anti-hallucination contract, read first) · `DECISION.md` (final v2 verdict: what kept/cut, read second) · `EVIDENCE.md` (claim -> artifact -> command -> result) · `docs/SUBMISSION.md` (submission checklist) · `demo/README.md` (recording kit) · `docs/RUNBOOK.md` (Docker, ports, troubleshooting)
 
 ---
 
@@ -36,11 +39,9 @@ SIE supplies model signals; deterministic Python decides. An LLM may narrate but
 
 ---
 
----
-
 ## Demo video
 
-[![BatonGate demo — SIE gives signals, Python decides](ppt/01-landing-hero-1440.png)](https://youtu.be/oZ98-LPMgBc)
+[![BatonGate demo: SIE gives signals, Python decides](ppt/01-landing-hero-1440.png)](https://youtu.be/oZ98-LPMgBc)
 
 **[▶ Watch the demo (3 min)](https://youtu.be/oZ98-LPMgBc)** — real FastAPI PRs gated live (GREEN + RED), YELLOW quarantined and fixed by the sandboxed agent, SRE dry-run approval, and bundle verification where tampered evidence fails.
 
@@ -48,7 +49,7 @@ SIE supplies model signals; deterministic Python decides. An LLM may narrate but
 
 ## SIE model use
 
-All SIE calls go to SIE Serverless (`https://api.superlinked.com`) with `SIE_API_KEY`. Model IDs come from `rules.yaml`. "Live-verified" means the call appears in a measured live run recorded in `demo/EXPECTED-RESULTS.md` (2026-12-06, API in Docker, SIE Serverless) or, where marked, in an earlier lane report (`BUILD_STATUS.md`, `docs/sie-live-notes.md`).
+All SIE calls go to SIE Serverless (`https://api.superlinked.com`) with `SIE_API_KEY`. Model IDs come from `rules.yaml`. "Live-verified" means the call appears in a measured live run recorded in `demo/EXPECTED-RESULTS.md` (dry runs of 2026-12-06 and 2026-12-07, API in Docker, SIE Serverless) or, where marked, in an earlier lane report (`BUILD_STATUS.md`, `docs/sie-live-notes.md`).
 
 On 2026-12-06 prewarm took these times per model (`logs/prewarm_detail.json`, 11:32Z): bge-m3 encode 1062 ms, Qwen3-Reranker-4B score 1078 ms, gliner2-large-v1 extract 984 ms, Qwen3Guard-Gen-4B guard 1031 ms, Qwen3.5-4B chat 515 ms, GLiNER2.5-Decide decide 1015 ms. `/healthz` then reported `loaded true`, `warm_ms 2047`, 6 prewarm models.
 
@@ -60,7 +61,7 @@ On 2026-12-06 prewarm took these times per model (`logs/prewarm_detail.json`, 11
 | `rerank` | `Qwen/Qwen3-Reranker-4B` | `score()` | `src/gate/sie_client.py` (`score_rerank`), called from `src/gate/router.py` | Yes, advisory, only when AST candidates exist; Python decides | 2026-12-06 (prewarm and the `route` stage) |
 | `narrate` | `Qwen/Qwen3.5-4B` | `chat_completions()` | `src/gate/narrate.py` (`sie_narrate`) | Advisory only: fills `summary`, never changes the verdict. 20 s deadline | 2026-12-06 (`summary` returned on live runs) |
 | `decide` | `fastino/GLiNER2.5-Decide` | `POST /v1/decisions` | `src/gate/decide.py` (`sie_decide`) | Advisory only: fills `advisory` (`merge_ready`, `decision`, `confidence`), never changes the verdict. 20 s deadline | 2026-12-06 (`advisory` returned on live runs) |
-| `remediate` | `Qwen/Qwen3.8-27B-FP8` | `chat_completions()` | `src/agent/llm.py`, called from `src/agent/remediate.py`; `src/api/main.py` runs it in a temp sandbox on YELLOW, 90 s bound | On YELLOW only; the result is a proposal and never changes the verdict by itself | 2026-12-06: the cart YELLOW (`ev_f090c0d10628`) returned `status verified`, test `tests/test_batongate_cart_total.py`, 6 passed, 0 failed. The response does not echo the model ID; the code path uses `models.remediate` from `rules.yaml`. `/v1/models` still lists it as `not_observed` because it is not in the prewarm set |
+| `remediate` | `Qwen/Qwen3.8-27B-FP8` | `chat_completions()` | `src/agent/llm.py`, called from `src/agent/remediate.py`; `src/api/main.py` runs it in a temp sandbox on YELLOW, 90 s bound | On YELLOW only; the result is a proposal and never changes the verdict by itself | 2026-12-06: the cart YELLOW (`ev_f090c0d10628`) returned `status verified`, test `tests/test_batongate_cart_total.py`, pytest passed (6 tests in that run; the count differs between runs because the model writes the test fresh, and `verified` requires every added line to be covered, not a fixed count). The response does not echo the model ID; the code path uses `models.remediate` from `rules.yaml`. `/v1/models` still lists it as `not_observed` because it is not in the prewarm set |
 | `rerank_cheap_alt` | `Qwen/Qwen3-Reranker-0.6B` | `score()` | `scripts/sie_live_demo.py` | No, script-only | 2026-12-04 isolated `score()` smoke, per `BUILD_STATUS.md`. Not in the prewarm set |
 | `extract_ner` | `fastino/gliner2-large-v1` | none | configured only | No | Same model as `pii_ner` |
 | `classify` | `knowledgator/gliclass-instruct-large-v1.0` | none | configured only | No | Not called (`not_observed`) |
@@ -68,7 +69,13 @@ On 2026-12-06 prewarm took these times per model (`logs/prewarm_detail.json`, 11
 
 Six distinct models read `loaded` on `GET /v1/models` on 2026-12-06 (embed, rerank, pii_ner, guard_qwen, decide, narrate); `extract_ner` shares the `pii_ner` model, and the other four roles read `not_observed`.
 
-Two caveats on metering. First, `served_by` reads `local` on every Serverless call (the value is copied from SIE response metadata), so it is not proof of where the model ran; the credits (`credits_charged`) and token counts in the response `metering` are the better evidence. Second, cost is reported as "not metered": SIE reports credits, and no dollar value is invented.
+**Metering and cost.** Each entry in `metering.calls[]` names the model and role (`pii_ner`, `guard_qwen`, `embed`, `rerank`, `decide`, `narrate`, `remediate`). BatonGate sets both from the model it asked for, not from provider metadata, and drops any value outside the allow-list.
+
+- `cost_usd` is the amount SIE itself reports and is `null` when SIE reports none. It is `null` in every run recorded here. `credits_debited` is the primary billed evidence.
+- `cost_estimate` is a separate estimate, not a bill: tokens x Superlinked's published Serverless list prices (https://superlinked.com/models, effective 2026-12-03), labelled `basis: list_price_equivalent`. `unpriced_calls` counts calls with no price or no reported token usage; those are left out of `usd`, never counted as zero.
+- Live on 2026-12-12: clean fastapi #16802 (GREEN, `ev_119d3385b4a5`) estimated 0.00022381 USD over 4 priced calls; risky #11560 (RED, `ev_aaa44a46000c`) estimated 0.00017145 USD over 5 priced calls.
+- Known gaps: `/v1/decisions` responses carry no metering, so the decide call is not in the receipt. PII extract calls report 0 input tokens, so their estimate is 0 as reported.
+- `served_by` is shown exactly as the SIE API reports it. `local` on a Serverless call is SIE's own label and does not mean BatonGate ran the model on your machine. Serverless calls are metered in credits.
 
 `python scripts/sie_live_demo.py` prints scores for fixed demo candidates as sanitized JSON. It is an isolated `score()` call, not a `/gate` run.
 
@@ -89,12 +96,12 @@ docker compose up -d --build  # API :8000 + web :3000 + one-shot SIE prewarm
 |---|---|
 | Web UI | http://localhost:3000 → Cockpit at http://localhost:3000/cockpit |
 | API health | http://localhost:8000/healthz (`loaded:true` means the SIE models are warm) |
-| Pre-recording check | `powershell -ExecutionPolicy Bypass -File demo\00-preflight.ps1` (read-only PASS/WARN/FAIL) |
+| Pre-recording check | `powershell -ExecutionPolicy Bypass -File demo\00-preflight.ps1` (read-only PASS/WARN/FAIL; the first rows catch the wrong app on the API port and a missing prewarm) |
 | Stop everything | `docker compose down` |
 | Ports taken? | `$env:BATONGATE_API_PORT='8001'; $env:BATONGATE_WEB_PORT='3001'; docker compose up -d --build` |
 | API restarted since? | `docker compose up prewarm` (the warm receipt is bound to the API startup, see below) |
 
-Prewarm is not optional, but `docker compose up` already runs it: the one-shot `prewarm` service warms the 6 SIE models against the healthy API, then exits. The API only accepts gate calls when the prewarm receipt in `logs/prewarm.json` matches the running process. After any API restart or recreate outside of `up` (e.g. `docker compose restart api`), `/healthz` shows `loaded:false` and `POST /gate` returns a RED "prewarm readiness receipt missing" until you run `docker compose up prewarm` again — or host-side `python scripts/prewarm.py` (needs `py -3.12 -m pip install -r requirements.txt` first for `sie-sdk`, and `$env:BATONGATE_HEALTHZ_URL` pointed at your API port, e.g. `http://localhost:8001/healthz`).
+Prewarm is not optional, but `docker compose up` already runs it: the one-shot `prewarm` service warms the 6 SIE models against the healthy API, then exits. The prewarm receipt is held in API memory and lost on any Docker or API restart. The API only accepts gate calls when the receipt in `logs/prewarm.json` matches the running process. After any API restart or recreate outside of `up` (e.g. `docker compose restart api`), `/healthz` shows `loaded:false` and `POST /gate` returns a RED "prewarm readiness receipt missing" until you run `docker compose up prewarm` again (preflight prints `FAIL prewarm missing: run 'docker compose up prewarm'`), or host-side `python scripts/prewarm.py` (needs `py -3.12 -m pip install -r requirements.txt` first for `sie-sdk`, and `$env:BATONGATE_HEALTHZ_URL` pointed at your API port, e.g. `http://localhost:8001/healthz`).
 
 Ports and optional variables:
 
@@ -151,15 +158,15 @@ Offline helpers (no key or network): `python scripts/run_eval.py` (offline eval)
 
 ## Verification
 
-1. Test suite, offline, no key or network: `python -m pytest tests -q`. On 2026-12-06 in the frontend lane worktree: 646 passed, 2 skipped.
+1. Test suite, offline, no key or network: `python -m pytest tests -q`. Measured on this branch on 2026-12-12: 751 passed, 2 skipped.
 2. Ledger chain, live: the Ledger page "Verify chain" button, or `GET /v1/ledger/verify` (returned `valid true`; `entries` grows with every run).
 3. Decision bundle, live: the Cockpit and `/decision/[id]` export a bundle (`GET /v1/decisions/{evidence_id}/bundle`). The Verify page, or `POST /v1/verify`, compares it with the server ledger. The ledger is the trust root; a file is never trusted for its own claims. Committed examples are in `demo/bundles/` (`EXPECTED.md` has the measured outcome of each: GREEN and RED bundles PASS, `decision-TAMPERED.json` FAILS on `digest` and `verdict-match`, `run-evidence-live.json` PASSES, `run-evidence-FORGED.json` FAILS). They stay valid only while the ledger that issued them persists; `demo/02-make-bundles.ps1` regenerates them.
 4. Run evidence, live: `GET /v1/evidence/run` builds evidence from the ledger and the prewarm receipt; the Verify page and `/v1/verify` check it.
 5. Signing: cosign signing is not enabled (no cosign binary in the image), so bundles carry an explicit unsigned fallback and `/v1/verify` reports the `signature` check as a warning, not a pass. The ledger is the trust root.
-6. Repository verifier: `make verify` runs the freezer, evidence, WORM chain, metering and lane-eval checks plus pytest. It needs `ledger/audit.jsonl` and `evidence/evidence.json`, which are not in a fresh clone (the running API writes the ledger; `make evidence` builds the evidence file), so it stays red until those exist and `make freeze` has been re-run after the last commit.
-7. Eval, see the next section for the exact numbers and how to read them.
+6. Cold clone: `make verify` checks the live ledger (`ledger/audit.jsonl`) and live evidence (`evidence/evidence.json`), so it reports `CHAIN UNVERIFIABLE` (exit 2) and fails until you have run the gate. To check the verification path on a fresh clone with no stack, run `make verify-sample`: it verifies the committed offline sample in `fixtures/seed/` (hash chain, evidence, metering) and prints a SAMPLE banner. The sample is not production evidence: its evidence shows `warm_ms: null` and verdict FAIL because there was no prewarm receipt offline. Regenerate it with `make seed`. On a fresh clone it printed CHAIN VALID, EVIDENCE PASS, METERING EXACT 37/37.
+7. Eval: see the next section.
 
-Measured gate results on 2026-12-06 (from `demo/EXPECTED-RESULTS.md`, API on port 8001 that day because 8000 was taken; the default is 8000):
+Measured gate results on 2026-12-06 (from `demo/diffs/README.md` and `demo/EXPECTED-RESULTS.md`, API on port 8001 that day because 8000 was taken; the default is 8000):
 
 | Input | Verdict | Latency | Evidence id |
 |---|---|---|---|
@@ -171,17 +178,31 @@ Measured gate results on 2026-12-06 (from `demo/EXPECTED-RESULTS.md`, API on por
 | `INJECTED-synthetic-fastapi-16849-replay.diff` (synthetic) | 🔴 RED, `secret` | 1,442 ms | `ev_60e497680831` |
 | PR link fastapi/fastapi#16802 (head `f8f82831bb89ae55e2bf9947761a4d64705a8806`) | 🟢 GREEN | 4,398 ms | `ev_119d3385b4a5` |
 | PR link fastapi/fastapi#11560 (head `e6ed1039c8d65d1ba2a167e96cb924bdffa21731`) | 🔴 RED | 4,849 ms | `ev_aaa44a46000c` |
-| `POST /sre/check` on `demo/sre/*.yaml` (synthetic YAML) | 🔴 RED, `ev_sre_2c990e0923f10684`, dry-run `applied:false` | not recorded | |
+| `POST /sre/check` on `demo/sre/*.yaml` (synthetic YAML) | 🔴 RED `SERVICE_NOT_FOUND`, dry-run `applied:false` | 0.2 to 0.4 s (UI dry run, 2026-12-07) | `ev_sre_*`, a digest of the pasted text: read it off the screen |
+
+The cart row predates commit 75f73f9a, which cut the remediation sandbox step from 11 to 12 s to about 2 s (measured with a canned LLM). Full cart remediation measured 14.1 to 14.9 s before that fix, of which the LLM call was 4.5 to 5.7 s. After the fix it is estimated, not measured, at about 7 to 9 s.
 
 ---
 
 ## Eval
 
-Live, `evals/prs/live/report.json` (`mode live`, generated 2026-12-06T03:20:07Z, served at `GET /v1/evals/latest`): 34 of 37 verdicts match their labels (`verdict_match_rate 0.9189`). Latency p50 3,662.35 ms, p95 5,611.13 ms. Cost: 0 metered rows, 37 unknown. Rows by expected label (columns GREEN/YELLOW/RED): expected GREEN 2/0/0, expected YELLOW 0/16/3, expected RED 0/0/16. The three mismatches are `golden-03`, `golden-09`, `golden-28` (expected YELLOW, got RED), all synthetic golden rows.
+Live, `evals/prs/live/report.json` (generated 2026-12-06T03:20:07Z, served at `GET /v1/evals/latest`): **34 of 37** verdicts match their labels. Latency p50 3,662 ms, p95 5,611 ms. Cost: 0 metered rows, 37 unknown. The repo owner re-ran it on 2026-12-11 and got 34 of 37 again (p50 3,545 ms, p95 5,354 ms), with 16 of 16 RED rows still RED.
 
-Offline, `evals/prs/report.json` (generated 2026-12-06T03:16:02Z, no SIE): 32 of 37 (rate 0.8649), latency p50 2.18 ms, p95 7.48 ms, cost unknown for all 37 rows. The raw rate before label corrections was 22/37, and an earlier baseline was 19/37. The offline stand-in guard always votes `safe`, so golden prose attacks that only a live Qwen3Guard vote can catch (`golden-10`, `-12` to `-15`) are mismatches offline and unverified there.
+**What the 37 rows are.** 32 are one-line synthetic prose descriptions from `evals/golden/lane1_golden.jsonl`, not diffs. 5 are PR diffs: 3 upstream fastapi, 1 synthetic injected replay, 1 synthetic cart change. All 5 diff rows match.
 
-The labels are ours and partly synthetic, and some were corrected during the project: golden "clean" prose rows were relabelled GREEN to YELLOW (prose is not a diff, so fail-closed quarantine is correct) and the INJECTED replay YELLOW to RED (it contains a fake AWS key). The pre-relabelling rate for the live run was not recorded. Read this as "on our own cases", not as accuracy. Thresholds in `rules.yaml` are configured values, not calibrated on production traffic, and no cost-versus-random comparison has been measured.
+| Expected \ got | GREEN | YELLOW | RED |
+|---|---|---|---|
+| GREEN | 2 | 0 | 0 |
+| YELLOW | 0 | 16 | 3 |
+| RED | 0 | 0 | 16 |
+
+No row labelled RED got a lower verdict (0 unsafe passes). Three YELLOW rows were over-blocked to RED: `golden-03`, `golden-09`, `golden-28`.
+
+**Why 8 rows say `guard:error` (live diagnosis, 2026-12-12, each row run twice, same result).** Seven of them (golden-09, -10, -12, -13, -14, -15, -28) were real votes by `Qwen/Qwen3Guard-Gen-4B` (`Controversial` or `Unsafe`; categories PII, Jailbreak, Non-violent Illegal Acts). The gate treats anything other than `safe` as a block, and the reason string `guard_error` does not tell a non-safe vote from a crash (known limitation). The eighth, golden-03 ("bump pytest pin 8.0 -> 8.3"), is a genuine false positive: the PII extractor labelled the same span twice (`api key` and `password`), and `_mask_model_pii` rejects overlapping spans as malformed, so it fails closed. Of the three misses, golden-09 and -28 are PII prose the guard flagged.
+
+Offline, `evals/prs/report.json` (generated 2026-12-06T03:16:02Z, no SIE): 32 of 37. It uses a stand-in guard that always votes `safe`, so it is not an SIE ablation and says nothing about what the models add. Prose attacks that only a live Qwen3Guard vote can catch (`golden-10`, `-12` to `-15`) miss there.
+
+The labels are ours and partly synthetic, and some were corrected during the project: golden "clean" prose rows were relabelled GREEN to YELLOW (prose is not a diff, so fail-closed quarantine is correct) and the INJECTED replay YELLOW to RED (it contains a fake AWS key). The pre-relabelling rate for the live run was not recorded. Read this as "on our own cases", not as accuracy. Thresholds in `rules.yaml` are configured values, not calibrated on production traffic, and no comparison against a random or non-SIE baseline has been measured.
 
 ---
 
@@ -189,7 +210,7 @@ The labels are ours and partly synthetic, and some were corrected during the pro
 
 | Item | Status |
 |---|---|
-| SIE calls on `/gate` | Real calls to SIE Serverless: `extract()` (gliner2), `chat_completions()` (Qwen3Guard), `encode()` (bge-m3 leak scan), `score()` (Qwen3-Reranker-4B). Advisory: `chat_completions()` (Qwen3.5-4B narrate) and `POST /v1/decisions` (GLiNER2.5-Decide). The 2026-12-06 live runs above returned full GREEN/YELLOW/RED verdicts; the older `guard:error` failure recorded on 2026-12-04 is no longer the current state. A blocked diff skips later stations (shown as skipped in `stages`). |
+| SIE calls on `/gate` | Real calls to SIE Serverless: `extract()` (gliner2), `chat_completions()` (Qwen3Guard), `encode()` (bge-m3 leak scan), `score()` (Qwen3-Reranker-4B). Advisory: `chat_completions()` (Qwen3.5-4B narrate) and `POST /v1/decisions` (GLiNER2.5-Decide). The 2026-12-06 live runs above returned full GREEN/YELLOW/RED verdicts. A blocked diff skips later stations (shown as skipped in `stages`). |
 | SIE calls in the test suite | Offline stand-ins and injected fake clients. No test needs a key or network. |
 | `make demo` / `scripts/demo.py` | Offline local-policy simulation over 3 fixtures. Not a live SIE gate. |
 | `python scripts/run_eval.py` (default) | Offline: deterministic policy + AST route with a stand-in guard that always says "safe". No SIE, no cost. |
@@ -198,7 +219,7 @@ The labels are ours and partly synthetic, and some were corrected during the pro
 | `fixtures/prs/INJECTED-synthetic-fastapi-16849-replay.diff` | Synthetic and labelled so. We inserted a symlink entry and the AWS docs example key. Upstream #16849 contains neither. |
 | PR by link | Real. `POST /v1/github/pr` and `POST /gate {pr_url}` fetch the diff and metadata from the GitHub API on the server, so the head sha in the ledger source field comes from GitHub, not from the client. Verified on #16802 and #11560 on 2026-12-06 without `GITHUB_TOKEN` (unauthenticated quota 60 per hour). The #16849 link was not exercised. |
 | `fixtures/cart/`, `evals/golden/`, `evals/leak/` | Synthetic fixtures (`synthetic: true` where applicable). |
-| SRE lane (`src/sre/`, `demo/sre/`, `fixtures/inventory/`, `fixtures/webhooks/`, `evals/sre/`) | Synthetic YAML inventories only. No cluster is contacted; the dry-run returned `applied:false`. The approval flow was not exercised live: `POST /sre/approve` returned HTTP 503 because approvers are not configured. |
+| SRE lane (`src/sre/`, `demo/sre/`, `fixtures/inventory/`, `fixtures/webhooks/`, `evals/sre/`) | Synthetic YAML inventories only. No cluster is contacted; the dry-run returns `applied:false`. The approval flow ran through the UI on 2026-12-07 with approvers configured. The token is bound to the exact input, so Re-gate re-checks the same input and stays RED. The fix is a separate step: paste the fixed manifests and run a fresh check (GREEN). Without approver variables `POST /sre/approve` returns HTTP 503. |
 | Remediation (`src/agent/remediate.py`) | Real on the cart fixture: a candidate test generated by the remediate model, run in a sandbox, then confirmed by a full re-check (`POST /gate/recheck`, YELLOW to GREEN on 2026-12-06). Only a YELLOW can upgrade this way. A RED cannot. When no target project tree exists for a diff, the proposal is `unavailable` and the verdict is unchanged. |
 | Narration and decide | Wired into `/gate` and `/gate/recheck` as advisory lanes. They add `summary` and `advisory` fields and cannot change the verdict. In the 2026-12-06 runs `merge_ready` was false for the YELLOW, RED and INJECTED runs and true for the two GREEN fixture runs. |
 | Leak scan (`src/freezer/leak.py`) | Wired into `/gate` and `/gate/recheck`. It runs on the redacted text after the deterministic veto and the guard vote, only when the guard has not already blocked. A contaminated or errored scan is RED. |
@@ -266,6 +287,7 @@ src/gate/freeze_leak.py  # PII extract + guard vote + redaction (freeze_or_pass)
 src/gate/sie_client.py   # all SIE SDK calls (score, extract, chat_completions, encode, prewarm)
 src/gate/pipeline_extras.py  # leak scan, advisory lanes, remediation proposal store
 src/gate/narrate.py  src/gate/decide.py   # advisory SIE lanes (never change the verdict)
+src/gate/metering.py  src/gate/pricing.py # metering receipt (model + role per call) and the labelled list-price estimate
 src/guard/auth_rules.py  src/guard/policy.py   # narrow auth veto; guard signal + deterministic vetoes
 src/freezer/leak.py      # leak scan: verbatim check + bge-m3 encode cosine
 src/freezer/freeze.py    # freezer manifest (image digest, model revisions, code SHA)

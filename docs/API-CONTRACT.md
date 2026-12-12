@@ -44,9 +44,10 @@ Response (`GateVerdict`):
 | tests_to_run | string[] | |
 | owner_to_tag | string | currently `""` |
 | evidence_id | string | `ev_` + 12 hex |
-| served_by | string\|null | from SIE request metadata |
-| cost_usd | number\|null | null when unmetered/unknown |
-| metering | object\|null | sanitized provider calls (`calls[]` with `served_by`, `usage`, `credits_debited`) |
+| served_by | string\|null | shown as the SIE API reports it. `local` on a Serverless call is SIE's label, not a location claim |
+| cost_usd | number\|null | the amount SIE reports; null when SIE reports none |
+| cost_estimate | object\|null | separate estimate, not a bill: `{usd, basis:"list_price_equivalent", source, as_of, priced_calls, unpriced_calls}`. Unpriced calls (no price or no reported tokens) are counted, never treated as zero |
+| metering | object\|null | sanitized provider calls (`calls[]` with `model`, `role`, `served_by`, `usage`, `credits_debited`). `model` and `role` are set by BatonGate from the model it requested and dropped if outside the allow-list. `/v1/decisions` responses carry no metering, so the decide call is absent |
 | latency_ms | int | |
 | summary | string\|null | advisory narration |
 | advisory | object\|null | `{merge_ready:boolean, decision:string, confidence:number}`, advisory only |
@@ -70,7 +71,7 @@ Status codes: `200` normal (including RED verdicts); `503` prewarm receipt missi
  "stages":[{"name":"deterministic_veto","ms":0.7,"status":"passed"},{"name":"guard","ms":2312.9,"status":"passed"},{"name":"route","ms":276.9,"status":"passed"},
            {"name":"policy","ms":0.0,"status":"passed"},{"name":"leak_scan","ms":979.6,"status":"passed"},{"name":"remediation","ms":19.2,"status":"unknown"},{"name":"advisory","ms":1747.9,"status":"passed"}]}
 ```
-(`metering` shortened. Captured before `remediation` was mapped to `unknown`; it then showed `failed`.) The `stages` field is absent from the ledger; it is response-only. When the API short-circuits (503 not-ready) `stages` is `null`.
+(`metering` shortened. Captured before per-call `model`, `role` and `cost_estimate` existed, and before `remediation` was mapped to `unknown`; it then showed `failed`.) The `stages` field is absent from the ledger; it is response-only. When the API short-circuits (503 not-ready) `stages` is `null`.
 
 ### POST /gate/recheck
 Request: `{diff: string (required), proposal_id: string (required, 1..64 chars), budget_cents?: int>=0 (default 20)}`.

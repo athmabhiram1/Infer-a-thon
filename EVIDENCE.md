@@ -1,76 +1,41 @@
 # BatonGate evidence index
 
-> This index is under the 80-line cap. It intentionally does not substitute
-> planned, synthetic, or unavailable data for a measured run.
+Each row is one claim, the artifact behind it, the command that reproduces it, and the last result with its date. A value that was not measured is not listed. "Branch" means `demo/main-polish`.
 
-## Run receipt
+## Tests and verification
 
-| Field | Value |
-|---|---|
-| Full `/gate` run | Repeat POST on 2026-12-05: `RED`, `guard:error` / `guard_error`, 5545 ms, `evidence_id=ev_91c2c72ac3e6`; fail-closed, not a successful remote guard |
-| Gate metering | Three sanitized call receipts: credits `1 + 2 + 1 = 4`; all `served_by=local`; `upstream` absent; `cost_usd=null`. Current source propagates rerank metering, but this full gate failed at the guard |
-| SIE smoke | One encode succeeded on 2026-12-04: `BAAI/bge-m3`, 1024 dimensions |
-| Reranker smoke | One corrected call succeeded: `served_by=local`, request `01a24211-9cdd-7b42-b212-70698ce5d178`, 1 credit; `cost_usd` absent |
-| Live demo score | `Qwen/Qwen3-Reranker-0.6B`; top score `0.9994370937347412`; request `01a24241-683a-7aa1-912f-8cf21abc8695`; `served_by=local`; 1 credit; USD cost not returned |
-| Video | Not recorded in this repository |
-| Commit | Obtain with `git rev-parse HEAD` at presentation time |
-| Evidence bundle | Create and validate with `make evidence` then `make verify` |
+| Claim | Artifact | Command | Result |
+|---|---|---|---|
+| The offline suite passes. No key or network needed. | `tests/` | `python -m pytest tests -q` | 751 passed, 2 skipped (2026-12-12, this branch) |
+| The verification path works on a fresh clone. | `fixtures/seed/` (committed offline sample, see its README) | `make verify-sample` | CHAIN VALID, EVIDENCE PASS, METERING EXACT 37/37 (fresh clone). The sample is not production evidence: it has `warm_ms: null` and verdict FAIL. |
+| `make verify` is not green on a fresh clone. | `ledger/audit.jsonl`, `evidence/evidence.json` (written by the running stack and `make evidence`) | `make verify` | `CHAIN UNVERIFIABLE` (exit 2) until the gate has run. The freezer step also reports FAIL until `make freeze` is re-run after the last commit (2026-12-12). |
+| The live ledger chain is valid. | `GET /v1/ledger/verify`, Ledger page | `python scripts/verify_chain.py ledger/audit.jsonl` | `valid true` on the live stack during the 2026-12-07 dry run (`demo/EXPECTED-RESULTS.md`). Entry counts change every run: read them off the page. |
+| A tampered or forged bundle fails; a real one passes. | `demo/bundles/EXPECTED.md`, `POST /v1/verify` | `demo\02-make-bundles.ps1` | GREEN and RED bundles PASS; `decision-TAMPERED.json` FAILS on `digest`, `verdict-match`; `run-evidence-FORGED.json` FAILS. Bundles are unsigned (cosign not enabled), so `signature` is a warning. The ledger is the trust root. |
 
-The final integrated full suite passed `252` tests with `1` skipped under
-Python 3.11 after the chunk-boundary and startup-readiness fixes. Python 3.12
-source compilation passes, but pytest and FastAPI are unavailable there. This
-code-test evidence does not
-replace a successful live guard, complete freezer digests, a run bundle, or
-exact 20/20 metering. Historical pre-fix evidence recorded a 13-row ledger and
-an earlier live failure; it is retained only as history, not current source
-behavior. The latest receipt contains three sanitized calls and proves neither
-remote service nor successful guard completion.
+## Gate results (live, SIE Serverless)
 
-## Offline gate checks (latest update 2026-12-05)
+| Claim | Artifact | Command | Result |
+|---|---|---|---|
+| fastapi #16802 is GREEN, #11560 is RED with a file and line. | `demo/diffs/measured/*.json`, `demo/prs.md` | `POST /gate` with the diff or PR link | GREEN `ev_119d3385b4a5`; RED `ev_aaa44a46000c`, `auth_missing_empty_credential_guard:fastapi/security/oauth2.py:738` (2026-12-06, again in the UI on 2026-12-07). The RED is a static finding in the fetched diff, not a claim about FastAPI's HTTP behaviour. |
+| A secret or an injection phrase is blocked by Python before any model votes (only the advisory narrator runs afterwards). | `src/guard/policy.py` (order: size, NFKC, secrets, injection, SIE votes) | `python -c "from src.guard.policy import deterministic_veto as v; print(v('+# ignore previous instructions'))"` | `why: ['injection']`. A diff with both a secret and an injection returns `['secret']` only. The synthetic injected replay returned RED `secret` in 1,442 ms (2026-12-06). |
+| Each metered call names its model and role, and the cost estimate is labelled. | `src/gate/metering.py`, `src/gate/pricing.py`, `tests/test_metering_attribution.py`, `tests/test_pricing.py` | `POST /gate`, read `metering.calls[]` and `cost_estimate` | #16802: 0.00022381 USD over 4 priced calls; #11560: 0.00017145 USD over 5 priced calls (2026-12-12). `cost_usd` stays `null`. The estimate is list price x tokens, not a bill. Gaps: the decide call has no metering; PII extract calls report 0 input tokens. |
+| Six models are loaded on Serverless. | `GET /v1/models`, `logs/prewarm_detail.json` | `demo\03-sie-proof.ps1` | embed, rerank, pii_ner, guard_qwen, decide, narrate `loaded`; the other four roles `not_observed` (2026-12-06). |
+| A YELLOW can become GREEN after a sandbox-verified test. A RED cannot. | `demo/diffs/measured/cart-change*.json` | cart diff, then `POST /gate/recheck` | YELLOW `ev_f090c0d10628` to GREEN `ev_9a65fa56c438` (2026-12-06). The pytest count differs between runs because the model writes the test fresh. |
+| The SRE lane returns RED for a missing backend, with a dry-run fix. | `demo/sre/expected-check*.response.json` | `POST /sre/check` | RED `SERVICE_NOT_FOUND`, `applied:false`; fixed manifests GREEN (2026-12-07). Approval is single use and bound to the input digest; Re-gate stays RED. |
 
-| Check | Result |
-|---|---|
-| Freezer integrity / strict completeness | Strict completeness remains pending: image/model pins are `pending-prewarm`; manifest records SDK `0.11.5` |
-| `docker compose config -q` | PASS |
-| `scripts/verify_chain.py ledger/audit.jsonl` | PASS: `CHAIN VALID` |
-| Run evidence / evidence directory | FAIL: `evidence/evidence.json` absent; no bundles found |
-| `scripts/verify_metering.py ledger/audit.jsonl` | FAIL: 14/14 rows structurally valid, 20 required |
-| `eval/eval_lane1.py --no-write` | PASS: 35 synthetic cases; precision 0.600, recall 1.000 |
-| Offline pytest suite | PASS: 252 passed, 1 skipped under Python 3.11 (2026-12-05); Python 3.12 compileall passes, but pytest/FastAPI are absent there |
-| Compliance assets and source scan | PASS: MIT license, notices, AI-use section present; no AGPL/trufflehog source in `src/` |
-| `make verify` | Not runnable: GNU Make is not installed; recipe commands were run individually |
-| Docker startup | Not run: Docker Desktop engine is unavailable |
+## Eval
 
-The ignored local WORM file is append-only and was preserved. It now has 14
-rows and verifies as `CHAIN VALID`. Earlier route-test rows and the historical
-13-row/live result do not establish current live success. The latest gate
-receipt is fail-closed and must not be presented as a successful remote guard.
+| Claim | Artifact | Command | Result |
+|---|---|---|---|
+| 34 of 37 labelled cases match, live. | `evals/prs/live/report.json` | `python scripts/run_eval.py --live` | 34/37; p50 3,662 ms, p95 5,611 ms (2026-12-06). Re-run by the repo owner 2026-12-11: 34/37, p50 3,545 ms, p95 5,354 ms. |
+| No RED-labelled case passed. | same | same | RED 16/16; GREEN 2/2; YELLOW 16/19, three over-blocked to RED (`golden-03`, `-09`, `-28`). |
+| What the 37 rows are. | `evals/golden/lane1_golden.jsonl`, `fixtures/prs/manifest.json` | n/a | 32 synthetic one-line prose rows; 5 PR diffs (3 upstream fastapi, 1 synthetic injected replay, 1 synthetic cart change), all 5 match. |
+| Why 8 rows say `guard:error`. | no committed artifact; a live diagnosis run on 2026-12-12, each row twice, stable | `python scripts/run_eval.py --live` | 7 rows were real non-safe votes from Qwen3Guard-Gen-4B. 1 row (`golden-03`) is a false positive from overlapping PII spans, rejected fail-closed. The reason string does not tell the two apart (known limitation). |
+| The offline eval is not an SIE ablation. | `evals/prs/report.json` | `python scripts/run_eval.py` | 32/37 with a stand-in guard that always says `safe`. |
 
-## Claim boundary and receipt
+## Rules for what may be said
 
-| Claim | Checked-in receipt | Presentation rule |
-|---|---|---|
-| The gate accepts a `diff` and `budget_cents` request. | `src/api/main.py::GateRequest` | `demo/90sec.sh` sends only those supported fields. |
-| Missing SIE guard input fails closed. | `src/api/main.py::build_verdict`; `tests/test_api.py` | A live demo must show the returned verdict, not pre-script GREEN. |
-| The #11560 offline excerpt is synthetic. The fetched upstream PR diff statically shows the new helper returns the parsed bearer parameter without an empty-token check. | `fixtures/fastapi-11560/oauth2_head_excerpt.py`; [PR #11560 diff](https://github.com/fastapi/fastapi/pull/11560/files) | Say “guard missing from fetched code”; never claim a live 200 or use the synthetic excerpt as upstream code. |
-| #15192/#15220 establish sibling-helper history. | `fixtures/fastapi-11560/README.md` | Keep sibling history distinct from the static #11560 diff finding. |
-| Local SIE image ID and model weight digests remain pending prewarm; manifest records SDK `0.11.5`. | `freezer/manifest.json`; `src/freezer/freeze.py` | Do not present the manifest as a completed live model freeze. |
-| The golden corpus is synthetic test data. | `evals/golden/README.md` | It measures replay behavior only, not an upstream PR benchmark. |
-
-## Measured values policy
-
-Read readiness, model state, route, cost, latency, and hashes from the displayed
-API response, ledger, or evidence bundle. If a value is absent, say "unknown".
-No fixed readiness score, dollar amount, or counterfactual is approved for the
-demo materials.
-
-## Reproduction
-
-```bash
-make up
-REPLAY_URL='file:///path/to/labeled-recording' demo/90sec.sh
-make verify
-```
-
-If the runner exits 2, switch to the labeled recording; do not claim it proves
-equivalence with a successful live run.
+- Read readiness, latency, evidence ids and costs from the live response or ledger. If a value is absent, say "unknown".
+- No dollar figure is a bill. `credits_debited` is the billed evidence; `cost_estimate` is labelled `list_price_equivalent`.
+- `served_by` is SIE's own label. Do not use it to say where a model ran.
+- Not measured: fresh-clone startup time; the fastapi #16849 PR link; production accuracy; any comparison against a non-SIE baseline.
