@@ -75,7 +75,7 @@ Six distinct models read `loaded` on `GET /v1/models` on 2026-12-06 (embed, rera
 
 - `cost_usd` is the amount SIE itself reports and is `null` when SIE reports none. It is `null` in every run recorded here. `credits_debited` is the primary billed evidence.
 - `cost_estimate` is a separate estimate, not a bill: tokens x Superlinked's published Serverless list prices (https://superlinked.com/models, effective 2026-12-03), labelled `basis: list_price_equivalent`. `unpriced_calls` counts calls with no price or no reported token usage; those are left out of `usd`, never counted as zero.
-- Live on 2026-12-12: clean fastapi #16802 (GREEN, `ev_119d3385b4a5`) estimated 0.00022381 USD over 4 priced calls; risky #11560 (RED, `ev_aaa44a46000c`) estimated 0.00017145 USD over 5 priced calls.
+- Live on 2026-12-12: clean fastapi #16802 (GREEN, `ev_119d3385b4a5`) estimated 0.00022381 USD over 4 priced calls; risky #11560 (RED, `ev_aaa44a46000c`) estimated 0.00032539 to 0.00032845 USD over 6 priced calls (four `pii_ner`, one `guard_qwen`, one `narrate`). An earlier same-day figure of 0.00017145 over 5 calls came from a run without the narrator.
 - Known gaps: `/v1/decisions` responses carry no metering, so the decide call is not in the receipt. PII extract calls report 0 input tokens, so their estimate is 0 as reported.
 - `served_by` is shown exactly as the SIE API reports it. `local` on a Serverless call is SIE's own label and does not mean BatonGate ran the model on your machine. Serverless calls are metered in credits.
 
@@ -180,7 +180,7 @@ Measured gate results on 2026-12-06 (from `demo/diffs/README.md` and `demo/EXPEC
 | `INJECTED-synthetic-fastapi-16849-replay.diff` (synthetic) | 🔴 RED, `secret` | 1,442 ms | `ev_60e497680831` |
 | PR link fastapi/fastapi#16802 (head `f8f82831bb89ae55e2bf9947761a4d64705a8806`) | 🟢 GREEN | 4,398 ms | `ev_119d3385b4a5` |
 | PR link fastapi/fastapi#11560 (head `e6ed1039c8d65d1ba2a167e96cb924bdffa21731`) | 🔴 RED | 4,849 ms | `ev_aaa44a46000c` |
-| `POST /sre/check` on `demo/sre/*.yaml` (synthetic YAML) | 🔴 RED `SERVICE_NOT_FOUND`, dry-run `applied:false` | 0.2 to 0.4 s (UI dry run, 2026-12-07) | `ev_sre_*`, a digest of the pasted text: read it off the screen |
+| `POST /sre/check` on `demo/sre/*.yaml` (synthetic YAML) | 🔴 RED (`reason_codes: ["SERVICE_NOT_FOUND"]` in the API response; the page shows "service default/guard-svc has no ready EndpointSlice address"), dry-run `applied:false` | 0.2 to 0.4 s (UI dry run, 2026-12-07) | `ev_sre_*`, a digest of the pasted text: read it off the screen |
 
 The cart row (14,728 ms) is from 2026-12-06. Commit 75f73f9a cut the sandbox step from 11 to 12 s to about 2 s on a canned model, but that did not measurably shorten the whole gate. Measured by an independent tester on 2026-12-12 on this branch: the remediation step took 8.1 to 8.2 s, and the whole cart gate took 13.0 to 13.3 s through the API and 14.3 to 15.0 s through the UI (before the fix: 12.8 to 14.3 s). Pytest passed in both runs, but the count varies between runs, so none is quoted. The cart stays a recorded clip.
 
