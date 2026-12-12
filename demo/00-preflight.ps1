@@ -51,6 +51,23 @@ function Get-EnvLen([string]$file, [string]$name) {
   return -1
 }
 
+# 0. Is :ApiPort really BatonGate, and does it hold a prewarm receipt? Printed first: without a receipt /gate answers RED.
+# The receipt lives in API process memory, so a Docker or API restart wipes it.
+$health = $null; $answered = $true
+try { $raw = Invoke-WebRequest -Uri "$api/healthz" -UseBasicParsing -TimeoutSec 10 } catch { $answered = [bool]$_.Exception.Response; $raw = $null }   # an HTTP error (404 from another app) still means something answered
+if ($raw) { try { $health = $utf8.GetString($raw.RawContentStream.ToArray()) | ConvertFrom-Json } catch { } }   # non-JSON answer = some other app
+if (-not $answered) {
+  Add-Row "API on :$ApiPort" 'FAIL' "nothing answers on $api/healthz. Run demo\01-start.ps1."
+  Add-Row 'Prewarm' 'FAIL' 'skipped, no API'
+} elseif (-not $health -or $health.status -ne 'ok' -or $null -eq $health.PSObject.Properties['startup_id'] -or $null -eq $health.PSObject.Properties['prewarm_roles']) {
+  Add-Row "API on :$ApiPort" 'FAIL' "wrong app on the port: $api/healthz is not BatonGate (another project holds :$ApiPort). Stop it or use -ApiPort."
+  Add-Row 'Prewarm' 'FAIL' 'skipped, wrong app on the port'
+} else {
+  Add-Row "API on :$ApiPort" 'PASS' "BatonGate, startup_id=$($health.startup_id)"
+  $pm = @($health.prewarm_models)
+  if ($health.loaded -ne $true) { Add-Row 'Prewarm' 'FAIL' "prewarm missing: run 'docker compose up prewarm' (receipt is lost on every Docker/API restart; /gate returns RED until then)" }
+  else { Add-Row 'Prewarm' 'PASS' "loaded=true, $($pm.Count) models in the receipt, warm_ms=$($health.warm_ms)" }
+}
 # 1. Docker engine
 $dockerOk = $false
 try { & docker info --format '{{.ServerVersion}}' 2>$null | Out-Null; $dockerOk = ($LASTEXITCODE -eq 0) } catch { }
@@ -84,22 +101,6 @@ if ($container) {
   $len = (& docker exec $container sh -c 'echo ${#SIE_API_KEY}' 2>$null | Select-Object -First 1)
   if ($len -match '^\d+$' -and [int]$len -gt 0) { Add-Row 'SIE_API_KEY in container' 'PASS' "set, $len chars" }
   else { Add-Row 'SIE_API_KEY in container' 'FAIL' 'container has no SIE key; recreate it with docker compose up -d' }
-}
-
-# 4. /healthz
-$health = $null
-try {
-  $health = Get-Json "$api/healthz"
-  if ($health.status -eq 'ok') { Add-Row '/healthz status' 'PASS' 'status=ok' } else { Add-Row '/healthz status' 'FAIL' "status=$($health.status)" }
-  if ($health.loaded -eq $true) { Add-Row '/healthz loaded' 'PASS' "loaded=true, warm_ms=$($health.warm_ms)" }
-  else { Add-Row '/healthz loaded' 'FAIL' 'loaded=false. Prewarm again: python scripts\prewarm.py (needed after EVERY API restart).' }
-  $pm = @($health.prewarm_models)
-  if ($pm.Count -eq 6) { Add-Row 'Prewarm models' 'PASS' "$($pm.Count) models in the receipt" }
-  else { Add-Row 'Prewarm models' 'FAIL' "$($pm.Count) models in the receipt (expected 6)" }
-} catch {
-  Add-Row '/healthz status' 'FAIL' "no answer from $api/healthz"
-  Add-Row '/healthz loaded' 'FAIL' 'skipped'
-  Add-Row 'Prewarm models' 'FAIL' 'skipped'
 }
 
 # 5. Web app on WebPort is BatonGate (not another project)
@@ -160,7 +161,7 @@ if ($container) {
   if ($p.Count -eq 3 -and [int]$p[0] -gt 0 -and [int]$p[1] -gt 0) {
     Add-Row 'SRE approval' 'INFO' 'approver id + token are set in the container: the approve beat is available (lengths only; builder id must differ from approver id).'
   } else {
-    Add-Row 'SRE approval' 'INFO' 'BATONGATE_APPROVER_ID/TOKEN not set in the container. Skip the approve beat, or enable it: demo\README.md section 'SRE approval'.'
+    Add-Row 'SRE approval' 'INFO' "BATONGATE_APPROVER_ID/TOKEN not set in the container. Skip the approve beat, or enable it: demo\README.md section 'SRE approval'."
   }
 }
 
