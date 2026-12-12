@@ -1,4 +1,4 @@
-.PHONY: up logs ps prewarm demo sie-demo verify evidence down freeze
+.PHONY: up logs ps prewarm demo sie-demo verify verify-sample seed evidence down freeze
 
 up:
 	docker compose up -d --build --wait
@@ -25,6 +25,14 @@ verify:
 	python eval/eval_lane1.py --no-write
 	python -m pytest -q
 
+verify-sample:
+	@echo SAMPLE data: fixtures/seed/ is a committed offline sample, not production evidence
+	python scripts/verify_chain.py fixtures/seed/audit.sample.jsonl
+	python scripts/build_evidence.py --verify fixtures/seed/evidence.sample.json
+	python scripts/check_evidence.py fixtures/seed/evidence.sample.json
+	python scripts/verify_metering.py fixtures/seed/audit.sample.jsonl
+seed:
+	python scripts/build_seed.py
 evidence:
 	python scripts/build_evidence.py --run-id $${RUN_ID:-live} --from-sources --worm ledger/audit.jsonl --out evidence/evidence.json
 

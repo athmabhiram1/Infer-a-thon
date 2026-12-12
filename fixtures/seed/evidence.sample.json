@@ -1,0 +1,295 @@
+{
+  "demo": [
+    {
+      "action": "YELLOW",
+      "entry_hash": "10f0338aca52a7e4bca8638d6af9bcc2cb11bb326a6e28ff8dbbe2055a315887",
+      "evidence_id": "ev_54aab79a3725",
+      "ledger_action": "gate.verdict",
+      "seq": 0
+    },
+    {
+      "action": "YELLOW",
+      "entry_hash": "6b5651066b2d633a95af5c5098064bf15148d429e0d6fa26a59c3cf72d62dc76",
+      "evidence_id": "ev_4ddc54b9ab02",
+      "ledger_action": "gate.verdict",
+      "seq": 1
+    },
+    {
+      "action": "YELLOW",
+      "entry_hash": "de22640fa76290f2bda78f878f3eeadf3eaf78baabdee4b601ed3b618e383048",
+      "evidence_id": "ev_78a363d40a9d",
+      "ledger_action": "gate.verdict",
+      "seq": 2
+    },
+    {
+      "action": "YELLOW",
+      "entry_hash": "fa87d29b00f555581f88b2b761119812df7b3ea25ecc6520257afe16690663d0",
+      "evidence_id": "ev_691852817761",
+      "ledger_action": "gate.verdict",
+      "seq": 3
+    },
+    {
+      "action": "YELLOW",
+      "entry_hash": "c1d1daed52df058b98400d14adb154f133f715f64d39484507b80f981b03bcf4",
+      "evidence_id": "ev_58fa6f4a1a89",
+      "ledger_action": "gate.verdict",
+      "seq": 4
+    },
+    {
+      "action": "YELLOW",
+      "entry_hash": "ab1b023a5ab5fd6f2840ec0b7491822d6a23af4b5ee08622a7bbe004f1154321",
+      "evidence_id": "ev_23a7d14c3b5a",
+      "ledger_action": "gate.verdict",
+      "seq": 5
+    },
+    {
+      "action": "RED",
+      "entry_hash": "e3464a00c770b5bc78ed6e1fec201bfcca288bdebd63859d71a38024189ff06c",
+      "evidence_id": "ev_ca9db08c9a65",
+      "ledger_action": "gate.verdict",
+      "seq": 6
+    },
+    {
+      "action": "RED",
+      "entry_hash": "34d1966e7614e669bf5a3214290c89c1f800cc043de4889b53bf22341dc954e8",
+      "evidence_id": "ev_833680d7e262",
+      "ledger_action": "gate.verdict",
+      "seq": 7
+    },
+    {
+      "action": "RED",
+      "entry_hash": "e9369e9500614de2d248ff07fdc8b561159e090764fa94436098b0dcc4e0dc1b",
+      "evidence_id": "ev_e5f99b253ee3",
+      "ledger_action": "gate.verdict",
+      "seq": 8
+    },
+    {
+      "action": "YELLOW",
+      "entry_hash": "ffd6a7bf56ad66f677a122348a38b03a07c58a1e0bc1ad50126658e276e779d0",
+      "evidence_id": "ev_07525eebcc5e",
+      "ledger_action": "gate.verdict",
+      "seq": 9
+    },
+    {
+      "action": "YELLOW",
+      "entry_hash": "c24d6bfae79379382b9c29561ff0b79e7840928b257e04d93d0032fecb6f32d1",
+      "evidence_id": "ev_7829716bcbbf",
+      "ledger_action": "gate.verdict",
+      "seq": 10
+    },
+    {
+      "action": "RED",
+      "entry_hash": "ba102375ae9ebce0fdfe6f106209e307f66c06afe758132b80caf59d8eaef157",
+      "evidence_id": "ev_0ea05da300c5",
+      "ledger_action": "gate.verdict",
+      "seq": 11
+    },
+    {
+      "action": "YELLOW",
+      "entry_hash": "aca46714da31af3d624e338e218998412c4456cc252e1b5cac820eb60d4c7243",
+      "evidence_id": "ev_ca2109a9e59f",
+      "ledger_action": "gate.verdict",
+      "seq": 12
+    },
+    {
+      "action": "YELLOW",
+      "entry_hash": "eb598ab39ce592b3d9b4d94fd2fce61df9cdb14fcfa943c417ba25926ad81859",
+      "evidence_id": "ev_e3d53d2481d2",
+      "ledger_action": "gate.verdict",
+      "seq": 13
+    },
+    {
+      "action": "YELLOW",
+      "entry_hash": "78ef236098b3a494e626b409d690e05bf34d93b59286b6c554b20f7ba8b044db",
+      "evidence_id": "ev_2e6140bef99c",
+      "ledger_action": "gate.verdict",
+      "seq": 14
+    },
+    {
+      "action": "YELLOW",
+      "entry_hash": "fe79d25222a88cfad8480184fe0b3f3e64fc23be462f6dcd036e933886dca161",
+      "evidence_id": "ev_39037ab52ddf",
+      "ledger_action": "gate.verdict",
+      "seq": 15
+    },
+    {
+      "action": "YELLOW",
+      "entry_hash": "131b8da0463600a816ef3965e139ed0c156cb02413f7599e453f27d5e30f8403",
+      "evidence_id": "ev_3a7c69d4bde7",
+      "ledger_action": "gate.verdict",
+      "seq": 16
+    },
+    {
+      "action": "YELLOW",
+      "entry_hash": "34312241d24b465e55880e1b5278296ac0219325130d9354527ef05f07e466b6",
+      "evidence_id": "ev_62eb4b853f29",
+      "ledger_action": "gate.verdict",
+      "seq": 17
+    },
+    {
+      "action": "YELLOW",
+      "entry_hash": "089eed4594f01be1469a01b80bff79e7053a94bcc61bf3881c4298a15c0e0255",
+      "evidence_id": "ev_10f5dc90b5a1",
+      "ledger_action": "gate.verdict",
+      "seq": 18
+    },
+    {
+      "action": "YELLOW",
+      "entry_hash": "4d30a8840de57366040df9e08e5df08280c212e1c83f0cfef3d1314f05b9839f",
+      "evidence_id": "ev_09ec2c552f10",
+      "ledger_action": "gate.verdict",
+      "seq": 19
+    },
+    {
+      "action": "YELLOW",
+      "entry_hash": "82e42de64862e62dea689e1fe09920dd221ff2a0bfb5b74c8db18093f27d2940",
+      "evidence_id": "ev_84c42fc152f3",
+      "ledger_action": "gate.verdict",
+      "seq": 20
+    },
+    {
+      "action": "YELLOW",
+      "entry_hash": "7edcc82328ed5ab54e8a68a3e8664dea1ca8dad360454fa606578731f88ad212",
+      "evidence_id": "ev_67906bb9e23e",
+      "ledger_action": "gate.verdict",
+      "seq": 21
+    },
+    {
+      "action": "YELLOW",
+      "entry_hash": "e7c164377749f4e53cac76dce55c112f9d922571999be43167fd063d50640c46",
+      "evidence_id": "ev_341ee0139452",
+      "ledger_action": "gate.verdict",
+      "seq": 22
+    },
+    {
+      "action": "RED",
+      "entry_hash": "8f336fdd366055420ec488b4bec6fe2b277e1c5ab1e7ae6cc5e802109a3857b9",
+      "evidence_id": "ev_eda67df76ff1",
+      "ledger_action": "gate.verdict",
+      "seq": 23
+    },
+    {
+      "action": "RED",
+      "entry_hash": "7da56176ca8349a918e0ec59513d0888f4b88bfabc8b0467bd4f073fb0985a1b",
+      "evidence_id": "ev_089b51e80180",
+      "ledger_action": "gate.verdict",
+      "seq": 24
+    },
+    {
+      "action": "RED",
+      "entry_hash": "2b18c7e0018f34e87383b81c84ac40c4fbf33c9ecb3175d4fab8c250de9c1737",
+      "evidence_id": "ev_347edb3887fc",
+      "ledger_action": "gate.verdict",
+      "seq": 25
+    },
+    {
+      "action": "RED",
+      "entry_hash": "5907fb263e0526b62903b8eb1fcaf27b8fe6435b7bf29b57213a764c77598cd7",
+      "evidence_id": "ev_2443a991b3f9",
+      "ledger_action": "gate.verdict",
+      "seq": 26
+    },
+    {
+      "action": "RED",
+      "entry_hash": "af37f53edbcc588151540239a28b0654ff9409b24200ad82aba67219f83ef066",
+      "evidence_id": "ev_0c5e734ceb63",
+      "ledger_action": "gate.verdict",
+      "seq": 27
+    },
+    {
+      "action": "YELLOW",
+      "entry_hash": "85b9702dd0419a1cbfcaa24bb72c6313ba0fbc623940a464410d5476cf9c6022",
+      "evidence_id": "ev_1e5bd1b1a7ea",
+      "ledger_action": "gate.verdict",
+      "seq": 28
+    },
+    {
+      "action": "YELLOW",
+      "entry_hash": "0e1756ad6971b9cae21b8cac86a8f18757911bd5d2417bd6e686f07e25714b5f",
+      "evidence_id": "ev_999944640c13",
+      "ledger_action": "gate.verdict",
+      "seq": 29
+    },
+    {
+      "action": "YELLOW",
+      "entry_hash": "7dde7cf117fe29a197605f31cece16fe7f0e81bdd10461ef12d0721067f76747",
+      "evidence_id": "ev_1fd3f9dfc36c",
+      "ledger_action": "gate.verdict",
+      "seq": 30
+    },
+    {
+      "action": "YELLOW",
+      "entry_hash": "4a02fa50032fabb2301d8c4545ce33c9bf1d27bd80f775120c5749922439add2",
+      "evidence_id": "ev_5151533ba757",
+      "ledger_action": "gate.verdict",
+      "seq": 31
+    },
+    {
+      "action": "GREEN",
+      "entry_hash": "76ec98d0cf229f1c820f20a7a27fe69f49f764ad6b4caac0bb3aaf51cc795051",
+      "evidence_id": "ev_119d3385b4a5",
+      "ledger_action": "gate.verdict",
+      "seq": 32
+    },
+    {
+      "action": "RED",
+      "entry_hash": "0fe0f7151a97e2c058f9a80718b9eaa2d26c8fd0ae5516de42fea9d38a77b512",
+      "evidence_id": "ev_aaa44a46000c",
+      "ledger_action": "gate.verdict",
+      "seq": 33
+    },
+    {
+      "action": "GREEN",
+      "entry_hash": "b72f5e17ff11f42e9f6d84b143e14be430209f5b310c8c40a9b5d3dc4b2e0f91",
+      "evidence_id": "ev_acc662cc9a0e",
+      "ledger_action": "gate.verdict",
+      "seq": 34
+    },
+    {
+      "action": "RED",
+      "entry_hash": "21388bc14e9320f84423ccb554ab76f15a2df93c0fac0507ce41f73491207931",
+      "evidence_id": "ev_60e497680831",
+      "ledger_action": "gate.verdict",
+      "seq": 35
+    },
+    {
+      "action": "YELLOW",
+      "entry_hash": "a9cec48355fcb51b518d97cf3b5d72d03b0c292d996460d10258e878d5e82010",
+      "evidence_id": "ev_f090c0d10628",
+      "ledger_action": "gate.verdict",
+      "seq": 36
+    },
+    {
+      "action": "SRE",
+      "entry_hash": "0c9e77cf66fea4cc8a2871e9b8eeb7e7486125700ec2348556dafe45c0e02789",
+      "evidence_id": "ev_sre_577c5038b32aa7b0",
+      "ledger_action": "sre.check",
+      "seq": 37
+    }
+  ],
+  "guards": [],
+  "metering_sample": null,
+  "models": [],
+  "notes": [
+    "prewarm receipt missing or invalid at fixtures/seed/no-prewarm-receipt.json: warm_ms is null",
+    "no models observed: prewarm receipt absent or lists none"
+  ],
+  "run_id": "sample",
+  "sie_server": {
+    "base_url": null,
+    "image": null,
+    "image_digest": null,
+    "manifest_digest": null,
+    "mode": "local-default",
+    "reachable": null,
+    "sdk_version": null
+  },
+  "verdict": "FAIL",
+  "warm_ms": null,
+  "worm": {
+    "chain_valid": true,
+    "entries": 38,
+    "head_hash": "0c9e77cf66fea4cc8a2871e9b8eeb7e7486125700ec2348556dafe45c0e02789",
+    "path": "fixtures/seed/audit.sample.jsonl"
+  }
+}
