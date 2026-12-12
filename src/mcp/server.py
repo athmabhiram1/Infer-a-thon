@@ -1,20 +1,26 @@
-"""Thin MCP stdio server over the read-only triage tools in ``src/agent/tools.py``.
+"""Thin MCP stdio server over the read-only tools of BatonGate's triage and gate code.
 
-Exposes four deterministic tools that need no SIE key and no network:
-``changed_files``, ``classify_paths``, ``blast_radius``, ``map_tests``. Each takes
-unified-diff text and returns the same small JSON dict the agent loop sees. The
-raw diff is never echoed back. The ``mcp`` package is optional: install it with
+Four deterministic tools need no SIE key and no network: ``changed_files``,
+``classify_paths``, ``blast_radius``, ``map_tests`` (``src/agent/tools.py``).
+Two tools call SIE and need ``SIE_API_KEY``: ``guard_diff`` (PII extract plus
+guard vote) and ``leak_score`` (embedding scan against the frozen eval corpus);
+see ``src/mcp/sie_tools.py``. Each takes unified-diff text and returns a small
+JSON dict with a ``metering`` block. The raw diff is never echoed back and no
+tool writes to disk. The ``mcp`` package is optional: install it with
 ``pip install -r requirements-mcp.txt``.
 
 Run: ``python -m src.mcp.server`` (stdio transport; stdout carries the protocol).
 """
 from __future__ import annotations
 
+import functools
 import sys
 from pathlib import Path
 from typing import Optional
 
 from src.agent import tools as _tools
+from src.mcp import sie_tools
+from src.mcp.sie_tools import ToolFailure
 
 MAX_DIFF_BYTES = 1_000_000  # 1 MB cap on the diff argument
 
@@ -24,21 +30,28 @@ INSTALL_HINT = (
 )
 
 
-def _ctx(diff: str, **extra) -> dict:
+def _checked(diff: str) -> str:
     if not isinstance(diff, str):
-        raise ValueError("diff must be a string")
+        raise ToolFailure("diff must be a string")
     if len(diff.encode("utf-8", "replace")) > MAX_DIFF_BYTES:
-        raise ValueError(f"diff exceeds the {MAX_DIFF_BYTES} byte limit")
-    ctx = {"diff": diff}
+        raise ToolFailure(f"diff exceeds the {MAX_DIFF_BYTES} byte limit")
+    return diff
+def _ctx(diff: str, **extra) -> dict:
+    ctx = {"diff": _checked(diff)}
     ctx.update({k: v for k, v in extra.items() if v is not None})
     return ctx
 
 
+LOCAL_METERING = {
+    "receipts": 0, "credits_debited": 0, "calls": [],
+    "note": "local deterministic tool: no model used, no network call",
+}
 def _run(name: str, args: dict, ctx: dict) -> dict:
     try:
-        return _tools.run_tool(name, args, ctx)
+        out = _tools.run_tool(name, args, ctx)
     except _tools.ToolArgError as e:
-        raise ValueError(str(e)) from None
+        raise ToolFailure(str(e)) from None
+    return {**out, "metering": dict(LOCAL_METERING)}
 
 
 def changed_files(diff: str) -> dict:
@@ -62,11 +75,18 @@ def map_tests(diff: str, inventory: Optional[list[str]] = None) -> dict:
     if inventory is not None and (
             not isinstance(inventory, list) or len(inventory) > 5000
             or not all(isinstance(i, str) for i in inventory)):
-        raise ValueError("inventory must be a list of at most 5000 strings")
+        raise ToolFailure("inventory must be a list of at most 5000 strings")
     return _run("map_tests", {}, _ctx(diff, inventory=inventory))
 
 
+def guard_diff(diff: str) -> dict:
+    """Run the gate's PII extract (gliner2) and safety guard vote (Qwen3Guard) on a diff via SIE. Returns guard label, PII label names (never the values), action, reasons and metering. Needs SIE_API_KEY."""
+    return sie_tools.guard_diff(_checked(diff))
+def leak_score(diff: str) -> dict:
+    """Score how close a diff is to the frozen eval corpus (bge-m3 embeddings via SIE, plus a verbatim check). Returns leak score, verdict, nearest corpus id, verbatim hit count and metering. Needs SIE_API_KEY."""
+    return sie_tools.leak_score(_checked(diff))
 TOOL_FUNCS = (changed_files, classify_paths, blast_radius, map_tests)
+SIE_TOOL_FUNCS = (guard_diff, leak_score)
 
 
 def _import_sdk():
@@ -86,23 +106,36 @@ def _import_sdk():
     try:
         import mcp  # parent first: cached 'mcp.*' submodules can outlive it
         from mcp.server import MCPServer
+        from mcp.server.mcpserver.exceptions import ToolError
         from mcp.types import ToolAnnotations
     finally:
         sys.path[:] = saved
-    return MCPServer, ToolAnnotations
+    return MCPServer, ToolAnnotations, ToolError
 
 
+def _report_failures(fn, tool_error):
+    """Show anticipated failures to the caller; the SDK hides every other exception's text."""
+    @functools.wraps(fn)
+    def run(*args, **kwargs):
+        try:
+            return fn(*args, **kwargs)
+        except ToolFailure as e:
+            raise tool_error(str(e)) from None
+    return run
 def build_server():
     """Create the MCP server. Raises ImportError with an install hint if mcp is missing."""
     try:
-        MCPServer, ToolAnnotations = _import_sdk()
+        MCPServer, ToolAnnotations, ToolError = _import_sdk()
     except ImportError as e:  # pragma: no cover - exercised via test with mcp blocked
         raise ImportError(INSTALL_HINT) from e
     server = MCPServer("batongate-triage")
-    ro = ToolAnnotations(readOnlyHint=True, destructiveHint=False,
-                         idempotentHint=True, openWorldHint=False)
-    for fn in TOOL_FUNCS:
-        server.tool(annotations=ro)(fn)
+    local = ToolAnnotations(readOnlyHint=True, destructiveHint=False,
+                            idempotentHint=True, openWorldHint=False)
+    networked = ToolAnnotations(readOnlyHint=True, destructiveHint=False,
+                                idempotentHint=True, openWorldHint=True)
+    for funcs, annotations in ((TOOL_FUNCS, local), (SIE_TOOL_FUNCS, networked)):
+        for fn in funcs:
+            server.tool(annotations=annotations)(_report_failures(fn, ToolError))
     return server
 
 

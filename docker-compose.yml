@@ -80,13 +80,18 @@ services:
       start_period: 60s
     init: true
 
-  # Optional MCP stdio server (read-only triage tools; no env_file, no secrets, no ports):
+  # Optional MCP stdio server (read-only tools; no env_file, no ports):
   # docker compose --profile mcp run --rm -T mcp
+  # SIE_API_KEY / SIE_BASE_URL pass through from the host shell for guard_diff and
+  # leak_score only; the four local tools work without them.
   mcp:
     profiles: ["mcp"]
     build:
       context: .
       dockerfile: Dockerfile.mcp
+    environment:
+      - SIE_API_KEY
+      - SIE_BASE_URL
     stdin_open: true
     read_only: true
     restart: "no"

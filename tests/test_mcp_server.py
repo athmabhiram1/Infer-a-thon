@@ -1,5 +1,6 @@
 """Tests for the optional MCP stdio server (src/mcp/server.py)."""
 import asyncio
+import json
 import os
 import sys
 from pathlib import Path
@@ -7,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from src.mcp import server as srv
+from src.mcp.sie_tools import ToolFailure
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -54,6 +56,11 @@ def test_blast_radius_and_map_tests():
     assert mt["source_without_tests"] is True
 
 
+def test_local_tools_report_zero_credits():
+    for fn in srv.TOOL_FUNCS:
+        meter = fn(DIFF)["metering"]
+        assert meter["credits_debited"] == 0 and meter["calls"] == []
+        assert "no model" in meter["note"]
 def test_diff_not_echoed():
     secret = "AKIAABCDEFGHIJKLMNOP"
     d = DIFF.replace("return g()", f"k = '{secret}'")
@@ -62,13 +69,13 @@ def test_diff_not_echoed():
 
 
 def test_size_cap_and_bad_args():
-    with pytest.raises(ValueError):
+    with pytest.raises(ToolFailure):
         srv.changed_files("x" * (srv.MAX_DIFF_BYTES + 1))
-    with pytest.raises(ValueError):
+    with pytest.raises(ToolFailure):
         srv.changed_files(123)  # type: ignore[arg-type]
-    with pytest.raises(ValueError):
+    with pytest.raises(ToolFailure):
         srv.classify_paths(DIFF, paths="nope")  # type: ignore[arg-type]
-    with pytest.raises(ValueError):
+    with pytest.raises(ToolFailure):
         srv.map_tests(DIFF, inventory=[1])  # type: ignore[list-item]
 
 
@@ -99,7 +106,7 @@ def test_in_process_client_session():
             return names, res
 
     names, res = asyncio.run(go())
-    assert names == ["changed_files", "classify_paths", "blast_radius", "map_tests"]
+    assert names == ["changed_files", "classify_paths", "blast_radius", "map_tests", "guard_diff", "leak_score"]
     assert not res.is_error and "src/a.py" in res.content[0].text
 
 
@@ -118,5 +125,6 @@ def test_stdio_round_trip():
             return names, res
 
     names, res = asyncio.run(asyncio.wait_for(go(), 60))
-    assert len(names) == 4
+    assert names == ["changed_files", "classify_paths", "blast_radius", "map_tests", "guard_diff", "leak_score"]
     assert not res.is_error and "docs" in res.content[0].text
+    assert json.loads(res.content[0].text)["metering"]["credits_debited"] == 0
