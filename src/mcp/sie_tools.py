@@ -120,11 +120,14 @@ def sie_metering(metering: list[dict], *, note: str | None = None) -> dict:
     """Metering block for a tool that called SIE.
 
     ``calls`` holds the sanitized per-request records the provider returned
-    (served_by, upstream, fallback_reason, usage, credits_debited, cost_usd).
+    (served_by, upstream, fallback_reason, usage, credits_debited, cost_usd, plus the
+    call site's ``model`` and ``role``).
     ``credits_debited`` is their sum only when every call reports it, otherwise
-    ``None`` (unknown). Nothing is estimated.
+    ``None`` (unknown). ``cost_estimate`` is the gate's labelled list-price estimate
+    (``src.gate.pricing.estimate_cost``), never a billed amount.
     """
     from src.gate.metering import sanitize_metering
+    from src.gate.pricing import estimate_cost
 
     calls = _receipts(metering)
     clean = sanitize_metering({"calls": calls}) if calls else None
@@ -134,7 +137,8 @@ def sie_metering(metering: list[dict], *, note: str | None = None) -> dict:
     if note is None:
         note = ("credits as reported by SIE per request" if total is not None else
                 "credits unknown: the SIE response did not report credits_debited")
-    return {"receipts": len(calls), "credits_debited": total, "calls": calls, "note": note}
+    return {"receipts": len(calls), "credits_debited": total, "calls": calls,
+            "cost_estimate": estimate_cost({"calls": calls}), "note": note}
 
 
 def _no_sie_call(note: str) -> dict:

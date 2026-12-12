@@ -90,6 +90,12 @@ def test_guard_diff_metering_is_exactly_what_the_provider_reported():
     assert meter["calls"][0] == {**REQUEST, "model": "fastino/gliner2-large-v1", "role": "pii_ner"}
     assert meter["calls"][1] == {**REQUEST, "model": "Qwen/Qwen3Guard-Gen-4B", "role": "guard_qwen"}
     assert out["models"]
+    # labelled list-price estimate: pii_ner is priced from input tokens; the guard call
+    # reports no output tokens in the fake, so it is counted as unpriced, never zero
+    est = meter["cost_estimate"]
+    assert est["basis"] == "list_price_equivalent" and est["as_of"] and est["source"]
+    assert est["priced_calls"] == 1 and est["unpriced_calls"] == 1
+    assert est["usd"] == pytest.approx(9 * 0.186 / 1_000_000, abs=1e-8)
 
 
 def test_credits_are_unknown_when_the_provider_reports_none():
@@ -107,6 +113,7 @@ def test_guard_diff_secret_is_decided_locally_without_a_sie_call():
     assert out["action"] == "freeze" and out["reasons"] == ["secret"]
     assert fake.calls == []
     assert out["metering"]["credits_debited"] == 0 and out["metering"]["receipts"] == 0
+    assert "cost_estimate" not in out["metering"]
     assert "AKIAABCDEFGHIJKLMNOP" not in _all_text(out)
 
 
@@ -134,6 +141,9 @@ def test_leak_score_clean_reports_nearest_id_and_metering():
     assert out["metering"]["credits_debited"] == 2 and out["metering"]["receipts"] == 1
     call = out["metering"]["calls"][0]
     assert call["model"] == "BAAI/bge-m3" and call["role"] == "embed"
+    est = out["metering"]["cost_estimate"]
+    assert est["basis"] == "list_price_equivalent" and est["priced_calls"] == 1
+    assert est["usd"] == pytest.approx(9 * 0.0377 / 1_000_000, abs=1e-8)
 
 
 def test_leak_score_verbatim_match_needs_no_sie_call():
@@ -144,6 +154,7 @@ def test_leak_score_verbatim_match_needs_no_sie_call():
     assert out["verbatim_hits"] >= 1 and out["nearest_corpus_id"] == "SYN-001"
     assert out["reason"] == "verbatim_match"
     assert out["metering"]["credits_debited"] == 0 and "no SIE request" in out["metering"]["note"]
+    assert "cost_estimate" not in out["metering"] and out["metering"]["calls"] == []
 
 
 def test_leak_score_never_echoes_diff_or_corpus():
@@ -318,6 +329,7 @@ def test_every_tool_returns_a_metering_block(monkeypatch):
     assert results["leak_score"]["metering"]["credits_debited"] == 2
     for name in ("guard_diff", "leak_score"):
         meter = results[name]["metering"]
+        assert meter["cost_estimate"]["basis"] == "list_price_equivalent"
         assert all(c.get("model") and c.get("role") for c in meter["calls"])
     assert "clamp" not in json.dumps([results["guard_diff"], results["leak_score"]])
 
